@@ -1,9 +1,9 @@
-# Ultron
+# F.R.I.D.A.Y.
 
 <img src="docs/island.png" alt="The island answering a question and offering a reminder" width="520">
 
-A personal voice assistant that lives in a dynamic island at the top of your screen.
-Say "Ultron", ask, and it answers. When there's an obvious next step, it has it ready.
+Friday is a personal voice assistant that lives in a dynamic island at the top of your screen.
+Say "Friday", ask, and it answers. When there's an obvious next step, it has it ready.
 
 ## What works today
 
@@ -27,7 +27,7 @@ uv sync --extra voice
 cd shell && npm install
 ```
 
-Create `~/.ultron/.env` (Windows: `C:\Users\<you>\.ultron\.env`) with one AI key:
+Create `~/.friday/.env` (Windows: `C:\Users\<you>\.friday\.env`) with one AI key:
 
 ```ini
 # Free: NVIDIA_API_KEY, OPENROUTER_API_KEY or GEMINI_API_KEY
@@ -35,12 +35,12 @@ Create `~/.ultron/.env` (Windows: `C:\Users\<you>\.ultron\.env`) with one AI key
 NVIDIA_API_KEY=
 
 # Optional
-ULTRON_MODEL=
+FRIDAY_MODEL=
 GMAIL_ADDRESS=
 GMAIL_APP_PASSWORD=
 ```
 
-Leave out lines you don't use. With no key, Ultron uses a local [Ollama](https://ollama.com) model
+Leave out lines you don't use. With no key, Friday uses a local [Ollama](https://ollama.com) model
 (`ollama pull qwen3.5:2b`).
 
 ## Run
@@ -49,24 +49,25 @@ Leave out lines you don't use. With no key, Ultron uses a local [Ollama](https:/
 cd shell && npm start
 ```
 
-Say "Ultron", or press **Ctrl+Shift+Space** to type. The first start downloads the speech models.
+Say "Friday" or "Hey Friday", or press **Ctrl+Shift+Space** to type. It answers to its name, not the day:
+"see you on Friday" won't wake it. The first start downloads the speech models.
 
 To try it in a browser without the desktop window, run this and open the link it prints:
 
 ```bash
-uv run ultron --no-voice
+uv run friday --no-voice
 ```
 
 ## How it is built
 
 | File | Job |
 |---|---|
-| `ultron/brain.py` | One request in, one answer out; cards that wait for your yes |
-| `ultron/tools.py` | Everything it can do. Add a function with `@tool` to teach it more |
-| `ultron/instant.py` | Commands that skip the AI |
-| `ultron/voice.py` | Wake word, speech to text, speaking |
-| `ultron/server.py` | Local server and WebSocket |
-| `ultron/web/island.html` | The island |
+| `friday/brain.py` | One request in, one answer out; cards that wait for your yes |
+| `friday/tools.py` | Everything it can do. Add a function with `@tool` to teach it more |
+| `friday/instant.py` | Commands that skip the AI |
+| `friday/voice.py` | Wake word, speech to text, speaking |
+| `friday/server.py` | Local server and WebSocket |
+| `friday/web/island.html` | The island |
 | `shell/` | The transparent, always-on-top window (Electron) |
 
 ## Privacy and safety
@@ -74,7 +75,7 @@ uv run ultron --no-voice
 - Audio stays on your computer. The text of a request goes to the AI model you chose.
 - Messages, emails and new contacts always wait for your yes, enforced in code and not by the AI.
 - After a web search, anything that would change something also needs your yes, so a web page
-  can't make Ultron act.
+  can't make Friday act.
 - Keys, card numbers and one-time codes are hidden before text goes to a model.
 - It does not recognise *whose* voice it hears yet, so anyone in the room can say "yes".
 

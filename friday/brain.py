@@ -3,7 +3,7 @@
 Order: answer a waiting card -> instant command -> model with tools.
 A `Card` is a prepared tool call waiting for you. There are two kinds:
   confirm  you asked for it, but it needs a yes first
-  suggest  Ultron thinks it is the natural next step
+  suggest  Friday thinks it is the natural next step
 Accepting a suggestion that itself needs a yes shows its confirm card next, so a
 suggestion can never send anything by itself.
 """
@@ -21,9 +21,9 @@ from datetime import datetime
 from typing import Any
 from uuid import uuid4
 
-from ultron import instant, llm, store
-from ultron.safety import redact
-from ultron.tools import TOOLS, ToolError
+from friday import instant, llm, store
+from friday.safety import redact
+from friday.tools import TOOLS, ToolError
 
 log = logging.getLogger(__name__)
 
@@ -32,7 +32,7 @@ CARD_SECONDS = 120
 YES = re.compile(r"\W*(yes|yeah|yep|sure|ok|okay|go ahead|do it|send( it)?|yes please|please do|haan)\W*", re.I)
 NO = re.compile(r"\W*(no|nope|cancel|stop|don'?t|not now|no thanks|never ?mind|nahi)\W*", re.I)
 
-PROMPT = """You are Ultron, a sharp, warm personal assistant. Your answers are spoken aloud:
+PROMPT = """You are Friday, a sharp, warm personal assistant. Your answers are spoken aloud:
 one to three short sentences, no markdown, lists or links.
 Use tools for anything live or any action. Never claim you did something a tool didn't confirm.
 When a tool says it is waiting for the user, do not say it is done.
@@ -229,7 +229,7 @@ class Brain:
             try:
                 msg = await llm.chat(messages, schemas)
             except llm.NoModel:
-                return "I can't reach an AI model. Check your key in ~/.ultron/.env, or start Ollama."
+                return "I can't reach an AI model. Check your key in ~/.friday/.env, or start Ollama."
             reply = (msg.get("content") or "").strip() or reply
             calls = msg.get("tool_calls") or []
             if not calls:

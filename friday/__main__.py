@@ -1,4 +1,4 @@
-"""Start the backend:  ultron [--no-voice]"""
+"""Start the backend:  friday [--no-voice]"""
 
 from __future__ import annotations
 
@@ -8,11 +8,11 @@ import logging
 
 import uvicorn
 
-from ultron import config
+from friday import config
 
 
 def main() -> None:
-    ap = argparse.ArgumentParser(prog="ultron")
+    ap = argparse.ArgumentParser(prog="friday")
     ap.add_argument("--no-voice", action="store_true", help="type instead of talking")
     args = ap.parse_args()
     logging.basicConfig(level=logging.INFO, format="%(levelname)s %(name)s: %(message)s")
@@ -23,7 +23,7 @@ def main() -> None:
     if not voice and not args.no_voice:
         print("Voice extras aren't installed, so this run is typing only. See the README.")
 
-    from ultron.server import create_app
+    from friday.server import create_app
 
     app = create_app(voice=voice)
     print(f"Island in a browser: http://127.0.0.1:{config.PORT}/island#{config.token()}", flush=True)

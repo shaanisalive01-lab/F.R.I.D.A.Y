@@ -24,12 +24,19 @@ BLOCK = 1280  # 80 ms
 WAKE_EVERY = 0.4
 WAKE_WINDOW = 1.6
 FOLLOW_UP = 7.0  # seconds after an answer when no wake word is needed
-# "Ultron" and how Whisper tends to mishear it. Add yours if it misses you.
-WAKE = re.compile(r"\b(?:hey |ok(?:ay)? )?(?:ultron|altron|ultran|ultra on|all tron|ul tron)\b[\s,.!?]*", re.I)
+# "Friday" is also a day, so the name only counts when someone is being addressed:
+# after "hey", or at the start of a sentence and not followed by words that make it a date.
+_NAME = r"(?:friday|fryday|fri day|f\.?r\.?i\.?d\.?a\.?y\b)"
+_DATE = (
+    r"(?!\s+(?:night|morning|afternoon|evening|the|is|was|will|works?|at|and|or|to|then|\d))"
+    r"(?!['\u2019]s\b)"
+)
+WAKE = re.compile(
+    rf"(?:\b(?:hey|hi|ok(?:ay)?),?\s+{_NAME}\b|(?:^|[.!?]\s)\W*{_NAME}\b{_DATE})[\s,.!?]*", re.I)
 
 
 def split_wake(text: str) -> tuple[bool, str]:
-    """('hey Ultron, play music') -> (True, 'play music')"""
+    """('hey Friday, play music') -> (True, 'play music')"""
     m = WAKE.search(text)
     return (True, text[m.end():].strip()) if m else (False, text.strip())
 
@@ -54,7 +61,7 @@ class Voice:
         self.alive = True
         self.to_say: queue.Queue[str | None] = queue.Queue()
         self.speaking = False
-        self.quiet_since = 0.0  # when Ultron last finished talking
+        self.quiet_since = 0.0  # when Friday last finished talking
         hub.listeners.append(self._on_event)
 
     def start(self) -> None:
@@ -82,7 +89,7 @@ class Voice:
             self._emit(type="state", state="speaking")
             try:
                 engine = pyttsx3.init()  # a fresh engine: reused ones go silent on Windows
-                engine.setProperty("rate", int(os.environ.get("ULTRON_SPEECH_RATE", "180")))
+                engine.setProperty("rate", int(os.environ.get("FRIDAY_SPEECH_RATE", "180")))
                 engine.say(text)
                 engine.runAndWait()
                 del engine
@@ -101,20 +108,20 @@ class Voice:
             from faster_whisper import WhisperModel
 
             tiny = WhisperModel("tiny.en", device="cpu", compute_type="int8", cpu_threads=2)
-            full = WhisperModel(os.environ.get("ULTRON_STT", "base.en"), device="cpu", compute_type="int8")
+            full = WhisperModel(os.environ.get("FRIDAY_STT", "base.en"), device="cpu", compute_type="int8")
         except Exception:
             log.exception("Voice is off: the speech models or the microphone library didn't load")
             return
 
         def hear(model: Any, audio: np.ndarray, beam: int) -> str:
             segments, _ = model.transcribe(
-                audio.astype(np.float32) / 32768, language="en", beam_size=beam, hotwords="Ultron")
+                audio.astype(np.float32) / 32768, language="en", beam_size=beam, hotwords="Friday")
             return " ".join(s.text for s in segments).strip()
 
         while self.alive:
             try:
                 with sd.InputStream(samplerate=RATE, channels=1, dtype="int16", blocksize=BLOCK) as mic:
-                    log.info("Listening for 'Ultron'")
+                    log.info("Listening for 'Friday'")
                     self.loop_audio(lambda: mic.read(BLOCK)[0][:, 0], lambda a: hear(tiny, a, 1), lambda a: hear(full, a, 5))
             except Exception:
                 log.exception("Microphone problem, trying again in 5 s")
@@ -159,7 +166,8 @@ class Voice:
                 break
         text = full_text(np.concatenate(frames))
         woke, rest = split_wake(text)
-        request = rest if woke else text.strip()
+        # The better model has the last word: "see you Friday" may have fooled the tiny one.
+        request = rest if woke else text.strip() if follow_up else ""
         if not re.search(r"\w", request):
             self._emit(type="state", state="idle")
             self.quiet_since = 0.0

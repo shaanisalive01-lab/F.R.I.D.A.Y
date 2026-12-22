@@ -14,8 +14,8 @@ from typing import Any
 from fastapi import FastAPI, WebSocket, WebSocketDisconnect
 from fastapi.responses import FileResponse
 
-from ultron import config, store
-from ultron.brain import Brain, timers
+from friday import config, store
+from friday.brain import Brain, timers
 
 log = logging.getLogger(__name__)
 WEB = Path(__file__).parent / "web"
@@ -63,7 +63,7 @@ def create_app(voice: bool = False) -> FastAPI:
         jobs = [asyncio.create_task(_watch_reminders(hub))]
         ears = None
         if voice:
-            from ultron.voice import Voice
+            from friday.voice import Voice
 
             ears = Voice(hub, brain, asyncio.get_running_loop())
             ears.start()
@@ -85,7 +85,7 @@ def create_app(voice: bool = False) -> FastAPI:
 
     @app.get("/health")
     def health() -> dict[str, str]:
-        return {"app": "ultron"}
+        return {"app": "friday"}
 
     @app.websocket("/ws")
     async def ws(sock: WebSocket) -> None:

@@ -7,7 +7,7 @@ import time
 from contextlib import contextmanager
 from typing import Any
 
-from ultron import config
+from friday import config
 
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS facts (id INTEGER PRIMARY KEY, text TEXT UNIQUE);
@@ -21,7 +21,7 @@ CREATE TABLE IF NOT EXISTS habits (kind TEXT PRIMARY KEY, accepted INTEGER DEFAU
 @contextmanager
 def _db():
     config.HOME.mkdir(parents=True, exist_ok=True)
-    con = sqlite3.connect(config.HOME / "ultron.db", timeout=10)
+    con = sqlite3.connect(config.HOME / "friday.db", timeout=10)
     con.row_factory = sqlite3.Row
     try:
         con.executescript(SCHEMA)

@@ -11,7 +11,7 @@ SITES = {
     "whatsapp": "web.whatsapp.com", "maps": "maps.google.com", "calendar": "calendar.google.com",
 }
 _UNIT = {"s": 1 / 60, "m": 1, "h": 60}
-_POLITE = re.compile(r"^\W*(?:(?:hey |ok(?:ay)? )?ultron\W+)?(?:please |can you |could you )?|(?:\s+please)?[\s.!?]*$", re.I)
+_POLITE = re.compile(r"^\W*(?:(?:hey |ok(?:ay)? )?friday\W+)?(?:please |can you |could you )?|(?:\s+please)?[\s.!?]*$", re.I)
 
 
 def _open(m: re.Match[str]) -> tuple[str, dict[str, Any]]:

@@ -6,8 +6,8 @@ const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
 
-const PORT = process.env.ULTRON_PORT || '8765';
-const HOME = process.env.ULTRON_HOME || path.join(os.homedir(), '.ultron');
+const PORT = process.env.FRIDAY_PORT || '8765';
+const HOME = process.env.FRIDAY_HOME || path.join(os.homedir(), '.friday');
 const URL_BASE = `http://127.0.0.1:${PORT}`;
 const HOTKEY = 'CommandOrControl+Shift+Space';
 const SIZE = { width: 520, height: 420 };
@@ -16,7 +16,7 @@ let win, tray, backend;
 async function healthy() {
   try {
     const r = await fetch(`${URL_BASE}/health`, { signal: AbortSignal.timeout(1000) });
-    return (await r.json()).app === 'ultron';
+    return (await r.json()).app === 'friday';
   } catch {
     return false;
   }
@@ -24,7 +24,7 @@ async function healthy() {
 
 async function ensureBackend() {
   if (await healthy()) return true;
-  backend = spawn('uv', ['run', '--no-sync', 'python', '-m', 'ultron'], {
+  backend = spawn('uv', ['run', '--no-sync', 'python', '-m', 'friday'], {
     cwd: path.join(__dirname, '..'),
     stdio: 'inherit',
     windowsHide: true,
@@ -62,7 +62,7 @@ function createWindow() {
 
 ipcMain.on('hover', (_e, over) => win.setIgnoreMouseEvents(!over, { forward: true }));
 ipcMain.on('typing', (_e, on) => {
-  win.setFocusable(on); // only take the keyboard while you are typing to Ultron
+  win.setFocusable(on); // only take the keyboard while you are typing to Friday
   if (on) win.focus();
   else win.blur();
   win.setAlwaysOnTop(true, 'screen-saver');
@@ -79,10 +79,10 @@ else
     const summon = () => win.webContents.send('summon');
     if (!globalShortcut.register(HOTKEY, summon)) console.error(`${HOTKEY} is taken by another app.`);
     tray = new Tray(nativeImage.createFromPath(path.join(__dirname, 'tray.png')));
-    tray.setToolTip('Ultron');
+    tray.setToolTip('Friday');
     tray.setContextMenu(
       Menu.buildFromTemplate([
-        { label: 'Type to Ultron', accelerator: HOTKEY, click: summon },
+        { label: 'Type to Friday', accelerator: HOTKEY, click: summon },
         { type: 'separator' },
         { label: 'Quit', click: () => app.quit() },
       ]),
