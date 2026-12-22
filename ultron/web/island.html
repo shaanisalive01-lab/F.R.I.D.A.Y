@@ -170,6 +170,10 @@ const on = {
     set({ state: s.state === 'speaking' ? 'speaking' : 'idle', label: '', text: s.card?.type === 'confirm' ? '' : text });
     linger(4000 + text.length * 60);
   },
+  partial: ({ text }) => {
+    set({ state: s.state === 'speaking' ? 'speaking' : 'thinking', label: '', text });
+    el.text.scrollTop = el.text.scrollHeight;
+  },
   confirm: (c) => showCard(c),
   suggest: (c) => showCard(c),
   clear: () => { if (s.editing) window.shell?.typing(false); set({ card: null, editing: false }); },

@@ -23,7 +23,7 @@ from typing import Any
 
 import numpy as np
 
-from ultron import config, models
+from ultron import config, models, settings
 
 log = logging.getLogger(__name__)
 RATE = 16000
@@ -240,7 +240,7 @@ class Ears:
             hit = self._named_over_speech()
         if hit and hit.lower() not in now:
             log.info("Interrupted by %r", hit)
-            self.mouth.stop()
+            self.mouth.cut()
             self.was_speaking = False
             if hit == "ULTRON":
                 self._begin(need_name=True)
@@ -248,7 +248,7 @@ class Ears:
         if self.owner.known and self.n % 5 == 0 and len(self.recent) == self.recent.maxlen and sum(self.speech) > SEC:
             if self.owner.match(self.e.voiceprint(np.concatenate(self.recent))) >= self.owner.limit:
                 log.info("Interrupted by the owner talking")
-                self.mouth.stop()
+                self.mouth.cut()
                 self.was_speaking = False
                 self._begin(need_name=False)
 
@@ -395,12 +395,14 @@ class Mouth:
         self.turn = 0
         self.waiting = 0
         self.saying = ""
+        self.more = False  # the brain is still writing: a pause now is not the end
+        self.on_cut: Callable[[], None] = lambda: None
         self.tts: Any = None
         self._lock = threading.Lock()
 
     @property
     def speaking(self) -> bool:
-        return self.waiting > 0
+        return self.waiting > 0 or self.more
 
     def load(self) -> None:
         import sherpa_onnx as so
@@ -417,8 +419,14 @@ class Mouth:
                 self.waiting += 1
                 self.q.put((self.turn, s))
 
+    def cut(self) -> None:
+        """You interrupted: stop talking, and stop writing the rest of the answer too."""
+        self.stop()
+        self.on_cut()
+
     def stop(self) -> None:
         with self._lock:
+            self.more = False
             if not self.waiting:
                 return
             self.turn += 1  # everything queued before now is skipped
@@ -447,7 +455,7 @@ class Mouth:
                         self.waiting -= 1
                     if finished:
                         self.saying = ""
-                if finished:
+                if finished and not self.more:
                     self.emit(type="state", state="idle")
 
     def _play(self, audio: np.ndarray, rate: int, turn: int) -> None:
@@ -477,16 +485,28 @@ def effect(x: np.ndarray, rate: int) -> np.ndarray:
 
 
 def pick_mic() -> int | None:
-    """The microphone whose name contains ULTRON_MIC, or the system's default."""
+    """The chosen microphone (tray menu, else ULTRON_MIC), or the system's default."""
+    want = (settings.load()["mic"] or os.environ.get("ULTRON_MIC", "")).lower()
+    if want:
+        for i, name in _mics():
+            if want in name.lower():
+                return i
+        log.warning("No microphone matches %r; using the default", want)
+    return None
+
+
+def _mics() -> list[tuple[int, str]]:
+    """Windows lists every microphone once per sound system: keep the default system's."""
     import sounddevice as sd
 
-    want = os.environ.get("ULTRON_MIC", "").lower()
-    if want:
-        for i, d in enumerate(sd.query_devices()):
-            if d["max_input_channels"] > 0 and want in d["name"].lower():
-                return i
-        log.warning("No microphone matches ULTRON_MIC=%r; using the default", want)
-    return None
+    try:
+        api = sd.query_hostapis(sd.default.hostapi)["name"] if sd.default.hostapi >= 0 else None
+        found = [(i, d["name"]) for i, d in enumerate(sd.query_devices())
+                 if d["max_input_channels"] > 0 and (api is None or sd.query_hostapis(d["hostapi"])["name"] == api)]
+    except Exception:
+        log.warning("Couldn't list the microphones", exc_info=True)
+        return []
+    return list({name: (i, name) for i, name in reversed(found)}.values())[::-1]
 
 
 class Microphone:
@@ -542,6 +562,11 @@ class Voice:
         self.owner = Owner()
         self.mouth = Mouth(self._emit)
         self.orders: queue.Queue[str] = queue.Queue()
+        self.listening = settings.load()["listening"]
+        self.changed = threading.Event()  # microphone or mute changed: reopen it
+        self.ready = False
+        self.quiet = False  # you cut in: say nothing more of that answer
+        self.mouth.on_cut = self._cut_in
         hub.listeners.append(self._on_event)
 
     def start(self) -> None:
@@ -562,24 +587,55 @@ class Voice:
         kind = event.get("type")
         if kind == "heard" or (kind == "voice" and event["action"] == "hush"):
             self.mouth.stop()
+            self.quiet = False
+        elif kind == "voice" and event["action"] in ("mute", "unmute"):
+            self.apply({"listening": event["action"] == "unmute"})
         elif kind == "voice":
             self.orders.put(event["action"])
-        if event.get("speech") and self.mouth.tts:
-            self.mouth.say(event["speech"])
+        if kind in ("partial", "reply", "alert") and self.ready:
+            quiet = self.quiet and kind != "alert"
+            if event.get("speech") and not quiet:
+                self.mouth.say(event["speech"])
+            self.mouth.more = kind == "partial" and not quiet
+        if kind == "reply":
+            self.quiet = False
+
+    def _cut_in(self) -> None:
+        self.quiet = True
+        self.loop.call_soon_threadsafe(self.brain.interrupt)
+
+    def apply(self, changes: dict[str, Any]) -> None:
+        """Save settings and use them straight away."""
+        before = settings.load()
+        now = settings.save(changes)
+        self.listening = now["listening"]
+        if now["voice"] != before["voice"]:
+            threading.Thread(target=self._new_voice, args=(before["voice"],), daemon=True).start()
+        if now["mic"] != before["mic"] or now["listening"] != before["listening"]:
+            self.changed.set()
+
+    def _new_voice(self, before: str) -> None:
+        try:
+            models.ensure(self._progress)
+            self.mouth.load()
+            self._status("" if self.listening else "Microphone off")
+            self.mouth.say(f"This is {models.voice_name().capitalize()}.")
+        except Exception:
+            log.exception("Couldn't change the voice")
+            settings.save({"voice": before})
+            self._status("Couldn't get that voice", problem=True)
 
     def _say(self, text: str, owner: bool | None) -> None:
         asyncio.run_coroutine_threadsafe(self.brain.say(text, owner), self.loop)
 
+    def _progress(self, pct: int) -> None:
+        if pct != getattr(self, "_shown", -1):
+            self._shown = pct
+            self._emit(type="voice_status", text=f"Getting my voice {pct}%", problem=False)
+
     def _run(self) -> None:
-        shown = [-1]
-
-        def progress(pct: int) -> None:
-            if pct != shown[0]:
-                shown[0] = pct
-                self._emit(type="voice_status", text=f"Getting my voice {pct}%", problem=False)
-
         try:
-            models.ensure(progress)
+            models.ensure(self._progress)
             self._status("Waking up")
             engine = Engine()
             self.mouth.load()
@@ -588,8 +644,14 @@ class Voice:
             self._status("Voice couldn't start", problem=True)
             return
         threading.Thread(target=self.mouth.run, daemon=True, name="mouth").start()
-        ears = Ears(engine, self.owner, self._say, self._emit, self.mouth)
+        self.ready = True
         while self.alive:
+            self.changed.clear()
+            if not self.listening:  # muted: the microphone is really closed, not just ignored
+                self._status("Microphone off", problem=True)
+                self.changed.wait()
+                continue
+            ears = Ears(engine, self.owner, self._say, self._emit, self.mouth)
             mic = None
             try:
                 mic = Microphone()
@@ -607,7 +669,7 @@ class Voice:
 
     def _listen(self, ears: Ears, mic: Microphone) -> None:
         silent, limit, alive = 0, int(8 * SEC), False
-        while self.alive:
+        while self.alive and not self.changed.is_set():
             block = mic.read()
             # A blocked or muted microphone gives perfect zeros from the start. (Zeros later
             # on are normal: many headsets cut the sound between words.)

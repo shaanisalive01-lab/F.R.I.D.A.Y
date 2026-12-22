@@ -14,6 +14,7 @@ CREATE TABLE IF NOT EXISTS facts (id INTEGER PRIMARY KEY, text TEXT UNIQUE);
 CREATE TABLE IF NOT EXISTS contacts (id INTEGER PRIMARY KEY, name TEXT COLLATE NOCASE UNIQUE, phone TEXT, email TEXT);
 CREATE TABLE IF NOT EXISTS reminders (id INTEGER PRIMARY KEY, due REAL, text TEXT, kind TEXT, done INTEGER DEFAULT 0);
 CREATE TABLE IF NOT EXISTS actions (ts REAL, tool TEXT, args TEXT, result TEXT);
+CREATE TABLE IF NOT EXISTS chat (ts REAL, user TEXT, answer TEXT);
 CREATE TABLE IF NOT EXISTS habits (kind TEXT PRIMARY KEY, accepted INTEGER DEFAULT 0, misses INTEGER DEFAULT 0);
 """
 
@@ -62,6 +63,17 @@ def take_due() -> list[dict[str, Any]]:
     for r in due:
         run("UPDATE reminders SET done=1 WHERE id=?", r["id"])
     return due
+
+
+def save_chat(user: str, answer: str) -> None:
+    run("INSERT INTO chat VALUES (?,?,?)", time.time(), user, answer)
+    run("DELETE FROM chat WHERE ts < (SELECT ts FROM chat ORDER BY ts DESC LIMIT 1 OFFSET 200)")
+
+
+def recent_chat() -> list[dict[str, Any]]:
+    """The last few exchanges from the past day, so a restart doesn't lose the thread."""
+    rows = query("SELECT user, answer FROM chat WHERE ts > ? ORDER BY ts DESC LIMIT 10", time.time() - 86400)
+    return rows[::-1]
 
 
 def record_habit(kind: str, accepted: bool) -> None:

@@ -34,6 +34,9 @@ def _voice(action: str):
 RULES: list[tuple[str, Any]] = [
     (r"(?:learn|train|remember|set ?up|teach you) my voice|learn (?:how )?i sound", _voice("learn")),
     (r"(?:forget|delete|remove) my voice", _voice("forget")),
+    (r"(?:forget|delete|clear) (?:our|this|the|my) (?:chat|chats|conversations?|chat history|history)", _voice("forget_chat")),
+    (r"stop listening|mute (?:yourself|the mic(?:rophone)?|my mic(?:rophone)?)|(?:turn|switch) (?:off )?(?:the |your )?mic(?:rophone)?(?: off)?", _voice("mute")),
+    (r"(?:start|resume) listening|unmute (?:yourself|the mic(?:rophone)?|my mic(?:rophone)?)|(?:turn|switch) (?:on )?(?:the |your )?mic(?:rophone)?(?: on)?", _voice("unmute")),
     (r"stop|quiet|be quiet|shut up|enough|never ?mind", _voice("hush")),
     (r"(?:what(?:'s| is) the time|what time is it)(?: now)?",
      lambda m: f"It's {datetime.now().strftime('%I:%M %p').lstrip('0')}."),
@@ -59,4 +62,27 @@ def match(said: str) -> str | tuple[str, dict[str, Any]] | None:
         if m := pattern.fullmatch(text):
             if (out := act(m)) is not None:
                 return out
+    return None
+
+
+_WEATHER = re.compile(r"\b(?:weather|temperature|forecast|rain(?:ing)?|cold|hot|sunny|snow(?:ing)?)\b.*?\b(?:in|at|for) ([a-z][\w' .-]{1,40})", re.I)
+_WHEN = re.compile(r"\b(?:right now|now|today|tomorrow|tonight|currently|at the moment|this (?:week|weekend|morning|evening|afternoon)|like|please)\b.*", re.I)
+_LIVE = re.compile(
+    r"\b(?:news|headlines|who won|who is winning|final score|live score|score of|stock price|share price|price of|"
+    r"exchange rate|release date|latest (?:on|in|about|from|version|episode|score))\b", re.I)
+_PRIVATE = re.compile(r"\b(?:my|our|me and|remember|remind|e?mail|message|text|send)\b", re.I)
+
+
+def lookup(said: str) -> tuple[str, dict[str, Any]] | None:
+    """A question that needs live facts: fetch them before asking the model, so it can't
+    guess. Anything that sounds personal is never put into a web search."""
+    text = _POLITE.sub("", said.strip())
+    if _PRIVATE.search(text):
+        return None
+    if m := _WEATHER.search(text):
+        city = _WHEN.sub("", m[1]).strip(" ,.?!")
+        if len(city) > 1 and not re.match(r"(?:the|a|here|this|that)\b", city, re.I):
+            return "get_weather", {"city": city}
+    if _LIVE.search(text) and len(text.split()) >= 2:
+        return "web_search", {"query": text.rstrip("?!. ")}
     return None

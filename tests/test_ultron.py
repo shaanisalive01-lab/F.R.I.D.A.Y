@@ -30,9 +30,12 @@ def script(monkeypatch, *turns):
     """A pretend model that gives these turns in order; returns what it was sent."""
     sent, turns = [], list(turns)
 
-    async def chat(messages, _tools):
+    async def chat(messages, _tools, on_text):
         sent.append(json.loads(json.dumps(messages)))
-        return turns.pop(0)
+        turn = turns.pop(0)
+        for i in range(1, len(turn.get("content") or "") + 1):
+            await on_text(turn["content"][:i])
+        return turn
 
     monkeypatch.setattr(llm, "chat", chat)
     return sent
@@ -254,7 +257,7 @@ class FakeEngine:
 class FakeMouth:
     speaking, saying, stopped = False, "", False
 
-    def stop(self):
+    def cut(self):
         self.speaking, self.stopped = False, True
 
 
@@ -378,3 +381,161 @@ def test_only_the_name_waits_for_the_rest():
     engine.words = "Ultron. Open maps."
     feed(0.1, 8), feed(0, 12)
     assert asked == [("Open maps", None)]
+
+
+# -- replies: streamed, and honest --
+
+
+def spoken(events):
+    return [e["speech"] for e in events if e.get("speech")]
+
+
+def test_speaks_sentence_by_sentence_without_repeating(monkeypatch):
+    script(monkeypatch, {"content": "Rome is old. It has good food. Go in spring."})
+    b, events = make()
+    assert go(b.say("tell me about Rome")) == "Rome is old. It has good food. Go in spring."
+    assert spoken(events) == ["Rome is old.", "It has good food.", "Go in spring."]
+
+
+def test_claiming_without_doing_is_caught_and_done(monkeypatch):
+    script(monkeypatch, {"content": "Done. Your reminder is set."},
+           {"tool_calls": [call("set_reminder", text="tea", in_minutes=5)]}, {"content": "I'll remind you about tea."})
+    b, events = make()
+    assert go(b.say("remind me about tea in 5 minutes")) == "I'll remind you about tea."
+    assert not any("is set" in s for s in spoken(events))  # the false claim was never spoken
+    assert len(store.query("SELECT * FROM reminders")) == 1
+
+
+def test_a_stubborn_false_claim_becomes_the_truth(monkeypatch):
+    script(monkeypatch, {"content": "Done!"}, {"content": "I've booked it."})
+    b, _ = make()
+    assert "couldn't" in go(b.say("book a table for two"))
+
+
+def test_a_failed_action_is_reported_not_claimed(monkeypatch):
+    monkeypatch.setattr(tools.TOOLS["open_app"], "fn", lambda name: (_ for _ in ()).throw(tools.ToolError("I couldn't find Zorp.")))
+    script(monkeypatch, {"tool_calls": [{"id": "1", "function": {"name": "open_app", "arguments": '{"name": "Zorp"}'}}]}, {"content": "Opening Zorp now."}, {"content": "Done."})
+    b, _ = make()
+    assert go(b.say("open the Zorp program for me")) == "I couldn't find Zorp."
+
+
+@pytest.mark.parametrize("text,claims", [
+    ("Done.", True), ("Okay, opening Spotify now.", True), ("I've sent it.", True), ("It has been scheduled.", True),
+    ("Who should I send it to?", False), ("I can't book tables yet.", False), ("What's their number?", False),
+])
+def test_what_counts_as_a_claim(text, claims):
+    assert brain_mod.claims_done(text) == claims
+
+
+def test_weather_is_looked_up_before_the_model(monkeypatch):
+    monkeypatch.setattr(tools.TOOLS["get_weather"], "fn", lambda city: f"{city}: 31 degrees")
+    sent = script(monkeypatch, {"content": "It's 31 in Pune."})
+    b, _ = make()
+    go(b.say("what's the weather in Pune today?"))
+    assert sent[0][-1]["content"] == "Pune: 31 degrees"
+
+
+def test_personal_questions_are_never_searched():
+    assert instant.lookup("latest news about space") == ("web_search", {"query": "latest news about space"})
+    assert instant.lookup("latest news in my email") is None
+    assert instant.lookup("is it hot in the kitchen") is None
+
+
+def test_chat_survives_a_restart_and_can_be_forgotten(monkeypatch):
+    script(monkeypatch, {"content": "Nice name."})
+    go(make()[0].say("my cat is called Miso"))
+    b, _ = make()
+    assert "Miso" in b.history[0]["content"]
+    go(b.say("forget our conversation"))
+    assert make()[0].history == []
+
+
+def test_new_request_replaces_the_one_being_written(monkeypatch):
+    async def chat(messages, _tools, on_text):
+        if "long" in messages[-1]["content"]:
+            await on_text("Once upon a time. ")
+            await asyncio.sleep(30)
+        return {"content": "Hello."}
+
+    monkeypatch.setattr(llm, "chat", chat)
+
+    async def both():
+        b, events = make()
+        first = asyncio.create_task(b.say("a long story"))
+        await asyncio.sleep(0.05)
+        return await asyncio.wait_for(b.say("hi"), 2), await first, events
+
+    second, first, events = go(both())
+    assert second == "Hello." and first.strip() == "Once upon a time."
+    assert spoken(events) == ["Once upon a time.", "Hello."]
+
+
+def sse(*deltas):
+    return "".join(f"data: {json.dumps({'choices': [{'delta': d}]})}\n\n" for d in deltas) + "data: [DONE]\n\n"
+
+
+def through_llm(monkeypatch, body, status=200):
+    """The real llm.chat against a pretend server."""
+    import httpx
+
+    real = httpx.AsyncClient
+    monkeypatch.setattr(httpx, "AsyncClient", lambda **k: real(
+        transport=httpx.MockTransport(lambda _r: httpx.Response(status, text=body))))
+    seen = []
+
+    async def on_text(t):
+        seen.append(t)
+
+    msg = go(llm.chat([], [t.schema() for t in tools.TOOLS.values()], on_text))
+    return msg, seen
+
+
+def test_stream_joins_tool_call_pieces(monkeypatch):
+    msg, seen = through_llm(monkeypatch, sse(
+        {"content": "One "}, {"content": "moment."},
+        {"tool_calls": [{"index": 0, "id": "a", "function": {"name": "set_timer", "arguments": '{"min'}}]},
+        {"tool_calls": [{"index": 0, "function": {"arguments": 'utes": 5}'}}]}))
+    assert msg["content"] == "One moment." and seen[-1] == "One moment."
+    assert msg["tool_calls"][0]["function"] == {"name": "set_timer", "arguments": '{"minutes": 5}'}
+
+
+@pytest.mark.parametrize("text", [
+    'Sure. <tool_call>{"name": "set_timer", "arguments": {"minutes": 5}}</tool_call>',
+    "Sure. <function=set_timer><parameter=minutes>5</parameter></function>",
+    'Sure. set_timer {"minutes": 5}',
+    '<think>They want set_timer.</think>Sure. set_timer {"minutes": 5}',
+])
+def test_calls_written_as_text_are_run_and_never_spoken(monkeypatch, text):
+    msg, seen = through_llm(monkeypatch, sse(*({"content": c} for c in text)))
+    assert json.loads(msg["tool_calls"][0]["function"]["arguments"])["minutes"] in (5, "5")
+    assert msg["content"] == "Sure." and all("set_timer" not in s and "<" not in s and "{" not in s for s in seen)
+
+
+def test_every_model_failing_is_noticed(monkeypatch):
+    with pytest.raises(llm.NoModel):
+        through_llm(monkeypatch, "busy", status=503)
+
+
+# -- settings --
+
+
+def test_settings_need_the_token_and_are_kept():
+    from ultron import settings
+    from ultron.server import create_app
+
+    with TestClient(create_app()) as c:
+        good = {"x-ultron-token": config.token()}
+        assert c.get("/settings").status_code == 403
+        assert c.post("/settings", json={"listening": False}).status_code == 403
+        assert c.post("/settings", json={"voice": "../evil"}, headers=good).status_code == 400
+        out = c.post("/settings", json={"listening": False, "voice": "cori", "mic": 5, "junk": 1}, headers=good).json()
+        assert out["listening"] is False and out["voice"] == "cori"
+    assert settings.load() == {"listening": False, "mic": "", "voice": "cori"}
+
+
+def test_mute_by_voice(monkeypatch):
+    b, events = make()
+    assert "stopped listening" in go(b.say("Ultron, stop listening"))
+    assert {"type": "voice", "action": "mute"} in events
+    assert instant.match("mute") == ("media", {"action": "mute"})
+    assert instant.match("turn the mic on") == ("voice", {"action": "unmute"})

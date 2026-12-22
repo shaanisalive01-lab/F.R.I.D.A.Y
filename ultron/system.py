@@ -7,6 +7,11 @@ import subprocess
 import sys
 from pathlib import Path
 
+
+class CantDo(Exception):
+    """This computer couldn't do it; the text says why."""
+
+
 _WIN_KEYS = {"mute": 0xAD, "volume_down": 0xAE, "volume_up": 0xAF, "next": 0xB0, "previous": 0xB1, "play_pause": 0xB3}
 _MAC = {
     "mute": "set volume output muted (not (output muted of (get volume settings)))",
@@ -26,7 +31,7 @@ def media(action: str) -> str:
     if sys.platform == "darwin" and action in _MAC:
         subprocess.run(["osascript", "-e", _MAC[action]], check=True, timeout=10)
         return "Done."
-    return f"I can't do {action.replace('_', ' ')} on this computer yet."
+    raise CantDo(f"I can't do {action.replace('_', ' ')} on this computer yet.")
 
 
 def open_app(name: str) -> str:
@@ -44,11 +49,13 @@ def open_app(name: str) -> str:
         elif links:
             os.startfile(min(links, key=lambda p: len(p.stem)))  # type: ignore[attr-defined]
         else:
-            return f"I couldn't find an app called {name}."
+            raise CantDo(f"I couldn't find an app called {name}.")
         return f"Opening {name}."
     cmd = ["open", "-a", name] if sys.platform == "darwin" else ["gtk-launch", want]
     try:
         ok = subprocess.run(cmd, capture_output=True, timeout=10).returncode == 0
     except (FileNotFoundError, subprocess.TimeoutExpired):
         ok = False
-    return f"Opening {name}." if ok else f"I couldn't find an app called {name}."
+    if not ok:
+        raise CantDo(f"I couldn't find an app called {name}.")
+    return f"Opening {name}."

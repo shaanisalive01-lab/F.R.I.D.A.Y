@@ -30,6 +30,9 @@ class ToolError(Exception):
     """A problem worth telling the user about, in plain words."""
 
 
+PROBLEMS = (ToolError, system.CantDo)
+
+
 @dataclass
 class Tool:
     name: str

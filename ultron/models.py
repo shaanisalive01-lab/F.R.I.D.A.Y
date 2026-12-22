@@ -14,7 +14,7 @@ from pathlib import Path
 
 import httpx
 
-from ultron import config
+from ultron import config, settings
 
 log = logging.getLogger(__name__)
 _BASE = "https://github.com/k2-fsa/sherpa-onnx/releases/download"
@@ -43,7 +43,7 @@ VOICES = {
 
 
 def voice_name() -> str:
-    name = os.environ.get("ULTRON_VOICE", "").strip().lower() or "norman"
+    name = settings.load()["voice"] or os.environ.get("ULTRON_VOICE", "").strip().lower() or "norman"
     if name not in VOICES:
         log.warning("There is no voice called %r. Using norman; the others are %s", name, ", ".join(VOICES))
         return "norman"

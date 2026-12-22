@@ -11,7 +11,8 @@ const HOME = process.env.ULTRON_HOME || path.join(os.homedir(), '.ultron');
 const URL_BASE = `http://127.0.0.1:${PORT}`;
 const HOTKEY = 'CommandOrControl+Shift+Space';
 const SIZE = { width: 520, height: 420 };
-let win, tray, backend;
+let win, tray, backend, token;
+let menuShown = '';
 
 async function healthy() {
   try {
@@ -80,8 +81,75 @@ function createWindow() {
   win.setIgnoreMouseEvents(true, { forward: true });
   win.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
   win.webContents.on('will-navigate', (e) => e.preventDefault());
-  win.loadURL(`${URL_BASE}/island#${fs.readFileSync(path.join(HOME, 'token'), 'utf8').trim()}`);
+  win.loadURL(`${URL_BASE}/island#${token}`);
 }
+
+// -- tray menu --
+const ACCENT = { en_US: 'American', en_GB: 'British' };
+const MALE = ['norman', 'john', 'bryce'];
+
+async function settings(changes) {
+  try {
+    const r = await fetch(`${URL_BASE}/settings`, {
+      method: changes ? 'POST' : 'GET',
+      headers: { 'X-Ultron-Token': token, 'Content-Type': 'application/json' },
+      body: changes && JSON.stringify(changes),
+      signal: AbortSignal.timeout(4000),
+    });
+    return r.ok ? await r.json() : null;
+  } catch {
+    return null;
+  }
+}
+
+// Starting this script again needs Electron's path and the script's folder as its argument.
+const LOGIN = { path: process.execPath, args: [__dirname] };
+
+async function refreshMenu(changes) {
+  const s = await settings(changes);
+  const login = process.platform === 'win32' && app.getLoginItemSettings(LOGIN).openAtLogin;
+  const now = JSON.stringify([s, login]);
+  if (now === menuShown && !changes) return; // rebuilding would close a menu you have open
+  menuShown = now;
+  const muted = !!s && !s.listening;
+  const change = (c) => () => refreshMenu(c);
+  const template = [
+    { label: 'Type to Ultron', accelerator: HOTKEY, click: summon },
+    { type: 'separator' },
+    ...(s?.available
+      ? [
+          { label: 'Listen for "Ultron"', type: 'checkbox', checked: s.listening, click: change({ listening: !s.listening }) },
+          {
+            label: 'Microphone',
+            submenu: [
+              { label: `${process.platform === 'win32' ? 'Windows' : 'System'} default`, type: 'radio', checked: !s.mics.includes(s.mic), click: change({ mic: '' }) },
+              ...s.mics.map((m) => ({ label: m, type: 'radio', checked: m === s.mic, click: change({ mic: m }) })),
+            ],
+          },
+          {
+            label: 'Voice',
+            submenu: Object.entries(s.voices).map(([v, accent]) => ({
+              label: `${v[0].toUpperCase()}${v.slice(1)} (${v === 'alba' ? 'Scottish' : ACCENT[accent]}, ${MALE.includes(v) ? 'male' : 'female'})`,
+              type: 'radio',
+              checked: v === s.voice,
+              click: change({ voice: v }),
+            })),
+          },
+        ]
+      : [{ label: s ? 'Voice is off' : 'Not connected', enabled: false }]),
+    ...(process.platform === 'win32'
+      ? [{ label: 'Start with Windows', type: 'checkbox', checked: login, click: () => { app.setLoginItemSettings({ ...LOGIN, openAtLogin: !login }); refreshMenu(); } }]
+      : []),
+    { type: 'separator' },
+    { label: 'Quit', click: () => app.quit() },
+  ];
+  tray.setContextMenu(Menu.buildFromTemplate(template));
+  tray.setImage(path.join(__dirname, muted ? 'tray-muted.png' : 'tray.png'));
+  tray.setToolTip(muted ? 'Ultron (microphone off)' : 'Ultron');
+  return template;
+}
+
+const summon = () => win.webContents.send('summon');
 
 ipcMain.on('hover', (_e, over) => win.setIgnoreMouseEvents(!over, { forward: true }));
 ipcMain.on('typing', (_e, on) => {
@@ -98,18 +166,12 @@ else
       console.error('The backend did not start.');
       return app.quit();
     }
+    token = fs.readFileSync(path.join(HOME, 'token'), 'utf8').trim();
     createWindow();
-    const summon = () => win.webContents.send('summon');
     if (!globalShortcut.register(HOTKEY, summon)) console.error(`${HOTKEY} is taken by another app.`);
     tray = new Tray(nativeImage.createFromPath(path.join(__dirname, 'tray.png')));
-    tray.setToolTip('Ultron');
-    tray.setContextMenu(
-      Menu.buildFromTemplate([
-        { label: 'Type to Ultron', accelerator: HOTKEY, click: summon },
-        { type: 'separator' },
-        { label: 'Quit', click: () => app.quit() },
-      ]),
-    );
+    await refreshMenu();
+    setInterval(() => refreshMenu(), 4000); // notices voice getting ready, or a mute by voice
   });
 
 app.on('window-all-closed', () => app.quit());

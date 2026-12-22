@@ -15,6 +15,11 @@ Say "Ultron", ask, and it answers. When there's an obvious next step, it has it 
 - **Voice, all on your computer.** Wake word, speech to text, Voice ID and speech run locally.
   Say "learn my voice" and it answers only you. Interrupt it any time with "Ultron" or "stop";
   once it knows your voice, just talk over it.
+- **Quick, honest replies.** It starts talking while the AI is still writing. If the AI claims it did
+  something no tool did, you never hear the claim: it has to do it or admit it couldn't. Weather
+  and news are looked up first, not guessed.
+- **Tray menu.** Turn listening off (the microphone is really closed), pick the microphone and voice,
+  and start with Windows. By voice: "stop listening".
 - **Instant commands.** Time, timers, sound and opening apps or sites need no AI.
 - **Everyday tools.** Reminders, memory, contacts, weather and web search.
 
@@ -69,7 +74,7 @@ This shows your microphones, the level it hears and what it understood:
 uv run --no-sync ultron --mic-test
 ```
 
-Settings for `~/.ultron/.env`, all optional:
+Settings for `~/.ultron/.env`, all optional. The tray menu wins over these for microphone and voice:
 
 | Setting | What it does |
 |---|---|
@@ -89,6 +94,7 @@ Settings for `~/.ultron/.env`, all optional:
 | `ultron/models.py` | Downloads the speech models once and checks them |
 | `ultron/server.py` | Local server and WebSocket |
 | `ultron/web/island.html` | The island |
+| `ultron/settings.py` | Tray menu choices |
 | `shell/` | The transparent, always-on-top window (Electron) |
 
 ## Privacy and safety
@@ -97,6 +103,10 @@ Settings for `~/.ultron/.env`, all optional:
 - Messages, emails and new contacts always wait for your yes, enforced in code and not by the AI.
 - After a web search, anything that would change something also needs your yes, so a web page
   can't make Ultron act.
+- Your last 200 exchanges are kept in `~/.ultron/ultron.db`, so a restart doesn't lose the thread.
+  Say "forget our conversation" to delete them.
+- Questions about news, scores or prices go to a web search. Ones that mention you or your
+  messages are never searched automatically.
 - Keys, card numbers and one-time codes are hidden before text goes to a model.
 - Until you say "learn my voice", anyone in the room can say "yes". After that, approving something
   by voice takes a full phrase like "yes, go ahead and do it", because a bare "yes" is too short to

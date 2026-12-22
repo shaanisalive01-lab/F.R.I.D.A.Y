@@ -13,10 +13,10 @@ from contextlib import asynccontextmanager
 from pathlib import Path
 from typing import Any
 
-from fastapi import FastAPI, WebSocket, WebSocketDisconnect
+from fastapi import FastAPI, HTTPException, Request, WebSocket, WebSocketDisconnect
 from fastapi.responses import FileResponse
 
-from ultron import config, store
+from ultron import config, models, settings, store
 from ultron.brain import Brain, timers
 
 log = logging.getLogger(__name__)
@@ -95,6 +95,37 @@ def create_app(voice: bool = False, voice_problem: str = "") -> FastAPI:
     def health() -> dict[str, Any]:
         return {"app": "ultron", "pid": os.getpid(), "started": started}
 
+    def check(request: Request) -> None:
+        given = request.headers.get("x-ultron-token", "")
+        if not hmac.compare_digest(given.encode(), token.encode()):
+            raise HTTPException(403)
+
+    def menu() -> dict[str, Any]:
+        """Everything the tray menu shows."""
+        ears = app.state.ears
+        mics: list[str] = []
+        if ears and ears.ready:
+            from ultron.voice import _mics
+
+            mics = [name for _, name in _mics()]
+        return {**settings.load(), "voice": models.voice_name(), "available": ears is not None,
+                "mics": mics, "voices": {n: v[0] for n, v in models.VOICES.items()}}
+
+    @app.get("/settings")
+    def get_settings(request: Request) -> dict[str, Any]:
+        check(request)
+        return menu()
+
+    @app.post("/settings")
+    async def set_settings(request: Request) -> dict[str, Any]:
+        check(request)
+        changes = await request.json()
+        if not isinstance(changes, dict) or changes.get("voice", "norman") not in models.VOICES:
+            raise HTTPException(400)
+        ears = app.state.ears
+        await asyncio.to_thread(ears.apply if ears else settings.save, changes)
+        return await asyncio.to_thread(menu)
+
     @app.websocket("/ws")
     async def ws(sock: WebSocket) -> None:
         origins = {f"http://127.0.0.1:{config.PORT}", f"http://localhost:{config.PORT}"}
@@ -119,6 +150,8 @@ def create_app(voice: bool = False, voice_problem: str = "") -> FastAPI:
                     job = brain.press(str(msg.get("id")), msg.get("accept") is True,
                                       None if edited is None else str(edited)[:4000])
                 elif kind == "voice" and msg.get("action") in ("cancel", "hush"):
+                    if msg["action"] == "hush":
+                        brain.interrupt()
                     job = hub.emit({"type": "voice", "action": msg["action"]})
                 else:
                     continue
