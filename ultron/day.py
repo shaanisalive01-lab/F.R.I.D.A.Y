@@ -1,4 +1,4 @@
-"""Your day: Google Calendar, Gmail and the morning brief."""
+"""Your day: Google Calendar and Gmail."""
 
 from __future__ import annotations
 
@@ -10,7 +10,6 @@ import os
 import re
 import threading
 import time
-from concurrent.futures import ThreadPoolExecutor
 from datetime import date, datetime, timedelta
 from email.utils import parseaddr
 from typing import Any
@@ -18,8 +17,7 @@ from urllib.parse import quote
 
 import httpx
 
-from ultron import store
-from ultron.tools import ToolError, get_weather, spoken_time, tool, webbrowser
+from ultron.tools import ToolError, spoken_time, tool, webbrowser
 
 _cache: dict[str, Any] = {"at": 0.0, "url": "", "calendar": None}
 _lock = threading.Lock()
@@ -122,34 +120,3 @@ def check_email(sender: str = "", count: float = 5) -> str:
         raise ToolError("Gmail didn't accept the login. Check the address and the app password.") from None
     whose = f" from {sender}" if sender else ""
     return f"{len(ids)} unread{whose}. Newest first:\n" + "\n".join(out) if out else f"No unread mail{whose}."
-
-
-def _news() -> str:
-    from ddgs import DDGS
-
-    return "; ".join(n["title"] for n in DDGS(timeout=10).news(os.environ.get("ULTRON_NEWS", "top news today"), max_results=4))
-
-
-@tool("Everything for a morning brief: weather, calendar, unread mail, reminders and news.", {}, untrusted=True)
-def morning_brief() -> str:
-    midnight = datetime.combine(date.today() + timedelta(1), datetime.min.time()).timestamp()
-    city = os.environ.get("ULTRON_CITY", "")
-    parts = {
-        "Weather": (lambda: get_weather(city)) if city else None,
-        "Calendar": lambda: calendar_events("today"),
-        "Mail": lambda: check_email("", 3),
-        "Reminders": lambda: "; ".join(f"{r['text']} {spoken_time(r['due'])}" for r in store.query(
-            "SELECT * FROM reminders WHERE done=0 AND kind='reminder' AND due<? ORDER BY due", midnight)) or "none",
-        "News": _news,
-    }
-    with ThreadPoolExecutor(5) as pool:
-        jobs = {k: pool.submit(fn) for k, fn in parts.items() if fn}
-        out = []
-        for name, job in jobs.items():
-            try:
-                out.append(f"{name}: {job.result()}")
-            except ToolError as exc:
-                out.append(f"{name}: not available ({exc})")
-            except Exception:
-                out.append(f"{name}: couldn't be reached")
-    return "\n".join(out)

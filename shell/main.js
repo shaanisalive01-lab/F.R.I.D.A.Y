@@ -140,6 +140,9 @@ async function refreshMenu(changes) {
     ...(s?.screen_available
       ? [{ label: 'Let Ultron use my screen', type: 'checkbox', checked: s.screen, click: change({ screen: !s.screen }) }]
       : []),
+    ...(s?.calls_available
+      ? [{ label: 'Help with my calls', type: 'checkbox', checked: s.calls, click: change({ calls: !s.calls }) }]
+      : []),
     ...(process.platform === 'win32'
       ? [{ label: 'Start with Windows', type: 'checkbox', checked: login, click: () => { app.setLoginItemSettings({ ...LOGIN, openAtLogin: !login }); refreshMenu(); } }]
       : []),

@@ -683,6 +683,15 @@ wheels = [
 ]
 
 [[package]]
+name = "phonenumbers"
+version = "9.0.46"
+source = { registry = "https://pypi.org/simple" }
+sdist = { url = "https://files.pythonhosted.org/packages/9a/62/cd8ba4905e5432ceea95b997cfeec878b8899d1f82c65ae72f9ef229c358/phonenumbers-9.0.46.tar.gz", hash = "sha256:8d06606ae07b942d7b0824f22ca07e42e434ab13d3fc72a2ae7f4f577c4f0dfb", size = 2227626, upload-time = "2026-12-21T11:42:04.396Z" }
+wheels = [
+    { url = "https://files.pythonhosted.org/packages/28/3a/77a13bee1669b218842e2ec49f1e8c13fc35585863d7faf39f78645fc726/phonenumbers-9.0.46-py2.py3-none-any.whl", hash = "sha256:d136471fcdcffcb335afe2707fbb741cc6e607186ca0e067922714a4ff352b83", size = 2498927, upload-time = "2026-12-21T11:42:02.831Z" },
+]
+
+[[package]]
 name = "pluggy"
 version = "1.7.0"
 source = { registry = "https://pypi.org/simple" }
@@ -1160,6 +1169,7 @@ dependencies = [
     { name = "fastapi" },
     { name = "httpx" },
     { name = "icalendar" },
+    { name = "phonenumbers" },
     { name = "recurring-ical-events" },
     { name = "tzdata" },
     { name = "uvicorn", extra = ["standard"] },
@@ -1185,6 +1195,7 @@ requires-dist = [
     { name = "httpx", specifier = ">=0.27" },
     { name = "icalendar", specifier = ">=6" },
     { name = "numpy", marker = "extra == 'voice'", specifier = ">=1.26" },
+    { name = "phonenumbers", specifier = ">=9" },
     { name = "pytest", marker = "extra == 'dev'", specifier = ">=8" },
     { name = "recurring-ical-events", specifier = ">=3" },
     { name = "sherpa-onnx", marker = "extra == 'voice'", specifier = "==1.13.8" },

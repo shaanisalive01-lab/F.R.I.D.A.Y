@@ -95,6 +95,7 @@ class Job:
     done: list[str] = field(default_factory=list)
     typed: str = ""  # the latest text, shown when you are asked to approve sending it
     looks: int = 0
+    booking: dict[str, Any] | None = None  # a table booking: what to do afterwards
 
 
 @dataclass
@@ -158,8 +159,16 @@ def describe(name: str, args: dict[str, Any], items: list[Item], win: Window) ->
     return step
 
 
-def needs_yes(step: Step, items: list[Item], focus: Item | None) -> bool:
+ENTRY = re.compile(r"(?:book|reserve|find) (?:a |your )?table|make a (?:booking|reservation)|reservations?|table (?:booking|reservation)|book online", re.I)
+CONTACT = re.compile(r"\b(?:name|e-?mail|phone|mobile|contact)\b", re.I)
+
+
+def needs_yes(step: Step, items: list[Item], focus: Item | None, booking: bool = False) -> bool:
     if step.name == "click":
+        # You asked for a booking, so opening the form is fine. Once it asks for your details, the
+        # same words may be the final button.
+        if booking and ENTRY.fullmatch(step.target.name.strip()) and not any(i.kind == "textbox" and CONTACT.search(i.name) for i in items):
+            return False
         return step.target.kind not in TEXT_KINDS and bool(RISKY.search(step.target.name))
     if step.name == "drag":
         return bool(BIN.search(step.onto.name))
@@ -259,7 +268,7 @@ class Pilot:
                         step.window, now = win, await self._on(desk.items, win)
                     if name == "type_text":
                         self._no_password(step, items, focus)
-                    if needs_yes(step, now, focus):
+                    if needs_yes(step, now, focus, bool(job.booking)):
                         return Outcome("ask", step.label, step)
                     changed = await self._do(desk, watch, job, step)
                 except NotAllowed:

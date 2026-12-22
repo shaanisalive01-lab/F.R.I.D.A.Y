@@ -100,13 +100,25 @@ class Engine:
             tokens=str(w / "base.en-tokens.txt"), num_threads=max(2, min(4, (os.cpu_count() or 4) // 2)))
         self.speaker = so.SpeakerEmbeddingExtractor(so.SpeakerEmbeddingExtractorConfig(
             model=str(models.folder() / "wespeaker_en_voxceleb_resnet34_LM.onnx"), num_threads=1))
+        self._one = threading.Lock()  # a phone call and the room can both need this at once
+        self._vad = self._make_vad()
+        self.stream = self.kws.create_stream()
+
+    @staticmethod
+    def _make_vad() -> Any:
+        import sherpa_onnx as so
+
         vad = so.VadModelConfig()
         vad.silero_vad.model = str(models.folder() / "silero_vad.onnx")
         vad.silero_vad.min_silence_duration = 0.1
         vad.silero_vad.min_speech_duration = 0.1
         vad.sample_rate = RATE
-        self._vad = so.VoiceActivityDetector(vad, buffer_size_in_seconds=60)
-        self.stream = self.kws.create_stream()
+        return so.VoiceActivityDetector(vad, buffer_size_in_seconds=60)
+
+    def new_vad(self) -> Callable[[np.ndarray], bool]:
+        """A separate "is someone talking" check, for the other end of a phone call."""
+        vad = self._make_vad()
+        return lambda block: self._speech(vad, block)
 
     def keyword(self, block: np.ndarray) -> str:
         self.stream.accept_waveform(RATE, block)
@@ -119,16 +131,21 @@ class Engine:
         return found
 
     def is_speech(self, block: np.ndarray) -> bool:
-        self._vad.accept_waveform(block)
-        while not self._vad.empty():  # only the live answer is needed, not its recordings
-            self._vad.pop()
-        return self._vad.is_speech_detected()
+        return self._speech(self._vad, block)
+
+    @staticmethod
+    def _speech(vad: Any, block: np.ndarray) -> bool:
+        vad.accept_waveform(block)
+        while not vad.empty():  # only the live answer is needed, not its recordings
+            vad.pop()
+        return vad.is_speech_detected()
 
     def text(self, audio: np.ndarray) -> str:
-        s = self.stt.create_stream()
-        s.accept_waveform(RATE, audio)
-        self.stt.decode_stream(s)
-        return s.result.text.strip()
+        with self._one:
+            s = self.stt.create_stream()
+            s.accept_waveform(RATE, audio)
+            self.stt.decode_stream(s)
+            return s.result.text.strip()
 
     def voiceprint(self, audio: np.ndarray) -> np.ndarray:
         s = self.speaker.create_stream()
@@ -399,6 +416,7 @@ class Mouth:
         self.on_cut: Callable[[], None] = lambda: None
         self.tts: Any = None
         self._lock = threading.Lock()
+        self._making = threading.Lock()
 
     @property
     def speaking(self) -> bool:
@@ -434,9 +452,11 @@ class Mouth:
             self.saying = ""
         self.emit(type="state", state="idle")
 
-    def sound(self, text: str) -> tuple[np.ndarray, int]:
-        audio = self.tts.generate(text, sid=0, speed=float(os.environ.get("ULTRON_SPEED", "1.0")))
-        return effect(np.array(audio.samples, dtype=np.float32), audio.sample_rate), audio.sample_rate
+    def sound(self, text: str, plain: bool = False) -> tuple[np.ndarray, int]:
+        with self._making:
+            audio = self.tts.generate(text, sid=0, speed=float(os.environ.get("ULTRON_SPEED", "1.0")))
+        x = np.array(audio.samples, dtype=np.float32)
+        return x if plain else effect(x, audio.sample_rate), audio.sample_rate  # plain on the phone: easier to follow
 
     def run(self) -> None:
         while True:
@@ -560,6 +580,7 @@ class Voice:
         self.hub, self.brain, self.loop = hub, brain, loop
         self.alive = True
         self.owner = Owner()
+        self.engine: Engine | None = None
         self.mouth = Mouth(self._emit)
         self.orders: queue.Queue[str] = queue.Queue()
         self.listening = settings.load()["listening"]
@@ -590,7 +611,7 @@ class Voice:
             self.quiet = False
         elif kind == "voice" and event["action"] in ("mute", "unmute"):
             self.apply({"listening": event["action"] == "unmute"})
-        elif kind == "voice":
+        elif kind == "voice" and event["action"] != "hangup":
             self.orders.put(event["action"])
         if kind in ("partial", "reply", "alert") and self.ready:
             quiet = self.quiet and kind != "alert"
@@ -644,6 +665,7 @@ class Voice:
             self._status("Voice couldn't start", problem=True)
             return
         threading.Thread(target=self.mouth.run, daemon=True, name="mouth").start()
+        self.engine = engine
         self.ready = True
         while self.alive:
             self.changed.clear()

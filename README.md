@@ -24,7 +24,12 @@ Say "Ultron", ask, and it answers. When there's an obvious next step, it has it 
   to the other monitor" and "minimize everything" are instant. For more, just ask: "drag the invoice
   into the Work folder", "turn on dark mode in Settings". It reads the window, does one step, and
   looks again before going on. **Press Esc twice, say "stop", or grab the mouse to take over.**
-- **Your day.** Google Calendar, unread Gmail and a morning brief: say "good morning".
+- **Table booking.** "Book a table for four at Olive Bistro on Saturday at 8." It fills in the form on
+  known booking sites (OpenTable, Zomato, EazyDiner and others) and asks before the final button. If
+  there is no such page, it offers to phone the place. Afterwards it offers a calendar entry.
+- **Calls.** "Call Rahul" dials from your own phone. When someone calls, it says who; answer with
+  "answer" or "decline". With a phone account it can also do the talking, or take messages.
+- **Your day.** Google Calendar and unread Gmail.
 - **Instant commands.** Time, timers, sound and opening apps or sites need no AI.
 - **Everyday tools.** Reminders, memory, contacts, weather and web search.
 
@@ -52,8 +57,6 @@ ULTRON_MODEL=
 GMAIL_ADDRESS=
 GMAIL_APP_PASSWORD=
 GOOGLE_CALENDAR_ICS=
-ULTRON_CITY=Delhi
-ULTRON_BRIEF_TIME=08:00
 ```
 
 Leave out lines you don't use. With no key, Ultron uses a local [Ollama](https://ollama.com) model
@@ -66,7 +69,30 @@ under "Settings for my calendars" → "Integrate calendar" → copy **Secret add
 **Gmail.** Turn on 2-Step Verification, then make an [app password](https://myaccount.google.com/apppasswords)
 for `GMAIL_APP_PASSWORD`. Your normal password won't work.
 
-`ULTRON_BRIEF_TIME` gives the brief by itself once a day; leave it out to only get it when you ask.
+**Bookings.** Tell it once: "My name is Asha and my number is +91 98765 43210."
+
+## Calls
+
+**From your own phone (free, Windows).** Open the **Phone Link** app, connect your phone and turn on
+**Calls**. Ultron dials through it, and you talk using your computer's microphone. It also notices
+calls ringing in Phone Link and the WhatsApp app.
+
+**Ultron does the talking (optional, paid).** It needs an account with an internet phone provider that
+offers plain SIP over UDP, such as Zadarma, Telnyx or Twilio. Prices and rules differ by country, and
+some countries restrict internet calls, so check first. Then add:
+
+```ini
+ULTRON_SIP_SERVER=sip.example.com
+ULTRON_SIP_USER=
+ULTRON_SIP_PASSWORD=
+# the number people see, if your provider needs it
+ULTRON_SIP_NUMBER=
+```
+
+It always starts by saying it is an AI assistant taking notes. Each call it makes waits for your yes,
+it can't agree to payments, and it never dials short or emergency numbers. If someone calls that
+number and you don't react for 15 seconds, it answers and takes a message; ask "who called?" later.
+To cover your mobile too, forward missed calls to it. Turn it off with "Help with my calls" in the tray.
 
 ## Run
 
@@ -123,7 +149,10 @@ set `ULTRON_PILOT_MODEL` to use a stronger one just for this.
 | `ultron/models.py` | Downloads the speech models once and checks them |
 | `ultron/screen.py` | Windows: moving windows, reading controls, mouse and keyboard |
 | `ultron/pilot.py` | Using apps step by step, and the rules for what needs your yes |
-| `ultron/day.py` | Calendar, mail and the morning brief |
+| `ultron/day.py` | Calendar and mail |
+| `ultron/booking.py` | Finding a booking page or phone number |
+| `ultron/calls.py` | Your phone, Ultron's own calls, and noticing incoming ones |
+| `ultron/sip.py` | The internet phone line |
 | `ultron/server.py` | Local server and WebSocket |
 | `ultron/web/island.html` | The island |
 | `ultron/settings.py` | Tray menu choices |
@@ -138,6 +167,9 @@ set `ULTRON_PILOT_MODEL` to use a stronger one just for this.
   passwords or card numbers, and stays out of terminals, password managers and banking windows.
 - To use an app, the names of the controls and text in that window go to your AI model. No pictures are
   taken. The tray menu can turn this off.
+- When Ultron talks on the phone, speech is turned to text on your computer; the text goes to your AI model
+  and is saved in `~/.ultron/ultron.db`. No sound is recorded. Calls between you and the provider are not
+  encrypted. Your name and number are given to restaurants you book.
 - Calendar entries and the start of unread emails also go to your AI model when you ask about them.
 - After a web search, an email or anything read on screen, anything that would change something also needs your yes, so a stranger's text
   can't make Ultron act.
@@ -151,11 +183,6 @@ set `ULTRON_PILOT_MODEL` to use a stronger one just for this.
   tell voices apart. Voice ID keeps honest people out; it is not a lock, and a recording could fool it.
 - Talk that isn't for Ultron is checked for its name on your computer, then forgotten. What you say
   *to* it is written to `~/.ultron/ultron.log` so problems can be found.
-
-## Next
-
-- [ ] Booking a table online
-- [ ] Phone calls: making them, then taking them
 
 ## Credits
 

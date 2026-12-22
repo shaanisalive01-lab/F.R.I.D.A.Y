@@ -6,6 +6,8 @@ import re
 from datetime import datetime
 from typing import Any
 
+from ultron import store
+
 SITES = {
     "youtube": "youtube.com", "gmail": "mail.google.com", "google": "google.com", "github": "github.com",
     "whatsapp": "web.whatsapp.com", "maps": "maps.google.com", "calendar": "calendar.google.com",
@@ -23,6 +25,11 @@ def _open(m: re.Match[str]) -> tuple[str, dict[str, Any]]:
     return "open_app", {"name": name}
 
 
+def _call(m: re.Match[str]):
+    """"Call Asha" when Asha is a contact. Anything else ("call me a cab") is for the model."""
+    return ("call_contact", {"to": m[1]}) if len(store.find_contacts(m[1])) == 1 else None
+
+
 def _media(action: str):
     return lambda m: ("media", {"action": action})
 
@@ -30,6 +37,8 @@ def _media(action: str):
 def _voice(action: str):
     return lambda m: ("voice", {"action": action})
 
+
+from ultron import store
 
 _ANY = r"(.{1,40}?)"
 _WHERE = r"(top left|top right|bottom left|bottom right|left|right|top|bottom|cent(?:er|re)|middle)"
@@ -65,6 +74,8 @@ RULES: list[tuple[str, Any]] = [
     (r"(?:forget|delete|clear) (?:our|this|the|my) (?:chat|chats|conversations?|chat history|history)", _voice("forget_chat")),
     (r"stop listening|mute (?:yourself|the mic(?:rophone)?|my mic(?:rophone)?)|(?:turn|switch) (?:off )?(?:the |your )?mic(?:rophone)?(?: off)?", _voice("mute")),
     (r"(?:start|resume) listening|unmute (?:yourself|the mic(?:rophone)?|my mic(?:rophone)?)|(?:turn|switch) (?:on )?(?:the |your )?mic(?:rophone)?(?: on)?", _voice("unmute")),
+    (r"hang up|(?:end|stop) (?:the|this|that) call|hang up (?:the|this) (?:call|phone)", _voice("hangup")),
+    (r"(?:call|phone|ring|dial) ([\w' .-]{2,40})", _call),
     (r"stop|quiet|be quiet|shut up|enough|never ?mind", _voice("hush")),
     (r"(?:what(?:'s| is) the time|what time is it)(?: now)?",
      lambda m: f"It's {datetime.now().strftime('%I:%M %p').lstrip('0')}."),
@@ -103,7 +114,6 @@ _PRIVATE = re.compile(r"\b(?:my|our|me and|remember|remind|e?mail|message|text|s
 
 _CALENDAR = re.compile(r"\b(?:calendar|schedule|appointments?|meetings?|agenda)\b", re.I)
 _MAIL = re.compile(r"\b(?:new|unread|any|check|read)\b.*\b(?:e?mails?|inbox)\b", re.I)
-_BRIEF = re.compile(r"\b(?:morning brief(?:ing)?|daily brief(?:ing)?|brief me)\b|^good morning$", re.I)
 _CHANGE = re.compile(r"^(?:add|create|put|make|book|schedule|cancel|move|send|write|reply|set|delete|open)\b", re.I)
 
 
@@ -111,8 +121,6 @@ def lookup(said: str) -> tuple[str, dict[str, Any]] | None:
     """A question that needs live facts: fetch them before asking the model, so it can't
     guess. Anything that sounds personal is never put into a web search."""
     text = _POLITE.sub("", said.strip())
-    if _BRIEF.search(text):
-        return "morning_brief", {}
     if not _CHANGE.match(text):
         if _MAIL.search(text):
             who = re.search(r"\bfrom (?:my )?([\w .@-]{2,40})$", text, re.I)

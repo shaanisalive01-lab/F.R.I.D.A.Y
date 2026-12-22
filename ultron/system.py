@@ -34,6 +34,19 @@ def media(action: str) -> str:
     raise CantDo(f"I can't do {action.replace('_', ' ')} on this computer yet.")
 
 
+def open_link(url: str) -> None:
+    """Hand a link such as tel: to whichever app this computer uses for it."""
+    if sys.platform == "win32":
+        os.startfile(url)  # type: ignore[attr-defined]
+        return
+    try:
+        ok = subprocess.run(["open" if sys.platform == "darwin" else "xdg-open", url], capture_output=True, timeout=10).returncode == 0
+    except (FileNotFoundError, subprocess.TimeoutExpired):
+        ok = False
+    if not ok:
+        raise CantDo("This computer has no app for phone calls.")
+
+
 def open_app(name: str) -> str:
     want = name.lower().strip()
     if sys.platform == "win32":
