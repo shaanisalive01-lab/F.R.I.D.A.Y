@@ -74,7 +74,7 @@ Settings for `~/.ultron/.env`, all optional:
 | Setting | What it does |
 |---|---|
 | `ULTRON_MIC=headset` | Use the microphone whose name contains this |
-| `ULTRON_VOICE=norman` | `norman`, `john` or `bryce` |
+| `ULTRON_VOICE=norman` | Male: `norman`, `john`, `bryce`. Female: `kristin`, `ljspeech` (American), `cori` (English), `alba` (Scottish) |
 | `ULTRON_FX=1` | Metallic edge: `0` is a plain voice, `2` is heavy |
 | `ULTRON_SPEED=1.0` | How fast it talks |
 
@@ -116,5 +116,6 @@ The idea and feature set were inspired by [OpenUltron](https://github.com/codeWi
 and [OpenJarvis](https://github.com/open-jarvis/OpenJarvis). The code here is written from scratch.
 
 Speech runs on [sherpa-onnx](https://github.com/k2-fsa/sherpa-onnx), with OpenAI's Whisper, Silero VAD,
-[Piper](https://github.com/rhasspy/piper) voices trained on public-domain recordings, and the
+[Piper](https://github.com/rhasspy/piper) voices trained on public-domain recordings
+(the `alba` voice is by the University of Edinburgh, CC BY 4.0), and the
 [WeSpeaker](https://github.com/wenet-e2e/wespeaker) VoxCeleb speaker model (CC BY 4.0).

@@ -346,3 +346,11 @@ def test_a_broken_speaker_never_leaves_the_ears_closed(monkeypatch):
     m.say("One. Two.")
     time.sleep(0.3)
     assert not m.speaking
+
+
+def test_choosing_a_voice(monkeypatch):
+    from ultron import models
+
+    for given, folder in [("Cori", "en_GB-cori"), ("kristin", "en_US-kristin"), ("", "en_US-norman"), ("nobody", "en_US-norman")]:
+        monkeypatch.setenv("ULTRON_VOICE", given)
+        assert models.tts().name == f"vits-piper-{folder}-medium"
