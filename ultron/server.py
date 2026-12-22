@@ -7,16 +7,18 @@ import contextlib
 import hmac
 import logging
 import os
+import re
 import time
 from collections.abc import Callable
 from contextlib import asynccontextmanager
+from datetime import datetime
 from pathlib import Path
 from typing import Any
 
 from fastapi import FastAPI, HTTPException, Request, WebSocket, WebSocketDisconnect
 from fastapi.responses import FileResponse
 
-from ultron import config, models, settings, store
+from ultron import config, models, screen, settings, store
 from ultron.brain import Brain, timers
 
 log = logging.getLogger(__name__)
@@ -58,6 +60,18 @@ async def _watch_reminders(hub: Hub) -> None:
         await asyncio.sleep(1)
 
 
+async def _brief_on_time(brain: Brain) -> None:
+    """With ULTRON_BRIEF_TIME=08:00 set, give the morning brief once a day. Until noon, in
+    case the computer was asleep, and never on top of something else."""
+    while True:
+        at, now = os.environ.get("ULTRON_BRIEF_TIME", ""), datetime.now()
+        if re.fullmatch(r"\d\d:\d\d", at) and at <= f"{now:%H:%M}" < max("12:00", f"{at[:2]}:59") and brain.idle:
+            if store.note("brief") != f"{now:%F}":
+                store.note("brief", f"{now:%F}")
+                await brain.say("Give me my morning brief.")
+        await asyncio.sleep(20)
+
+
 def create_app(voice: bool = False, voice_problem: str = "") -> FastAPI:
     hub = Hub()
     if voice_problem:
@@ -68,7 +82,7 @@ def create_app(voice: bool = False, voice_problem: str = "") -> FastAPI:
 
     @asynccontextmanager
     async def life(_app: FastAPI):
-        jobs = [asyncio.create_task(_watch_reminders(hub))]
+        jobs = [asyncio.create_task(_watch_reminders(hub)), asyncio.create_task(_brief_on_time(brain))]
         ears = None
         if voice:
             from ultron.voice import Voice
@@ -108,7 +122,7 @@ def create_app(voice: bool = False, voice_problem: str = "") -> FastAPI:
             from ultron.voice import _mics
 
             mics = [name for _, name in _mics()]
-        return {**settings.load(), "voice": models.voice_name(), "available": ears is not None,
+        return {**settings.load(), "screen_available": screen.AVAILABLE, "voice": models.voice_name(), "available": ears is not None,
                 "mics": mics, "voices": {n: v[0] for n, v in models.VOICES.items()}}
 
     @app.get("/settings")

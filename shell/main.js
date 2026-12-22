@@ -137,6 +137,9 @@ async function refreshMenu(changes) {
           },
         ]
       : [{ label: s ? 'Voice is off' : 'Not connected', enabled: false }]),
+    ...(s?.screen_available
+      ? [{ label: 'Let Ultron use my screen', type: 'checkbox', checked: s.screen, click: change({ screen: !s.screen }) }]
+      : []),
     ...(process.platform === 'win32'
       ? [{ label: 'Start with Windows', type: 'checkbox', checked: login, click: () => { app.setLoginItemSettings({ ...LOGIN, openAtLogin: !login }); refreshMenu(); } }]
       : []),

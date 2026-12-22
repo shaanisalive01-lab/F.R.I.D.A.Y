@@ -15,6 +15,7 @@ CREATE TABLE IF NOT EXISTS contacts (id INTEGER PRIMARY KEY, name TEXT COLLATE N
 CREATE TABLE IF NOT EXISTS reminders (id INTEGER PRIMARY KEY, due REAL, text TEXT, kind TEXT, done INTEGER DEFAULT 0);
 CREATE TABLE IF NOT EXISTS actions (ts REAL, tool TEXT, args TEXT, result TEXT);
 CREATE TABLE IF NOT EXISTS chat (ts REAL, user TEXT, answer TEXT);
+CREATE TABLE IF NOT EXISTS notes (name TEXT PRIMARY KEY, value TEXT);
 CREATE TABLE IF NOT EXISTS habits (kind TEXT PRIMARY KEY, accepted INTEGER DEFAULT 0, misses INTEGER DEFAULT 0);
 """
 
@@ -63,6 +64,15 @@ def take_due() -> list[dict[str, Any]]:
     for r in due:
         run("UPDATE reminders SET done=1 WHERE id=?", r["id"])
     return due
+
+
+def note(name: str, value: str | None = None) -> str | None:
+    """Remember one small thing by name; without a value, read it."""
+    if value is not None:
+        run("INSERT OR REPLACE INTO notes VALUES (?,?)", name, value)
+        return value
+    rows = query("SELECT value FROM notes WHERE name=?", name)
+    return rows[0]["value"] if rows else None
 
 
 def save_chat(user: str, answer: str) -> None:

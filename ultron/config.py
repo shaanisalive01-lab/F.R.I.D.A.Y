@@ -19,6 +19,8 @@ PROVIDERS = {
     "claude": ("https://api.anthropic.com/v1", "ANTHROPIC_API_KEY", "claude-haiku-5-5"),
 }
 
+PILOT_MODELS = {"nvidia": "qwen/qwen4-35b-a3b"}
+
 
 @dataclass(frozen=True)
 class Model:
@@ -38,8 +40,9 @@ def load_env() -> None:
             os.environ.setdefault(key.strip(), value.strip().strip("\"'"))
 
 
-def models() -> list[Model]:
-    """The chosen provider (or the first one with a key), then local Ollama as backup."""
+def models(pilot: bool = False) -> list[Model]:
+    """The chosen provider (or the first one with a key), then local Ollama as backup.
+    Using apps takes a stronger model than chatting, so `pilot` tries that one first."""
     wanted = os.environ.get("ULTRON_PROVIDER", "").lower()
     if wanted and wanted != "ollama" and wanted not in PROVIDERS:
         raise ValueError(f"Unknown ULTRON_PROVIDER {wanted!r}. Use one of: ollama, {', '.join(PROVIDERS)}")
@@ -47,7 +50,10 @@ def models() -> list[Model]:
     for name, (url, env, default) in PROVIDERS.items():
         key = os.environ.get(env, "")
         if key and wanted in ("", name):
-            out.append(Model(url, os.environ.get("ULTRON_MODEL", default), key))
+            strong = os.environ.get("ULTRON_PILOT_MODEL") or PILOT_MODELS.get(name)
+            if pilot and strong:
+                out.append(Model(url, strong, key))
+            out.append(Model(url, os.environ.get("ULTRON_MODEL") or default, key))
             break
     local = os.environ.get("OLLAMA_HOST", "http://127.0.0.1:11434").rstrip("/")
     out.append(Model(f"{local}/v1", os.environ.get("ULTRON_LOCAL_MODEL", "qwen3.5:2b")))

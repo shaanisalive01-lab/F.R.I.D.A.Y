@@ -7,7 +7,7 @@ from typing import Any
 
 from ultron import config
 
-DEFAULTS: dict[str, Any] = {"listening": True, "mic": "", "voice": ""}
+DEFAULTS: dict[str, Any] = {"listening": True, "mic": "", "voice": "", "screen": True}
 
 
 def load() -> dict[str, Any]:

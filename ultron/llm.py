@@ -23,11 +23,11 @@ class NoModel(Exception):
 
 
 async def chat(messages: list[dict[str, Any]], tools: list[dict[str, Any]],
-               on_text: Callable[[str], Awaitable[None]]) -> dict[str, Any]:
+               on_text: Callable[[str], Awaitable[None]], pilot: bool = False) -> dict[str, Any]:
     """One model turn. on_text gets all the text so far each time it grows. Returns the
     finished message, with content and maybe tool_calls."""
     names = {t["function"]["name"] for t in tools}
-    for model in config.models():
+    for model in config.models(pilot):
         headers = {"Authorization": f"Bearer {model.key}"} if model.key else {}
         body = {"model": model.name, "messages": messages, "tools": tools, "stream": True}
         raw, calls, shown = "", {}, ""

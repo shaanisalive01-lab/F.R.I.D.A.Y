@@ -31,7 +31,35 @@ def _voice(action: str):
     return lambda m: ("voice", {"action": action})
 
 
+_ANY = r"(.{1,40}?)"
+_WHERE = r"(top left|top right|bottom left|bottom right|left|right|top|bottom|cent(?:er|re)|middle)"
+_ON_SCREEN = r"(?: ?(?:half|side|corner))?(?: of (?:the |my )?(?:screen|monitor|display))?"
+_THIS = {"this", "it", "this window", "the window", "current window", "the current window", "this app", "that"}
+
+
+def _app(name: str) -> str:
+    name = re.sub(r"^(?:the|my) | (?:window|app)$", "", name.strip(), flags=re.I)
+    return "" if name.lower() in _THIS or name.lower() in ("window", "") else name
+
+
+def _window(place: str | None = None):
+    def act(m: re.Match[str]):
+        where = (place or m[2]).lower().replace("centre", "center").replace("middle", "center")
+        return "arrange_window", {"place": where, "app": _app(m[1])}
+    return act
+
+
 RULES: list[tuple[str, Any]] = [
+    (r"(?:show (?:me )?(?:the |my )?desktop|minimi[sz]e (?:everything|all(?: windows)?|all my windows))",
+     lambda m: ("arrange_window", {"place": "minimize", "app": "everything"})),
+    (rf"(?:move|put|snap|place|send|drag|shift) {_ANY} (?:to|on|at|in|into) (?:the |my )?(?:other|next|second) (?:screen|monitor|display)", _window("other screen")),
+    (rf"(?:move|put|snap|place|send|drag|shift) {_ANY} (?:to|on|at|in|into) (?:the |my )?{_WHERE}{_ON_SCREEN}", _window()),
+    (rf"(?:put|place|show|open|snap) {_ANY} and {_ANY} side by side",
+     lambda m: ("arrange_window", {"place": "side by side", "app": _app(m[1]), "other_app": _app(m[2])})),
+    (rf"maximi[sz]e {_ANY}|make {_ANY} (?:full ?screen|bigger|big)", lambda m: ("arrange_window", {"place": "maximize", "app": _app(m[1] or m[2])})),
+    (rf"minimi[sz]e {_ANY}", _window("minimize")),
+    (rf"(?:cent(?:er|re)) {_ANY}", _window("center")),
+    (rf"(?:switch to|bring up|go to the|show me the) {_ANY}(?: window)?", _window("front")),
     (r"(?:learn|train|remember|set ?up|teach you) my voice|learn (?:how )?i sound", _voice("learn")),
     (r"(?:forget|delete|remove) my voice", _voice("forget")),
     (r"(?:forget|delete|clear) (?:our|this|the|my) (?:chat|chats|conversations?|chat history|history)", _voice("forget_chat")),
@@ -73,10 +101,26 @@ _LIVE = re.compile(
 _PRIVATE = re.compile(r"\b(?:my|our|me and|remember|remind|e?mail|message|text|send)\b", re.I)
 
 
+_CALENDAR = re.compile(r"\b(?:calendar|schedule|appointments?|meetings?|agenda)\b", re.I)
+_MAIL = re.compile(r"\b(?:new|unread|any|check|read)\b.*\b(?:e?mails?|inbox)\b", re.I)
+_BRIEF = re.compile(r"\b(?:morning brief(?:ing)?|daily brief(?:ing)?|brief me)\b|^good morning$", re.I)
+_CHANGE = re.compile(r"^(?:add|create|put|make|book|schedule|cancel|move|send|write|reply|set|delete|open)\b", re.I)
+
+
 def lookup(said: str) -> tuple[str, dict[str, Any]] | None:
     """A question that needs live facts: fetch them before asking the model, so it can't
     guess. Anything that sounds personal is never put into a web search."""
     text = _POLITE.sub("", said.strip())
+    if _BRIEF.search(text):
+        return "morning_brief", {}
+    if not _CHANGE.match(text):
+        if _MAIL.search(text):
+            who = re.search(r"\bfrom (?:my )?([\w .@-]{2,40})$", text, re.I)
+            return "check_email", {"sender": who[1]} if who else {}
+        if _CALENDAR.search(text):
+            day = re.search(r"\b(today|tomorrow|(?:mon|tues|wednes|thurs|fri|satur|sun)day)\b", text, re.I)
+            week = re.search(r"\bweek\b", text, re.I)
+            return "calendar_events", {"day": day[1].lower() if day else "today", "days": 7 if week else 1}
     if _PRIVATE.search(text):
         return None
     if m := _WEATHER.search(text):

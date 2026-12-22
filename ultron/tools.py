@@ -23,7 +23,7 @@ from urllib.parse import quote, urlsplit
 
 import httpx
 
-from ultron import store, system
+from ultron import screen, store, system
 
 
 class ToolError(Exception):
@@ -293,3 +293,56 @@ def open_app(name: str) -> str:
 @tool("Control sound: play_pause, next, previous, mute, volume_up or volume_down.", {"action": "string"}, effect=True)
 def media(action: str) -> str:
     return system.media(action)
+
+
+# -- windows on the screen ------------------------------------------------------
+
+
+@tool(
+    "Move, resize, minimize or bring up a window. place: left, right, top, bottom, a corner like 'top left', center, "
+    "left third, middle third, right third, maximize, minimize, restore, front, other screen, or side by side (needs other_app). "
+    "app is empty for the window in front, or 'everything' to minimize all.",
+    {"place": "string", "app": "string?", "other_app": "string?"}, effect=True,
+)
+def arrange_window(place: str, app: str = "", other_app: str = "") -> str:
+    return screen.THREAD.submit(_arrange, place.strip().lower(), app, other_app).result()
+
+
+def _arrange(place: str, app: str, other_app: str) -> str:
+    desk = screen.desktop()
+    if app.lower() in ("everything", "all", "all windows"):
+        desk.minimize_all()
+        return "Everything's minimized."
+    win = desk.find(app)
+    if place == "side by side":
+        other = desk.find(other_app)
+        if other.hwnd == win.hwnd:
+            raise ToolError("That's the same window twice.")
+        desk.place(other, "right")
+        desk.place(win, "left")
+        return "Side by side."
+    if place not in screen.PLACES and place not in screen.STATES:
+        raise ToolError(f"I don't know how to put a window {place}.")
+    desk.place(win, place)
+    return "Done."
+
+
+@tool("Close an app's window.", {"app": "string"}, effect=True, confirm=True,
+      preview=lambda app: {"title": f"Close {app}?", "body": "It may ask you to save first.", "action": "Close"})
+def close_app(app: str) -> str:
+    def work() -> str:
+        desk = screen.desktop()
+        win = desk.find(app)
+        desk.close(win)
+        return f"Closing {app}."
+
+    return screen.THREAD.submit(work).result()
+
+
+@tool(
+    "Use the mouse and keyboard in apps and websites for the user: click, type, drag files, fill in forms, change settings. "
+    "Give the whole task in one sentence with every detail. Only when they ask for something to be done on their screen.",
+    {"task": "string"}, effect=True, untrusted=True,  # what it reads on the screen came from anyone
+)
+def control_screen(task: str) -> str:
+    raise ToolError("Screen control runs through the brain.")  # see Brain._drive

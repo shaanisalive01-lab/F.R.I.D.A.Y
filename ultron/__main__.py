@@ -1,4 +1,4 @@
-"""Start the backend:  ultron [--no-voice | --mic-test]"""
+"""Start the backend:  ultron [--no-voice | --mic-test | --screen-test]"""
 
 from __future__ import annotations
 
@@ -16,7 +16,13 @@ def main() -> None:
     ap = argparse.ArgumentParser(prog="ultron")
     ap.add_argument("--no-voice", action="store_true", help="type instead of talking")
     ap.add_argument("--mic-test", action="store_true", help="show what the microphone hears, then quit")
+    ap.add_argument("--screen-test", action="store_true", help="show what can be read in the window in front, then quit")
     args = ap.parse_args()
+    if args.screen_test:
+        from ultron.screen import screen_test
+
+        screen_test()
+        return
     config.HOME.mkdir(parents=True, exist_ok=True)
     logging.basicConfig(
         level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s: %(message)s", datefmt="%H:%M:%S",

@@ -1,0 +1,551 @@
+"""Hands and eyes on the Windows desktop: move windows, read what is on them, use the mouse
+and keyboard. This file only knows *how*; what is allowed is decided in pilot.py.
+
+Controls are read by name through UI Automation, the system screen readers use, so no
+picture of your screen is ever taken.
+"""
+
+from __future__ import annotations
+
+import ctypes
+import difflib
+import logging
+import re
+import sys
+import threading
+import time
+from concurrent.futures import ThreadPoolExecutor
+from dataclasses import dataclass
+from typing import Any
+
+from ultron.system import CantDo
+
+log = logging.getLogger(__name__)
+AVAILABLE = sys.platform == "win32"
+# Windows' accessibility objects belong to the thread that made them: use one, always.
+THREAD = ThreadPoolExecutor(max_workers=1, thread_name_prefix="screen")
+
+Rect = tuple[int, int, int, int]  # left, top, right, bottom
+
+
+@dataclass
+class Window:
+    hwnd: int
+    title: str
+    app: str  # program name without .exe, lower case
+
+
+@dataclass
+class Item:
+    id: int
+    kind: str
+    name: str
+    rect: Rect
+    password: bool = False
+    focused: bool = False
+    enabled: bool = True
+
+    @property
+    def middle(self) -> tuple[int, int]:
+        return (self.rect[0] + self.rect[2]) // 2, (self.rect[1] + self.rect[3]) // 2
+
+
+KINDS = {
+    50000: "button", 50002: "checkbox", 50003: "dropdown", 50004: "textbox", 50005: "link", 50007: "item",
+    50011: "menu item", 50013: "option", 50015: "slider", 50019: "tab", 50024: "tree item", 50029: "row",
+    50030: "document", 50031: "button", 50035: "column header", 50020: "text", 50006: "image"}
+TEXT_KINDS = {"textbox", "document", "dropdown"}
+
+# How people say it -> the program's own name
+ALIASES = {
+    "edge": "msedge", "vs code": "code", "vscode": "code", "visual studio code": "code", "word": "winword",
+    "powerpoint": "powerpnt", "file explorer": "explorer", "files": "explorer", "folder": "explorer",
+    "terminal": "windowsterminal", "command prompt": "cmd", "teams": "ms-teams", "calculator": "calculatorapp",
+}
+
+PLACES = {
+    "left": (0, 0, .5, 1), "right": (.5, 0, 1, 1), "top": (0, 0, 1, .5), "bottom": (0, .5, 1, 1),
+    "top left": (0, 0, .5, .5), "top right": (.5, 0, 1, .5), "bottom left": (0, .5, .5, 1), "bottom right": (.5, .5, 1, 1),
+    "center": (.15, .1, .85, .9), "left third": (0, 0, 1 / 3, 1), "middle third": (1 / 3, 0, 2 / 3, 1), "right third": (2 / 3, 0, 1, 1),
+}
+STATES = ("maximize", "minimize", "restore", "other screen", "front")
+
+
+def spot(area: Rect, place: str) -> Rect:
+    """Where a window goes for a place like 'left' in this part of the screen."""
+    l, t, r, b = area
+    x1, y1, x2, y2 = PLACES[place]
+    return round(l + (r - l) * x1), round(t + (b - t) * y1), round(l + (r - l) * x2), round(t + (b - t) * y2)
+
+
+def best_window(windows: list[Window], name: str) -> Window | None:
+    """The window people mean by a name. Windows come front to back, so ties go to the front."""
+    want = re.sub(r"^(?:the|my) | (?:window|app|browser|tab)$", "", name.strip().lower())
+    program = ALIASES.get(want, want)
+
+    def score(w: Window) -> float:
+        title = w.title.lower()
+        if program == w.app:
+            return 1.0
+        if re.search(rf"(?<!\w){re.escape(want)}(?!\w)", title):
+            return 0.9
+        if len(want) > 3 and (want in w.app or want.replace(" ", "") in w.app):
+            return 0.8
+        return difflib.SequenceMatcher(None, want, w.app).ratio() * 0.8
+
+    top = max(windows, key=score, default=None)
+    return top if top and score(top) >= 0.65 else None
+
+
+VK = {
+    "enter": 0x0D, "tab": 0x09, "esc": 0x1B, "space": 0x20, "backspace": 0x08, "delete": 0x2E, "home": 0x24, "end": 0x23,
+    "pageup": 0x21, "pagedown": 0x22, "left": 0x25, "up": 0x26, "right": 0x27, "down": 0x28,
+    "ctrl": 0x11, "shift": 0x10, "alt": 0x12, "f2": 0x71, "f4": 0x73, "f5": 0x74, "f11": 0x7A,
+    "plus": 0xBB, "minus": 0xBD, **{c: ord(c.upper()) for c in "abcdefghijklmnopqrstuvwxyz0123456789"}}
+_EXTENDED = {0x2E, 0x24, 0x23, 0x21, 0x22, 0x25, 0x26, 0x27, 0x28}
+
+
+class Desktop:
+    """The real thing. Every method runs on THREAD."""
+
+    def __init__(self) -> None:
+        from ctypes import wintypes as w
+
+        self.w = w
+        self.u = ctypes.WinDLL("user32", use_last_error=True)
+        self.k = ctypes.WinDLL("kernel32", use_last_error=True)
+        self.dwm = ctypes.WinDLL("dwmapi")
+        try:  # real pixels, also on scaled and mixed screens
+            self.u.SetThreadDpiAwarenessContext.restype = ctypes.c_void_p
+            self.u.SetThreadDpiAwarenessContext(ctypes.c_void_p(-4))
+        except AttributeError:
+            pass
+        ulong_ptr = ctypes.c_size_t
+
+        class Mouse(ctypes.Structure):
+            _fields_ = [("dx", w.LONG), ("dy", w.LONG), ("data", w.DWORD), ("flags", w.DWORD), ("time", w.DWORD), ("extra", ulong_ptr)]
+
+        class Key(ctypes.Structure):
+            _fields_ = [("vk", w.WORD), ("scan", w.WORD), ("flags", w.DWORD), ("time", w.DWORD), ("extra", ulong_ptr)]
+
+        class Either(ctypes.Union):
+            _fields_ = [("mouse", Mouse), ("key", Key)]
+
+        class Input(ctypes.Structure):
+            _fields_ = [("type", w.DWORD), ("u", Either)]
+
+        class MonitorInfo(ctypes.Structure):
+            _fields_ = [("size", w.DWORD), ("all", w.RECT), ("work", w.RECT), ("flags", w.DWORD)]
+
+        self.Input, self.MonitorInfo = Input, MonitorInfo
+        h, b, i, dw = w.HWND, w.BOOL, ctypes.c_int, w.DWORD
+        self.EnumProc = ctypes.WINFUNCTYPE(b, h, w.LPARAM)
+        self.MonitorProc = ctypes.WINFUNCTYPE(b, w.HMONITOR, w.HDC, ctypes.POINTER(w.RECT), w.LPARAM)
+        for name, res, args in [
+            ("EnumWindows", b, [self.EnumProc, w.LPARAM]), ("IsWindow", b, [h]), ("IsWindowVisible", b, [h]), ("IsIconic", b, [h]), ("IsZoomed", b, [h]),
+            ("GetWindowTextLengthW", i, [h]), ("GetWindowTextW", i, [h, w.LPWSTR, i]), ("GetClassNameW", i, [h, w.LPWSTR, i]),
+            ("GetWindowThreadProcessId", dw, [h, ctypes.POINTER(dw)]), ("GetForegroundWindow", h, []), ("SetForegroundWindow", b, [h]),
+            ("BringWindowToTop", b, [h]), ("ShowWindow", b, [h, i]), ("SetWindowPos", b, [h, h, i, i, i, i, w.UINT]),
+            ("GetWindowRect", b, [h, ctypes.POINTER(w.RECT)]), ("MonitorFromWindow", w.HMONITOR, [h, dw]),
+            ("GetMonitorInfoW", b, [w.HMONITOR, ctypes.POINTER(MonitorInfo)]), ("EnumDisplayMonitors", b, [w.HDC, ctypes.c_void_p, self.MonitorProc, w.LPARAM]),
+            ("SendInput", w.UINT, [w.UINT, ctypes.POINTER(Input), i]), ("SetCursorPos", b, [i, i]), ("GetCursorPos", b, [ctypes.POINTER(w.POINT)]),
+            ("FindWindowW", h, [w.LPCWSTR, w.LPCWSTR]), ("FindWindowExW", h, [h, h, w.LPCWSTR, w.LPCWSTR]), ("PostMessageW", b, [h, w.UINT, w.WPARAM, w.LPARAM]),
+            ("AttachThreadInput", b, [dw, dw, b]), ("GetAsyncKeyState", ctypes.c_short, [i]), ("GetWindowLongW", w.LONG, [h, i]),
+        ]:
+            fn = getattr(self.u, name)
+            fn.restype, fn.argtypes = res, args
+        self.k.OpenProcess.restype = w.HANDLE
+        self.k.OpenProcess.argtypes = [dw, b, dw]
+        self.k.CloseHandle.argtypes = [w.HANDLE]
+        self.k.QueryFullProcessImageNameW.argtypes = [w.HANDLE, dw, w.LPWSTR, ctypes.POINTER(dw)]
+        self.dwm.DwmGetWindowAttribute.argtypes = [h, dw, ctypes.c_void_p, dw]
+        self.uia: Any = None
+
+    # -- windows --------------------------------------------------------------
+
+    def _text(self, hwnd: int, fn: str = "GetWindowTextW") -> str:
+        buf = ctypes.create_unicode_buffer(512)
+        getattr(self.u, fn)(hwnd, buf, 512)
+        return buf.value
+
+    def _pid(self, hwnd: int) -> int:
+        pid = self.w.DWORD()
+        self.u.GetWindowThreadProcessId(hwnd, ctypes.byref(pid))
+        return pid.value
+
+    def _app(self, hwnd: int) -> str:
+        handle = self.k.OpenProcess(0x1000, False, self._pid(hwnd))
+        if not handle:
+            return ""
+        buf, size = ctypes.create_unicode_buffer(1024), self.w.DWORD(1024)
+        ok = self.k.QueryFullProcessImageNameW(handle, 0, buf, ctypes.byref(size))
+        self.k.CloseHandle(handle)
+        return re.split(r"[\\/]", buf.value)[-1].lower().removesuffix(".exe") if ok else ""
+
+    def _all(self) -> list[int]:
+        found: list[int] = []
+
+        def add(hwnd: int, _l: int) -> bool:
+            hidden = self.w.DWORD()
+            self.dwm.DwmGetWindowAttribute(hwnd, 14, ctypes.byref(hidden), 4)  # other virtual desktops, suspended apps
+            if self.u.IsWindowVisible(hwnd) and not hidden.value:
+                found.append(hwnd)
+            return True
+
+        self.u.EnumWindows(self.EnumProc(add), 0)
+        return found
+
+    def windows(self) -> list[Window]:
+        """Normal windows, front to back, without Ultron's own island."""
+        out = []
+        for h in self._all():
+            title = self._text(h)
+            if title and self._text(h, "GetClassNameW") not in ("Progman", "WorkerW", "Shell_TrayWnd") \
+                    and not self.u.GetWindowLongW(h, -20) & 0x80:  # tool windows
+                app = self._app(h)
+                if not (app == "electron" and title == "Ultron"):
+                    out.append(Window(h, title, app))
+        return out
+
+    def find(self, name: str = "") -> Window:
+        """The named window; the one in front for '' or 'this'."""
+        name = name.strip().lower()
+        if name in ("taskbar", "the taskbar"):
+            return Window(self.u.FindWindowW("Shell_TrayWnd", None), "Taskbar", "explorer")
+        if name in ("desktop", "the desktop"):
+            return self._desktop()
+        every = self.windows()
+        if name in ("", "this", "it", "this window", "the window", "current window", "this app"):
+            shown = [x for x in every if not self.u.IsIconic(x.hwnd)]
+            front = self.u.GetForegroundWindow()
+            if not shown or self._text(front, "GetClassNameW") in ("Progman", "WorkerW"):
+                return self._desktop()
+            hit = next((x for x in shown if x.hwnd == front), shown[0])
+        else:
+            hit = best_window(every, name)
+        if not hit:
+            raise CantDo(f"I can't see a window called {name}." if name else "There's no window open.")
+        return hit
+
+    def _desktop(self) -> Window:
+        """The window that holds the desktop icons; which one it is varies by Windows version."""
+        behind = [h for h in self._all() if self._text(h, "GetClassNameW") == "WorkerW"]
+        first = self.u.FindWindowW("Progman", None)
+        icons = next((h for h in (first, *behind) if h and self.u.FindWindowExW(h, None, "SHELLDLL_DefView", None)), first)
+        return Window(icons, "Desktop", "explorer")
+
+    def rect(self, hwnd: int) -> Rect:
+        """What you see of a window, without the invisible border Windows adds around it."""
+        r = self.w.RECT()
+        if self.dwm.DwmGetWindowAttribute(hwnd, 9, ctypes.byref(r), ctypes.sizeof(r)):
+            self.u.GetWindowRect(hwnd, ctypes.byref(r))
+        return r.left, r.top, r.right, r.bottom
+
+    def _work(self, monitor: int) -> Rect:
+        info = self.MonitorInfo(size=ctypes.sizeof(self.MonitorInfo))
+        self.u.GetMonitorInfoW(monitor, ctypes.byref(info))
+        return info.work.left, info.work.top, info.work.right, info.work.bottom
+
+    def _put(self, hwnd: int, to: Rect) -> None:
+        self.u.ShowWindow(hwnd, 9)  # a maximized window can't be moved
+        r = self.w.RECT()
+        self.u.GetWindowRect(hwnd, ctypes.byref(r))
+        seen = self.rect(hwnd)
+        l, t = to[0] - (seen[0] - r.left), to[1] - (seen[1] - r.top)
+        right, bottom = to[2] + (r.right - seen[2]), to[3] + (r.bottom - seen[3])
+        if not self.u.SetWindowPos(hwnd, 0, l, t, right - l, bottom - t, 0x0004 | 0x0010):
+            raise CantDo("Windows wouldn't let me move that. It may be running as administrator.")
+
+    def place(self, win: Window, where: str) -> None:
+        h = win.hwnd
+        if where == "minimize":
+            self.u.ShowWindow(h, 6)
+        elif where == "maximize":
+            self.u.ShowWindow(h, 3)
+        elif where == "restore":
+            self.u.ShowWindow(h, 9)
+        elif where == "other screen":
+            here, screens = self.u.MonitorFromWindow(h, 2), []
+
+            def add(m: int, _dc: int, _r: Any, _l: int) -> bool:
+                screens.append(m)
+                return True
+
+            self.u.EnumDisplayMonitors(None, None, self.MonitorProc(add), 0)
+            if len(screens) < 2:
+                raise CantDo("There's only one screen connected.")
+            big = self.u.IsZoomed(h)
+            a, b = self._work(here), self._work(screens[(screens.index(here) + 1) % len(screens)])
+            r = self.rect(h)
+            sx, sy = (b[2] - b[0]) / (a[2] - a[0]), (b[3] - b[1]) / (a[3] - a[1])
+            self._put(h, (round(b[0] + (r[0] - a[0]) * sx), round(b[1] + (r[1] - a[1]) * sy),
+                          round(b[0] + (r[2] - a[0]) * sx), round(b[1] + (r[3] - a[1]) * sy)))
+            if big:
+                self.u.ShowWindow(h, 3)
+        elif where != "front":
+            self._put(h, spot(self._work(self.u.MonitorFromWindow(h, 2)), where))
+        if where != "minimize":
+            self.focus(win)
+
+    def minimize_all(self) -> None:
+        for x in self.windows():
+            self.u.ShowWindow(x.hwnd, 6)
+
+    def close(self, win: Window) -> None:
+        self.u.PostMessageW(win.hwnd, 0x0010, 0, 0)  # asks politely: the app can still offer to save
+
+    def focus(self, win: Window) -> None:
+        h = win.hwnd
+        if not self.u.IsWindow(h):
+            raise CantDo(f"{win.title} was closed.")
+        if win.title == "Desktop" and win.app == "explorer":
+            self.minimize_all()
+            self.u.SetForegroundWindow(h)
+            return
+        if self.u.IsIconic(h):
+            self.u.ShowWindow(h, 9)
+        for attempt in range(3):
+            if self.u.GetForegroundWindow() == h:
+                return
+            self._send([self._mouse(0, 0, 0x0001)])  # Windows only lets the app with the latest input switch
+            front, me = self.u.GetForegroundWindow(), self.k.GetCurrentThreadId()
+            other = self.u.GetWindowThreadProcessId(front, None) if front and attempt else 0
+            if other:
+                self.u.AttachThreadInput(me, other, True)
+            self.u.BringWindowToTop(h)
+            self.u.SetForegroundWindow(h)
+            if other:
+                self.u.AttachThreadInput(me, other, False)
+            time.sleep(0.12)
+        if self.u.GetForegroundWindow() != h:
+            raise CantDo(f"Windows wouldn't let me switch to {win.title}.")
+
+    # -- reading --------------------------------------------------------------
+
+    def _automation(self) -> Any:
+        if not self.uia:
+            sys.coinit_flags = 0  # type: ignore[attr-defined]  # not a user interface thread
+            import comtypes
+            from comtypes.client import CreateObject, GetModule
+
+            try:  # importing only starts COM on the thread that happened to import first
+                comtypes.CoInitializeEx(0)
+            except OSError:
+                pass  # already running here in another mode, which works too
+            GetModule("UIAutomationCore.dll")
+            from comtypes.gen import UIAutomationClient as U
+
+            self.uia = CreateObject(U.CUIAutomation, interface=U.IUIAutomation)
+        return self.uia
+
+    def _parts(self, win: Window) -> list[int]:
+        """The window plus any menus or lists it has popped up, which are separate windows."""
+        pid, extra = self._pid(win.hwnd), []
+        for h in self._all():  # front to back
+            if h == win.hwnd:
+                break
+            if self._pid(h) == pid and (not self._text(h) or self._text(h, "GetClassNameW") == "#32770"):
+                extra.append(h)
+        return [*extra[:4], win.hwnd]
+
+    def items(self, win: Window) -> list[Item]:
+        """What can be used or read in the window, in reading order, numbered."""
+        uia = self._automation()
+        want = uia.CreateCacheRequest()
+        for prop in (30005, 30003, 30001, 30010, 30019, 30008):
+            want.AddProperty(prop)
+        visible = uia.CreatePropertyCondition(30022, False)
+        found: list[Item] = []
+        for attempt in range(2):
+            for hwnd in self._parts(win):
+                got = uia.ElementFromHandle(hwnd).FindAllBuildCache(4, visible, want)
+                l, t, r, b = self.rect(hwnd)
+                for i in range(min(got.Length, 3000) if got else 0):
+                    e = got.GetElement(i)
+                    kind, box = KINDS.get(e.CachedControlType), e.CachedBoundingRectangle
+                    name = re.sub(r"\s+", " ", e.CachedName or "").strip()[:90]
+                    x, y = (box.left + box.right) // 2, (box.top + box.bottom) // 2
+                    if kind and (name or kind in TEXT_KINDS) and box.right > box.left and l <= x <= r and t <= y <= b:
+                        found.append(Item(0, kind, name, (box.left, box.top, box.right, box.bottom),
+                                          bool(e.CachedIsPassword), bool(e.CachedHasKeyboardFocus), bool(e.CachedIsEnabled)))
+            if len(found) > 6 or attempt:
+                break
+            time.sleep(0.6)  # browsers build this list only once somebody asks for it
+        return tidy(found)
+
+    def focused(self) -> Item | None:
+        try:
+            e = self._automation().GetFocusedElement()
+            r = e.CurrentBoundingRectangle
+            return Item(0, KINDS.get(e.CurrentControlType, "other"), e.CurrentName or "", (r.left, r.top, r.right, r.bottom),
+                        bool(e.CurrentIsPassword), True)
+        except Exception:
+            log.info("Couldn't tell what has the keyboard", exc_info=True)
+            return None
+
+    # -- mouse and keyboard ---------------------------------------------------
+
+    def _mouse(self, dx: int, dy: int, flags: int, data: int = 0) -> Any:
+        x = self.Input(type=0)
+        x.u.mouse.dx, x.u.mouse.dy, x.u.mouse.flags, x.u.mouse.data = dx, dy, flags, data & 0xFFFFFFFF
+        return x
+
+    def _key(self, vk: int, up: bool, char: int = 0) -> Any:
+        x = self.Input(type=1)
+        x.u.key.vk, x.u.key.scan = vk, char
+        x.u.key.flags = (2 if up else 0) | (4 if char else 0) | (1 if vk in _EXTENDED else 0)
+        return x
+
+    def _send(self, inputs: list[Any]) -> None:
+        if self.u.SendInput(len(inputs), (self.Input * len(inputs))(*inputs), ctypes.sizeof(self.Input)) != len(inputs):
+            raise CantDo("Windows blocked the mouse and keyboard there. That app may be running as administrator.")
+
+    def esc_down(self) -> bool:
+        return bool(self.u.GetAsyncKeyState(VK["esc"]) & 0x8000)
+
+    def pointer(self) -> tuple[int, int]:
+        p = self.w.POINT()
+        self.u.GetCursorPos(ctypes.byref(p))
+        return p.x, p.y
+
+    def glide(self, x: int, y: int, seconds: float = 0.25) -> None:
+        """Move the pointer so you can see where it is going."""
+        x0, y0 = self.pointer()
+        steps = max(1, int(seconds / 0.012))
+        for i in range(1, steps + 1):
+            f = i / steps
+            f = f * f * (3 - 2 * f)
+            self.u.SetCursorPos(round(x0 + (x - x0) * f), round(y0 + (y - y0) * f))
+            time.sleep(0.012)
+
+    def click(self, at: tuple[int, int], double: bool = False, right: bool = False) -> None:
+        self.glide(*at)
+        down, up = (0x0008, 0x0010) if right else (0x0002, 0x0004)
+        for _ in range(2 if double else 1):
+            self._send([self._mouse(0, 0, down), self._mouse(0, 0, up)])
+            time.sleep(0.05)
+
+    def drag(self, start: tuple[int, int], end: tuple[int, int]) -> None:
+        self.glide(*start)
+        self._send([self._mouse(0, 0, 0x0002)])
+        try:
+            time.sleep(0.15)
+            self._send([self._mouse(6, 6, 0x0001)])  # a real nudge, so the app sees a drag begin
+            self.glide(*end, seconds=0.6)
+            self._send([self._mouse(1, 0, 0x0001), self._mouse(-1, 0, 0x0001)])
+            time.sleep(0.2)
+        finally:  # never leave the button held down
+            self._send([self._mouse(0, 0, 0x0004)])
+
+    def scroll(self, at: tuple[int, int], down: bool, notches: int = 5) -> None:
+        self.glide(*at, seconds=0.1)
+        self._send([self._mouse(0, 0, 0x0800, -120 * notches if down else 120 * notches)])
+
+    def press(self, combo: str) -> None:
+        keys = [VK[k] for k in combo.split("+")]
+        self._send([*(self._key(k, False) for k in keys), *(self._key(k, True) for k in reversed(keys))])
+
+    def type(self, text: str) -> None:
+        """New lines are Shift+Enter: in a chat, plain Enter would send."""
+        for line_no, line in enumerate(text.split("\n")):
+            if line_no:
+                self.press("shift+enter")
+            data = line.encode("utf-16-le")
+            for i in range(0, len(data), 2):
+                char = int.from_bytes(data[i:i + 2], "little")
+                self._send([self._key(0, False, char), self._key(0, True, char)])
+                time.sleep(0.004)
+
+
+def tidy(found: list[Item], limit: int = 130, texts: int = 40) -> list[Item]:
+    """Drop repeats (a button and the label inside it), keep reading order, number the rest."""
+    usable = [i for i in found if i.kind not in ("text", "image")]
+    names = {i.name for i in usable}
+    out, seen, words = [], set(), 0
+    for i in sorted(found, key=lambda i: (i.rect[1] // 12, i.rect[0])):
+        plain = i.kind in ("text", "image")
+        if (i.name, i.rect) in seen or (plain and (i.name in names or words >= texts)) or len(out) >= limit:
+            continue
+        seen.add((i.name, i.rect))
+        words += plain
+        i.id = len(out) + 1
+        out.append(i)
+    return out
+
+
+class Watch:
+    """You are always in charge: pressing Esc twice, or taking the mouse while Ultron is using
+    it, stops everything. Moving the mouse while it is only thinking is fine."""
+
+    MOVED = 45  # pixels
+
+    def __init__(self, desk: Any) -> None:
+        self.desk, self.why, self.busy, self.done = desk, "", False, False
+        self.at = desk.pointer()
+        self.thread = threading.Thread(target=self._run, daemon=True, name="watch")
+
+    def __enter__(self) -> Watch:
+        self.thread.start()
+        return self
+
+    def __exit__(self, *_: Any) -> None:
+        self.done = True
+
+    def _run(self) -> None:
+        last, was_down = 0.0, False
+        while not self.done and not self.why:
+            time.sleep(0.02)
+            down = self.desk.esc_down()
+            if down and not was_down and not self.busy:
+                if time.monotonic() - last < 1:
+                    self.why = "Stopped. You pressed Esc twice."
+                last = time.monotonic()
+            was_down = down
+
+    def settle(self) -> None:
+        self.at = self.desk.pointer()
+
+    def act(self, fn: Any, *args: Any) -> Any:
+        """Do one thing, unless you have stepped in since the last one."""
+        x, y = self.desk.pointer()
+        if not self.why and max(abs(x - self.at[0]), abs(y - self.at[1])) > self.MOVED:
+            self.why = "Stopped. You took the mouse."
+        if self.why:
+            raise Stopped(self.why)
+        self.busy = True
+        try:
+            return fn(*args)
+        finally:
+            self.at, self.busy = self.desk.pointer(), False
+
+
+class Stopped(Exception):
+    """You took over."""
+
+
+_desk: Desktop | None = None
+
+
+def desktop() -> Desktop:
+    global _desk
+    if not AVAILABLE:
+        raise CantDo("Screen control only works on Windows for now.")
+    if not _desk:
+        _desk = Desktop()
+    return _desk
+
+
+def screen_test() -> None:
+    """Nothing is clicked, and nothing leaves this computer."""
+    try:
+        desk = THREAD.submit(desktop).result()
+        print("Click on the window you want to test. Reading it in 5 seconds...", flush=True)
+        time.sleep(5)
+        win = THREAD.submit(desk.find, "").result()
+        items = THREAD.submit(desk.items, win).result()
+    except CantDo as exc:
+        print(exc)
+        return
+    print(f"Window: {win.title} ({win.app}). I can read {len(items)} things in it.")
+    for i in items[:25]:
+        print(f"  #{i.id} {i.kind}: {i.name}")
