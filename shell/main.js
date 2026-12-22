@@ -16,14 +16,37 @@ let win, tray, backend;
 async function healthy() {
   try {
     const r = await fetch(`${URL_BASE}/health`, { signal: AbortSignal.timeout(1000) });
-    return (await r.json()).app === 'ultron';
+    const h = await r.json();
+    return h.app === 'ultron' && h;
   } catch {
     return false;
   }
 }
 
+// A backend left over from before an update would quietly run the old code.
+function isStale(h) {
+  const dir = path.join(__dirname, '..', 'ultron');
+  const newest = Math.max(...fs.readdirSync(dir).map((f) => fs.statSync(path.join(dir, f)).mtimeMs));
+  return !h.started || h.started * 1000 < newest;
+}
+
+async function stopStale(h) {
+  if (!h.pid) {
+    console.error(`An old Ultron is still running on port ${PORT}. End its "python" task, then start again.`);
+    return false;
+  }
+  console.log('Replacing an Ultron from before the last update.');
+  try {
+    process.kill(h.pid);
+  } catch {}
+  for (let i = 0; i < 20 && (await healthy()); i++) await new Promise((r) => setTimeout(r, 250));
+  return true;
+}
+
 async function ensureBackend() {
-  if (await healthy()) return true;
+  const running = await healthy();
+  if (running && !isStale(running)) return true;
+  if (running && !(await stopStale(running))) return false;
   backend = spawn('uv', ['run', '--no-sync', 'python', '-m', 'ultron'], {
     cwd: path.join(__dirname, '..'),
     stdio: 'inherit',

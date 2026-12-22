@@ -47,10 +47,11 @@ LINES = [
 ]
 
 
-def split_wake(text: str) -> tuple[bool, str]:
+def split_wake(text: str, need: float = 0.72) -> tuple[bool, str]:
     """('Hey Ultron, play music') -> (True, 'play music'). Forgives near misses like 'Altron'
     or 'Old Tron', but only where someone is being called: at the start of what was said, or
-    of a later sentence. A bare 'ultra' counts as the very first word only."""
+    of a later sentence. A bare 'ultra' counts as the very first word only. `need` is how
+    close the match must be; the wake model agreeing is a reason to ask for less."""
     words = [(m.start(), m.end(), re.sub(r"\W", "", m[0]).lower()) for m in re.finditer(r"\S+", text)]
     starts = [0, *(i + 1 for i, w in enumerate(words[:-1]) if text[w[1] - 1] in ".!?")]
     best, end = 0.0, 0
@@ -62,7 +63,7 @@ def split_wake(text: str) -> tuple[bool, str]:
                 score = difflib.SequenceMatcher(None, name, "ultron").ratio()
                 if score > best:
                     best, end = score, part[-1][1]
-    return (True, text[end:].strip(" ,.!?")) if best >= 0.72 else (False, text.strip())
+    return (True, text[end:].strip(" ,.!?")) if best >= need else (False, text.strip())
 
 
 def sentences(text: str) -> list[str]:
@@ -186,6 +187,7 @@ class Ears:
         self.speech: collections.deque = collections.deque(maxlen=int(PRE_ROLL * SEC))
         self.take: list[np.ndarray] | None = None  # the request being recorded
         self.voiced: list[bool] = []
+        self.near: list[bool] = []
         self.need_name = True
         self.follow_until = 0.0  # in blocks heard, not clock time, so slow computers don't lose it
         self.n = 0
@@ -266,29 +268,51 @@ class Ears:
         """Start recording. Not `shown`: someone is talking, maybe not to us, so the island
         stays closed. The wake model may still open it, and _finish has the last word."""
         self.take, self.voiced = list(self.recent), list(self.speech)
+        self.near = list(self.voiced)  # like voiced, but only the main voice
         self.need_name, self.shown = need_name, shown
         self.started = len(self.take) if shown else 0
         self.follow_until = 0
+        self.jumped = self.peeked = False
         if shown:
             self.emit(type="state", state="listening")
 
+    def _keep_last(self, n: int) -> None:
+        self.take, self.voiced, self.near = self.take[-n:], self.voiced[-n:], self.near[-n:]
+
     def _record(self, block: np.ndarray, talking: bool) -> None:
-        self.take.append(block)
         self.voiced.append(talking)
+        # A TV or other people never fall silent, so "finished talking" means the main
+        # voice stopped: anything far quieter than it is background.
+        loud = float(np.sqrt(np.mean(block * block)))
+        levels = [float(np.sqrt(np.mean(b * b))) for b in self.take[-int(6 * SEC):]]
+        if not self.shown and len(self.take) > SEC and loud > 2.5 * np.median(levels) and talking and not self.jumped:
+            keep = int(PRE_ROLL * SEC)  # someone close spoke up over the background: start there
+            self._keep_last(keep)
+            self.jumped = True
+        if levels and loud < 0.35 * np.percentile(levels, 90):
+            talking = False
+        self.take.append(block)
+        self.near.append(talking)
         if not self.shown:
             if self.e.keyword(block) == "ULTRON":
                 if len(self.take) > 4 * SEC:  # deep into other talk: keep only the end of it
                     keep = int(PRE_ROLL * SEC)
-                    self.take, self.voiced = self.take[-keep:], self.voiced[-keep:]
+                    self._keep_last(keep)
                 self.shown, self.started = True, len(self.take)
                 self.emit(type="state", state="listening")
         else:
             self.emit(type="level", value=round(min(1.0, float(np.sqrt(np.mean(block * block))) * 6), 2))
-        after = self.voiced[self.started:]
-        silent = next((i for i, v in enumerate(reversed(self.voiced)) if v), len(self.voiced))
-        # Just the name and then a pause: wait longer for the request itself.
-        spoke = not self.shown or not self.need_name or sum(after) > 0.5 * SEC
-        if silent > (0.8 if spoke else 3.5) * SEC or len(after) > 20 * SEC:
+        after = self.near[self.started:]
+        silent = next((i for i, v in enumerate(reversed(self.near)) if v), len(self.near))
+        # Just the name and then a pause: wait longer for the request itself. A short one
+        # ("open maps") looks the same by length, so read it once per pause to tell.
+        spoke = not self.shown or not self.need_name or sum(after) > 0.8 * SEC
+        if talking:
+            self.peeked = False
+        elif not spoke and silent > 0.8 * SEC and not self.peeked:
+            self.peeked = True
+            spoke = bool(split_wake(self.e.text(np.concatenate(self.take)), 0.5)[1])
+        if silent > (0.8 if spoke else 3.5) * SEC or len(after) > (15 if self.shown else 8) * SEC:
             audio, voiced = np.concatenate(self.take), sum(self.voiced) / SEC
             self.take = None
             self.recent.clear()
@@ -306,13 +330,15 @@ class Ears:
             return  # people talking to each other: not logged, not shown, forgotten
         if long:
             text = self.e.text(audio)
-        named, request = split_wake(text)
+        named, request = split_wake(text, 0.5 if shown else 0.72)
         score = self.owner.match(self.e.voiceprint(audio)) if self.owner.known else None
         log.info("Heard %r (named: %s, voice match: %s, %.1f s)", text, named, score and round(score, 2), voiced)
         if score is not None and score < self.owner.limit and voiced >= SURE_SECONDS:
             log.info("Ignored: not the owner's voice")
         elif self.need_name and not named and (score is None or score < self.owner.limit):
             log.info("Ignored: that wasn't my name")
+            self.emit(type="missed", text="Didn't catch that")
+            return
         elif not re.search(r"\w", request) or re.fullmatch(r"[\[(].*[\])]", request):
             if self.need_name:  # only the name: stay open for the request
                 self.follow_until = self.n + FOLLOW_UP * SEC

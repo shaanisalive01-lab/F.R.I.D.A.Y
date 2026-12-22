@@ -302,7 +302,7 @@ def test_other_talk_stays_invisible():
 
 def test_false_alarm_is_dropped():
     asked, events, _ = listen(FakeEngine("I'll call them tomorrow"))
-    assert asked == [] and events[-1] == {"type": "state", "state": "idle"}
+    assert asked == [] and events[-1]["type"] == "missed"
 
 
 def test_voice_id_ignores_strangers_and_marks_short_answers():
@@ -354,3 +354,27 @@ def test_choosing_a_voice(monkeypatch):
     for given, folder in [("Cori", "en_GB-cori"), ("kristin", "en_US-kristin"), ("", "en_US-norman"), ("nobody", "en_US-norman")]:
         monkeypatch.setenv("ULTRON_VOICE", given)
         assert models.tts().name == f"vits-piper-{folder}-medium"
+
+
+def test_background_talk_does_not_keep_it_waiting():
+    asked, _, ears = listen(FakeEngine("Ultron, open maps"), seconds=0)
+    for level, blocks in [(0.012, 20), (0.1, 25), (0.012, 40)]:  # a TV that never stops, and you
+        for _ in range(blocks):
+            ears.feed(np.full(voice.BLOCK, level, np.float32))
+    assert asked == [("open maps", None)]
+
+
+def test_a_dropped_request_says_so():
+    events = listen(FakeEngine("I'd like them tomorrow"))[1]
+    assert {"type": "missed", "text": "Didn't catch that"} in events
+
+
+def test_only_the_name_waits_for_the_rest():
+    engine = FakeEngine("Ultron.")
+    asked, _, ears = listen(engine, seconds=0)
+    feed = lambda level, n: [ears.feed(np.full(voice.BLOCK, level, np.float32)) for _ in range(n)]
+    feed(0.1, 5), feed(0, 20)
+    assert asked == [] and ears.take is not None
+    engine.words = "Ultron. Open maps."
+    feed(0.1, 8), feed(0, 12)
+    assert asked == [("Open maps", None)]

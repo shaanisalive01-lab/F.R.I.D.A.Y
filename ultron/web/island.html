@@ -110,7 +110,7 @@ function draw() {
   const timer = s.timers[0];
   const open = !!(s.text || s.card);
   const notice = s.voice?.text && !s.voice.seen;
-  const active = s.state !== 'idle' || open || s.typing || s.offline || s.enroll || notice;
+  const active = s.state !== 'idle' || s.label || open || s.typing || s.offline || s.enroll || notice;
   el.island.dataset.state = s.state;
   el.island.classList.toggle('away', !active && !timer && !!window.shell); // a browser tab has no hotkey to bring it back
   el.label.textContent = s.offline ? 'Reconnecting' : s.label || (notice && s.state === 'idle' && !open ? s.voice.text : '') || (active ? LABEL[s.state] : timer?.text || 'Ultron');
@@ -173,6 +173,10 @@ const on = {
   confirm: (c) => showCard(c),
   suggest: (c) => showCard(c),
   clear: () => { if (s.editing) window.shell?.typing(false); set({ card: null, editing: false }); },
+  missed: ({ text }) => {
+    set({ state: 'idle', label: text });
+    setTimeout(() => s.label === text && set({ label: '' }), 2500);
+  },
   enroll: (e) => set({ enroll: e.step ? e : null, text: '', label: '' }),
   voice_status: ({ text, problem }) => {
     set({ voice: { text, problem } });

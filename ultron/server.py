@@ -6,6 +6,8 @@ import asyncio
 import contextlib
 import hmac
 import logging
+import os
+import time
 from collections.abc import Callable
 from contextlib import asynccontextmanager
 from pathlib import Path
@@ -62,6 +64,7 @@ def create_app(voice: bool = False, voice_problem: str = "") -> FastAPI:
         hub.voice_status = {"type": "voice_status", "text": voice_problem, "problem": True}
     brain = Brain(hub.emit)
     token = config.token()
+    started = time.time()
 
     @asynccontextmanager
     async def life(_app: FastAPI):
@@ -89,8 +92,8 @@ def create_app(voice: bool = False, voice_problem: str = "") -> FastAPI:
         return FileResponse(WEB / "island.html")
 
     @app.get("/health")
-    def health() -> dict[str, str]:
-        return {"app": "ultron"}
+    def health() -> dict[str, Any]:
+        return {"app": "ultron", "pid": os.getpid(), "started": started}
 
     @app.websocket("/ws")
     async def ws(sock: WebSocket) -> None:
