@@ -1,0 +1,78 @@
+"""Local memory: facts, contacts, reminders, action log and what suggestions you like."""
+
+from __future__ import annotations
+
+import sqlite3
+import time
+from contextlib import contextmanager
+from typing import Any
+
+from ultron import config
+
+SCHEMA = """
+CREATE TABLE IF NOT EXISTS facts (id INTEGER PRIMARY KEY, text TEXT UNIQUE);
+CREATE TABLE IF NOT EXISTS contacts (id INTEGER PRIMARY KEY, name TEXT COLLATE NOCASE UNIQUE, phone TEXT, email TEXT);
+CREATE TABLE IF NOT EXISTS reminders (id INTEGER PRIMARY KEY, due REAL, text TEXT, kind TEXT, done INTEGER DEFAULT 0);
+CREATE TABLE IF NOT EXISTS actions (ts REAL, tool TEXT, args TEXT, result TEXT);
+CREATE TABLE IF NOT EXISTS habits (kind TEXT PRIMARY KEY, accepted INTEGER DEFAULT 0, misses INTEGER DEFAULT 0);
+"""
+
+
+@contextmanager
+def _db():
+    config.HOME.mkdir(parents=True, exist_ok=True)
+    con = sqlite3.connect(config.HOME / "ultron.db", timeout=10)
+    con.row_factory = sqlite3.Row
+    try:
+        con.executescript(SCHEMA)
+        with con:
+            yield con
+    finally:
+        con.close()
+
+
+def query(sql: str, *args: Any) -> list[dict[str, Any]]:
+    with _db() as con:
+        return [dict(r) for r in con.execute(sql, args)]
+
+
+def run(sql: str, *args: Any) -> int:
+    """Execute a write; returns the new row id for INSERT, else the rows changed."""
+    with _db() as con:
+        cur = con.execute(sql, args)
+        return (cur.lastrowid or 0) if sql.lstrip().upper().startswith("INSERT") else cur.rowcount
+
+
+def find_contacts(name: str) -> list[dict[str, Any]]:
+    """An exact name wins; otherwise everyone with a name part starting with it."""
+    want = name.strip().lower()
+    if not want:
+        return []
+    everyone = query("SELECT * FROM contacts ORDER BY name")
+    exact = [c for c in everyone if c["name"].lower() == want]
+    return exact or [c for c in everyone if any(p.startswith(want) for p in c["name"].lower().split())]
+
+
+def add_reminder(text: str, due: float, kind: str = "reminder") -> int:
+    return run("INSERT INTO reminders (due, text, kind) VALUES (?,?,?)", due, text, kind)
+
+
+def take_due() -> list[dict[str, Any]]:
+    due = query("SELECT * FROM reminders WHERE done=0 AND due<=? ORDER BY due", time.time())
+    for r in due:
+        run("UPDATE reminders SET done=1 WHERE id=?", r["id"])
+    return due
+
+
+def record_habit(kind: str, accepted: bool) -> None:
+    run("INSERT OR IGNORE INTO habits (kind) VALUES (?)", kind)
+    if accepted:
+        run("UPDATE habits SET accepted=accepted+1, misses=0 WHERE kind=?", kind)
+    else:
+        run("UPDATE habits SET misses=misses+1 WHERE kind=?", kind)
+
+
+def is_unwanted(kind: str) -> bool:
+    """Turned down or ignored three times in a row: stop offering it."""
+    rows = query("SELECT misses FROM habits WHERE kind=?", kind)
+    return bool(rows) and rows[0]["misses"] >= 3

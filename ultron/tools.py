@@ -1,0 +1,292 @@
+"""Everything Ultron can do. Add a tool by writing a function with @tool above it.
+
+Three flags keep the model in check, and plain code enforces them:
+  effect     it changes something (opens, saves, sends)
+  confirm    it always waits for your yes; `preview` builds the card you see
+  untrusted  its result was written by strangers. For the rest of that request,
+             every tool with an effect needs your yes too.
+"""
+
+from __future__ import annotations
+
+import os
+import re
+import smtplib
+import time
+import webbrowser
+from collections.abc import Callable
+from dataclasses import dataclass, field
+from datetime import datetime
+from email.message import EmailMessage
+from typing import Any
+from urllib.parse import quote, urlsplit
+
+import httpx
+
+from ultron import store, system
+
+
+class ToolError(Exception):
+    """A problem worth telling the user about, in plain words."""
+
+
+@dataclass
+class Tool:
+    name: str
+    about: str
+    params: dict[str, str]  # name -> JSON type; a trailing "?" means optional
+    fn: Callable[..., str]
+    effect: bool = False
+    confirm: bool = False
+    untrusted: bool = False
+    preview: Callable[..., dict[str, str]] | None = None
+    required: list[str] = field(init=False)
+
+    def __post_init__(self) -> None:
+        self.required = [k for k, t in self.params.items() if not t.endswith("?")]
+
+    def schema(self) -> dict[str, Any]:
+        props = {k: {"type": t.rstrip("?")} for k, t in self.params.items()}
+        return {
+            "type": "function",
+            "function": {
+                "name": self.name,
+                "description": self.about,
+                "parameters": {"type": "object", "properties": props, "required": self.required},
+            },
+        }
+
+    def check(self, args: Any) -> dict[str, Any]:
+        """Known arguments only, all required ones present, each of a sane type."""
+        if not isinstance(args, dict):
+            raise ToolError(f"{self.name} got arguments it can't read.")
+        clean = {k: v for k, v in args.items() if k in self.params and v not in (None, "")}
+        missing = [k for k in self.required if k not in clean]
+        if missing:
+            raise ToolError(f"{self.name} needs: {', '.join(missing)}.")
+        for k, v in clean.items():
+            if self.params[k].startswith("number"):
+                try:
+                    clean[k] = float(v)
+                except (TypeError, ValueError):
+                    raise ToolError(f"{k} must be a number.") from None
+            else:
+                clean[k] = str(v)
+        return clean
+
+    def card(self, args: dict[str, Any]) -> dict[str, str]:
+        if self.preview:
+            return self.preview(**args)
+        return {"title": self.name.replace("_", " ").capitalize() + "?", "body": ", ".join(map(str, args.values())), "action": "Yes"}
+
+
+TOOLS: dict[str, Tool] = {}
+
+
+def tool(about: str, params: dict[str, str] | None = None, **flags: Any):
+    def wrap(fn: Callable[..., str]) -> Callable[..., str]:
+        TOOLS[fn.__name__] = Tool(fn.__name__, about, params or {}, fn, **flags)
+        return fn
+
+    return wrap
+
+
+# -- memory -------------------------------------------------------------------
+
+
+@tool("Save a fact the user explicitly asked you to remember.", {"fact": "string"}, effect=True)
+def remember(fact: str) -> str:
+    store.run("INSERT OR IGNORE INTO facts (text) VALUES (?)", fact.strip())
+    return "I'll remember that."
+
+
+@tool("Forget remembered facts containing these words.", {"words": "string"}, effect=True)
+def forget(words: str) -> str:
+    n = store.run("DELETE FROM facts WHERE instr(lower(text), lower(?))", words.strip())
+    return f"Forgot {n} thing{'s' * (n != 1)}." if n else "I had nothing saved about that."
+
+
+# -- time ---------------------------------------------------------------------
+
+
+@tool(
+    "Set a reminder. Give in_minutes, or at as local 'YYYY-MM-DD HH:MM'.",
+    {"text": "string", "in_minutes": "number?", "at": "string?"},
+    effect=True,
+)
+def set_reminder(text: str, in_minutes: float | None = None, at: str | None = None) -> str:
+    if in_minutes is not None:
+        due = time.time() + in_minutes * 60
+    elif at:
+        try:
+            due = datetime.fromisoformat(at).timestamp()
+        except ValueError:
+            raise ToolError("I didn't understand that time.") from None
+    else:
+        raise ToolError("When should I remind you?")
+    if due <= time.time():
+        raise ToolError("That time has already passed.")
+    store.add_reminder(text, due)
+    return f"I'll remind you {spoken_time(due)}: {text}"
+
+
+@tool("Start a countdown timer.", {"minutes": "number", "label": "string?"}, effect=True)
+def set_timer(minutes: float, label: str = "Timer") -> str:
+    if not 0 < minutes <= 24 * 60:
+        raise ToolError("A timer can run from a second to a day.")
+    store.add_reminder(label, time.time() + minutes * 60, "timer")
+    amount, unit = (round(minutes * 60), "second") if minutes < 1 else (round(minutes, 1), "minute")
+    return f"Timer set for {amount:g} {unit}{'s' * (amount != 1)}."
+
+
+@tool("List upcoming reminders and timers.")
+def list_reminders() -> str:
+    rows = store.query("SELECT * FROM reminders WHERE done=0 ORDER BY due")
+    return "; ".join(f"{r['text']} {spoken_time(r['due'])}" for r in rows) or "Nothing coming up."
+
+
+@tool("Cancel reminders or timers containing these words.", {"words": "string"}, effect=True)
+def cancel_reminder(words: str) -> str:
+    n = store.run("UPDATE reminders SET done=1 WHERE done=0 AND instr(lower(text), lower(?))", words.strip())
+    return f"Cancelled {n}." if n else "I couldn't find that reminder."
+
+
+def spoken_time(ts: float) -> str:
+    then, now = datetime.fromtimestamp(ts), datetime.now()
+    days = (then.date() - now.date()).days
+    day = "" if days == 0 else "tomorrow " if days == 1 else f"on {then:%A %d %B} "
+    return f"{day}at {then.strftime('%I:%M %p').lstrip('0')}"
+
+
+# -- people -------------------------------------------------------------------
+
+
+def _person(name: str, needs: str) -> dict[str, Any]:
+    found = store.find_contacts(name)
+    if not found:
+        raise ToolError(f"I don't have {name} in your contacts. What's their {needs}?")
+    if len(found) > 1:
+        raise ToolError(f"Which one: {', '.join(c['name'] for c in found)}?")
+    if not found[0][needs]:
+        raise ToolError(f"I don't have {found[0]['name']}'s {needs} yet. What is it?")
+    return found[0]
+
+
+def _message_card(to: str, text: str) -> dict[str, str]:
+    c = _person(to, "phone")
+    return {"title": f"WhatsApp to {c['name']}", "body": text, "action": "Open chat", "edit": "text"}
+
+
+def _email_card(to: str, subject: str, text: str) -> dict[str, str]:
+    c = _person(to, "email")
+    return {"title": f"Email {c['name']}: {subject}", "body": text, "action": "Send", "edit": "text"}
+
+
+@tool(
+    "Save or update a contact. phone must include the country code.",
+    {"name": "string", "phone": "string?", "email": "string?"},
+    effect=True,
+    confirm=True,
+    preview=lambda name, phone="", email="": {
+        "title": f"Save {name}?", "body": " · ".join(filter(None, [phone, email])), "action": "Save"},
+)
+def save_contact(name: str, phone: str = "", email: str = "") -> str:
+    digits = re.sub(r"\D", "", phone)
+    if phone and not (phone.strip().startswith("+") and 8 <= len(digits) <= 15):
+        raise ToolError("I need the number with its country code, like +91 98765 43210.")
+    if email and not re.fullmatch(r"[^@\s]+@[^@\s]+\.[^@\s]+", email):
+        raise ToolError("That email address doesn't look right.")
+    if not digits and not email:
+        raise ToolError(f"What's {name}'s number or email?")
+    store.run("INSERT OR IGNORE INTO contacts (name) VALUES (?)", name.strip())
+    store.run(
+        "UPDATE contacts SET phone=COALESCE(NULLIF(?,''),phone), email=COALESCE(NULLIF(?,''),email) WHERE name=?",
+        digits, email, name.strip(),
+    )
+    return f"Saved {name}."
+
+
+@tool(
+    "Message someone in the user's contacts on WhatsApp. Write text in the user's own voice.",
+    {"to": "string", "text": "string"},
+    effect=True, confirm=True, preview=_message_card,
+)
+def send_message(to: str, text: str) -> str:
+    c = _person(to, "phone")
+    # WhatsApp's own click-to-chat link: no unofficial client, so no risk to the account.
+    webbrowser.open(f"https://wa.me/{c['phone']}?text={quote(text)}")
+    return f"The chat with {c['name']} is open with your message ready. Press send."
+
+
+@tool(
+    "Email someone in the user's contacts.",
+    {"to": "string", "subject": "string", "text": "string"},
+    effect=True, confirm=True, preview=_email_card,
+)
+def send_email(to: str, subject: str, text: str) -> str:
+    c = _person(to, "email")
+    user, password = os.environ.get("GMAIL_ADDRESS"), os.environ.get("GMAIL_APP_PASSWORD")
+    if not user or not password:
+        raise ToolError("Email isn't set up. Add GMAIL_ADDRESS and GMAIL_APP_PASSWORD to ~/.ultron/.env.")
+    msg = EmailMessage()
+    msg["From"], msg["To"], msg["Subject"] = user, c["email"], subject.replace("\n", " ")
+    msg.set_content(text)
+    with smtplib.SMTP_SSL("smtp.gmail.com", 465, timeout=20) as s:
+        s.login(user, password)
+        s.send_message(msg)
+    return f"Email sent to {c['name']}."
+
+
+# -- the world ----------------------------------------------------------------
+
+
+@tool("Current weather and today's rain chance for a city.", {"city": "string"})
+def get_weather(city: str) -> str:
+    with httpx.Client(timeout=10) as http:
+        geo = http.get("https://geocoding-api.open-meteo.com/v1/search", params={"name": city, "count": 1})
+        geo.raise_for_status()
+        if not geo.json().get("results"):
+            raise ToolError(f"I couldn't find {city}.")
+        place = geo.json()["results"][0]
+        r = http.get(
+            "https://api.open-meteo.com/v1/forecast",
+            params={
+                "latitude": place["latitude"], "longitude": place["longitude"], "timezone": "auto", "forecast_days": 1,
+                "current": "temperature_2m,apparent_temperature",
+                "daily": "temperature_2m_max,temperature_2m_min,precipitation_probability_max",
+            },
+        )
+        r.raise_for_status()
+    now, day = r.json()["current"], r.json()["daily"]
+    return (
+        f"{place['name']}: {now['temperature_2m']:.0f}°C, feels like {now['apparent_temperature']:.0f}. "
+        f"Today {day['temperature_2m_min'][0]:.0f} to {day['temperature_2m_max'][0]:.0f}, "
+        f"{day['precipitation_probability_max'][0]}% chance of rain."
+    )
+
+
+@tool("Search the web for current facts.", {"query": "string"}, untrusted=True)
+def web_search(query: str) -> str:
+    from ddgs import DDGS
+
+    hits = DDGS(timeout=10).text(query, max_results=5)
+    return "\n".join(f"{h['title']}: {h['body']} ({h['href']})" for h in hits) or "No results."
+
+
+@tool("Open a web page in the user's browser.", {"url": "string"}, effect=True)
+def open_website(url: str) -> str:
+    url = url if "://" in url else f"https://{url}"
+    if urlsplit(url).scheme not in ("http", "https") or not urlsplit(url).hostname:
+        raise ToolError("I can only open web addresses.")
+    webbrowser.open(url)
+    return f"Opening {urlsplit(url).hostname}."
+
+
+@tool("Open an app installed on this computer.", {"name": "string"}, effect=True)
+def open_app(name: str) -> str:
+    return system.open_app(name)
+
+
+@tool("Control sound: play_pause, next, previous, mute, volume_up or volume_down.", {"action": "string"}, effect=True)
+def media(action: str) -> str:
+    return system.media(action)

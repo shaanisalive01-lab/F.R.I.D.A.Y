@@ -1,0 +1,9 @@
+{
+  "name": "ultron-shell",
+  "version": "0.1.0",
+  "private": true,
+  "description": "The always-on-top window the island lives in",
+  "main": "main.js",
+  "scripts": { "start": "electron ." },
+  "devDependencies": { "electron": "^38.0.0" }
+}
