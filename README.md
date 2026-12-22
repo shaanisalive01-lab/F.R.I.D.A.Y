@@ -12,6 +12,9 @@ Say "Ultron", ask, and it answers. When there's an obvious next step, it has it 
   Turn the same kind down three times in a row and it stops offering it.
 - **Messages.** "Tell Rahul I'm running late" drafts a WhatsApp message you can edit. After your
   yes it opens the chat with the text filled in; you press send. Email is sent directly after your yes.
+- **Voice, all on your computer.** Wake word, speech to text, Voice ID and speech run locally.
+  Say "learn my voice" and it answers only you. Interrupt it any time with "Ultron" or "stop";
+  once it knows your voice, just talk over it.
 - **Instant commands.** Time, timers, sound and opening apps or sites need no AI.
 - **Everyday tools.** Reminders, memory, contacts, weather and web search.
 
@@ -49,13 +52,31 @@ Leave out lines you don't use. With no key, Ultron uses a local [Ollama](https:/
 cd shell && npm start
 ```
 
-Say "Ultron", or press **Ctrl+Shift+Space** to type. The first start downloads the speech models.
+Say "Ultron", or press **Ctrl+Shift+Space** to type. The first start downloads
+the speech models (about 320 MB); the island shows how far it is.
 
 To try it in a browser without the desktop window, run this and open the link it prints:
 
 ```bash
 uv run ultron --no-voice
 ```
+
+## If it doesn't hear you
+
+This shows your microphones, the level it hears and what it understood:
+
+```bash
+uv run --no-sync ultron --mic-test
+```
+
+Settings for `~/.ultron/.env`, all optional:
+
+| Setting | What it does |
+|---|---|
+| `ULTRON_MIC=headset` | Use the microphone whose name contains this |
+| `ULTRON_VOICE=norman` | `norman`, `john` or `bryce` |
+| `ULTRON_FX=1` | Metallic edge: `0` is a plain voice, `2` is heavy |
+| `ULTRON_SPEED=1.0` | How fast it talks |
 
 ## How it is built
 
@@ -64,7 +85,8 @@ uv run ultron --no-voice
 | `ultron/brain.py` | One request in, one answer out; cards that wait for your yes |
 | `ultron/tools.py` | Everything it can do. Add a function with `@tool` to teach it more |
 | `ultron/instant.py` | Commands that skip the AI |
-| `ultron/voice.py` | Wake word, speech to text, speaking |
+| `ultron/voice.py` | Wake word, speech to text, Voice ID, speaking, interrupting |
+| `ultron/models.py` | Downloads the speech models once and checks them |
 | `ultron/server.py` | Local server and WebSocket |
 | `ultron/web/island.html` | The island |
 | `shell/` | The transparent, always-on-top window (Electron) |
@@ -76,17 +98,23 @@ uv run ultron --no-voice
 - After a web search, anything that would change something also needs your yes, so a web page
   can't make Ultron act.
 - Keys, card numbers and one-time codes are hidden before text goes to a model.
-- It does not recognise *whose* voice it hears yet, so anyone in the room can say "yes".
+- Until you say "learn my voice", anyone in the room can say "yes". After that, approving something
+  by voice takes a full phrase like "yes, go ahead and do it", because a bare "yes" is too short to
+  tell voices apart. Voice ID keeps honest people out; it is not a lock, and a recording could fool it.
+- Talk that isn't for Ultron is checked for its name on your computer, then forgotten. What you say
+  *to* it is written to `~/.ultron/ultron.log` so problems can be found.
 
 ## Next
 
 - [ ] Booking a table online
 - [ ] Phone calls: making them, then taking them
-- [ ] Voice ID, so it only answers you
 - [ ] Driving apps on screen
-- [ ] Interrupting it while it talks
 
 ## Credits
 
 The idea and feature set were inspired by [OpenUltron](https://github.com/codeWithNitish01/OpenUltron)
 and [OpenJarvis](https://github.com/open-jarvis/OpenJarvis). The code here is written from scratch.
+
+Speech runs on [sherpa-onnx](https://github.com/k2-fsa/sherpa-onnx), with OpenAI's Whisper, Silero VAD,
+[Piper](https://github.com/rhasspy/piper) voices trained on public-domain recordings, and the
+[WeSpeaker](https://github.com/wenet-e2e/wespeaker) VoxCeleb speaker model (CC BY 4.0).

@@ -29,7 +29,7 @@ log = logging.getLogger(__name__)
 
 ROUNDS = 6
 CARD_SECONDS = 120
-YES = re.compile(r"\W*(yes|yeah|yep|sure|ok|okay|go ahead|do it|send( it)?|yes please|please do|haan)\W*", re.I)
+YES = re.compile(r"\W*((ultron|yes|yeah|yep|sure|ok|okay|go ahead|do it|send( it| that)?|open it|please( do)?|and|haan)\W*)+", re.I)
 NO = re.compile(r"\W*(no|nope|cancel|stop|don'?t|not now|no thanks|never ?mind|nahi)\W*", re.I)
 
 PROMPT = """You are Ultron, a sharp, warm personal assistant. Your answers are spoken aloud:
@@ -87,8 +87,9 @@ class Brain:
 
     # -- entry points ---------------------------------------------------------
 
-    async def say(self, text: str) -> str:
-        """Something the user said or typed."""
+    async def say(self, text: str, owner: bool | None = None) -> str:
+        """Something the user said or typed. owner is False when Voice ID is on but the
+        words were too few to be sure who said them; None when typed or Voice ID is off."""
         text = text.strip()
         if not text:
             return ""
@@ -96,6 +97,9 @@ class Brain:
             await self.emit({"type": "heard", "text": text})
             card = self._waiting()
             if card and YES.fullmatch(text):
+                if owner is False and card.kind == "confirm":  # a short "yes" could be anyone's
+                    card.made = time.time()
+                    return await self._reply("Say \"yes, go ahead and do it\" so I know it's you, or press the button.")
                 return await self._reply(await self._accept(card))
             if card:
                 await self._drop(card)
@@ -213,6 +217,8 @@ class Brain:
 
     async def _answer(self, text: str) -> str:
         quick = instant.match(text)
+        if isinstance(quick, tuple) and quick[0] == "voice":
+            return await self._voice(quick[1]["action"])
         if isinstance(quick, tuple):
             quick, _ = await self._call(*quick, tainted=False)
         if quick is not None:
@@ -262,6 +268,10 @@ class Brain:
         reply = reply or "I couldn't finish that one. Try asking it in smaller steps."
         self._note(text, reply)
         return reply
+
+    async def _voice(self, action: str) -> str:
+        await self.emit({"type": "voice", "action": action})
+        return {"learn": "", "forget": "Done. I'll answer anyone again.", "hush": "", "cancel": ""}[action]
 
     def _note(self, user: str, answer: str) -> None:
         self.history += [{"role": "user", "content": redact(user)}, {"role": "assistant", "content": redact(answer)}]

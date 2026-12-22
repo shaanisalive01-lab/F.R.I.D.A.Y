@@ -225,42 +225,124 @@ def test_socket_needs_token_and_origin():
             assert ws.receive_json()["text"].startswith("It's ")
 
 
-@pytest.mark.parametrize("full,want", [
-    ("Ultron, what's the weather?", ["what's the weather?"]),
-    ("I'll call them tomorrow.", []),  # the tiny model was wrong: nothing is sent
+# -- voice: the real Ears, with pretend models. Loudness stands for who is talking. --
+
+voice = pytest.importorskip("ultron.voice")
+ME, OTHER = np.eye(2, dtype=np.float32)
+
+
+class FakeEngine:
+    def __init__(self, text, wakes=True, who=ME):
+        self.words, self.wakes, self.who, self.fired = text, wakes, who, False
+
+    def is_speech(self, block):
+        return bool(np.abs(block).max() > 0.01)
+
+    def keyword(self, block):
+        if self.wakes and self.is_speech(block) and not self.fired:
+            self.fired = True
+            return self.wakes if isinstance(self.wakes, str) else "ULTRON"
+        return ""
+
+    def text(self, audio):
+        return self.words
+
+    def voiceprint(self, audio):
+        return self.who
+
+
+class FakeMouth:
+    speaking, saying, stopped = False, "", False
+
+    def stop(self):
+        self.speaking, self.stopped = False, True
+
+
+def listen(engine, seconds=2.0, known=False, speaking=False, ears=None):
+    asked, events = [], []
+    if ears is None:
+        owner = voice.Owner()
+        owner.forget()
+        if known:
+            owner.learn([ME, ME, ME])
+        mouth = FakeMouth()
+        mouth.speaking = speaking
+        ears = voice.Ears(engine, owner, lambda t, o: asked.append((t, o)), lambda **e: events.append(e), mouth)
+    quiet, loud = np.zeros(voice.BLOCK, np.float32), np.full(voice.BLOCK, 0.1, np.float32)
+    for block in [quiet] * 20 + [loud] * int(seconds * voice.SEC) + [quiet] * 60:
+        ears.feed(block)
+    return asked, events, ears
+
+
+@pytest.mark.parametrize("text,want", [
+    ("Ultron, play music", (True, "play music")), ("Hey Ultron play music", (True, "play music")),
+    ("Old Tron, what's up?", (True, "what's up")), ("Altron open YouTube.", (True, "open YouTube")),
+    ("Okay, done. Ultron, stop.", (True, "stop")),
+    ("The ultrasound results are ultra clear", (False, "The ultrasound results are ultra clear")),
+    ("I think the electron microscope", (False, "I think the electron microscope")),
 ])
-def test_voice_loop_wakes_then_sends_the_request(full, want):
-    from ultron.voice import BLOCK, Voice, split_wake
+def test_split_wake(text, want):
+    assert voice.split_wake(text) == want
 
-    assert split_wake("Hey Ultron, play music") == (True, "play music")
-    assert split_wake("ultrasound results") == (False, "ultrasound results")
 
-    loop = asyncio.new_event_loop()
-    threading.Thread(target=loop.run_forever, daemon=True).start()
-    events, asked = [], []
-
-    class Hub:
-        listeners = []
-
-        async def emit(self, e):
-            events.append(e)
-
-    class FakeBrain:
-        async def say(self, text):
-            asked.append(text)
-
-    v = Voice(Hub(), FakeBrain(), loop)
-    quiet, loud = np.zeros(BLOCK, np.int16), np.full(BLOCK, 5000, np.int16)
-    blocks = [quiet] * 10 + [loud] * 25 + [quiet] * 60
-
-    def read():
-        if not blocks:
-            v.alive = False
-            return quiet
-        return blocks.pop(0)
-
-    v.loop_audio(read, lambda a: "Ultron" if a.any() else "", lambda a: full)
-    asyncio.run_coroutine_threadsafe(asyncio.sleep(0), loop).result(2)
-    loop.call_soon_threadsafe(loop.stop)
-    assert asked == want
+def test_wake_word_then_request():
+    asked, events, _ = listen(FakeEngine("Ultron, what's the weather?"))
+    assert asked == [("what's the weather", None)]
     assert {"type": "state", "state": "listening"} in events
+
+
+def test_missed_wake_word_is_rescued_by_the_bigger_model():
+    assert listen(FakeEngine("Ultron, open maps", wakes=False))[0] == [("open maps", None)]
+
+
+def test_other_talk_stays_invisible():
+    asked, events, _ = listen(FakeEngine("so I told him no", wakes=False))
+    assert asked == [] and events == []
+
+
+def test_false_alarm_is_dropped():
+    asked, events, _ = listen(FakeEngine("I'll call them tomorrow"))
+    assert asked == [] and events[-1] == {"type": "state", "state": "idle"}
+
+
+def test_voice_id_ignores_strangers_and_marks_short_answers():
+    assert listen(FakeEngine("Ultron, open maps"), known=True)[0] == [("open maps", True)]
+    assert listen(FakeEngine("Ultron, open maps", who=OTHER), known=True)[0] == []
+    assert listen(FakeEngine("Ultron, yes"), seconds=0.5, known=True)[0] == [("yes", False)]
+
+
+def test_interrupting():
+    assert listen(FakeEngine("Ultron, wait", wakes="ULTRON"), speaking=True)[2].mouth.stopped
+    assert listen(FakeEngine("anything", wakes=False), known=True, speaking=True)[2].mouth.stopped
+    assert not listen(FakeEngine("anything", wakes=False, who=OTHER), known=True, speaking=True)[2].mouth.stopped
+    assert not listen(FakeEngine("its own words", wakes=False), speaking=True)[2].mouth.stopped
+
+
+def test_learning_a_voice():
+    engine = FakeEngine("whatever", wakes=False)
+    _, events, ears = listen(engine, seconds=0)
+    ears.learn()
+    for _ in range(3):
+        listen(engine, seconds=3, ears=ears)
+    assert ears.owner.known and voice.Owner().known  # saved for next time
+    assert [e["step"] for e in events if e["type"] == "enroll"] == [1, 2, 3, 0]
+
+
+def test_short_yes_from_unknown_voice_does_not_send(monkeypatch, home):
+    rahul()
+    script(monkeypatch, {"tool_calls": [call("send_message", to="Rahul", text="a")]})
+    b, _ = make()
+    go(b.say("message rahul", True))
+    go(b.say("yes", False))
+    assert home == [] and b.card
+    go(b.say("Yes, go ahead and do it.", True))
+    assert len(home) == 1
+
+
+def test_a_broken_speaker_never_leaves_the_ears_closed(monkeypatch):
+    m = voice.Mouth(lambda **_: None)
+    monkeypatch.setattr(m, "sound", lambda _t: 1 / 0)
+    threading.Thread(target=m.run, daemon=True).start()
+    m.say("One. Two.")
+    time.sleep(0.3)
+    assert not m.speaking

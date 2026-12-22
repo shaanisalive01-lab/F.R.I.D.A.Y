@@ -1,0 +1,85 @@
+"""Download the speech models once, into ~/.ultron/models. Every file is checked against
+its known fingerprint, so a broken or tampered download is never loaded."""
+
+from __future__ import annotations
+
+import hashlib
+import os
+import shutil
+import tarfile
+import tempfile
+from collections.abc import Callable
+from pathlib import Path
+
+import httpx
+
+from ultron import config
+
+_BASE = "https://github.com/k2-fsa/sherpa-onnx/releases/download"
+_KWS = "sherpa-onnx-kws-zipformer-gigaspeech-3.3M-2024-01-01"
+_STT = "sherpa-onnx-whisper-base.en"
+# file: (release, bytes, sha256)
+FILES = {
+    "silero_vad.onnx": ("asr-models", 643854, "9e2449e1087496d8d4caba907f23e0bd3f78d91fa552479bb9c23ac09cbb1fd6"),
+    f"{_KWS}.tar.bz2": ("kws-models", 17626723, "f170013b4716e41b62b9bfd809687c207cef798ef9bc6534d524e17af9b6561a"),
+    "wespeaker_en_voxceleb_resnet34_LM.onnx": (
+        "speaker-recongition-models", 26530589, "ce2c5db3fb2c438f1d58de35577c951bc27ea0d41ef74968de4a480a1a59e39b"),
+    f"{_STT}.tar.bz2": ("asr-models", 208576005, "475bc7052ce299c007f6d5d5407ba8601f819a2867f6eecee510ed17df581542"),
+}
+VOICES = {  # all trained on public-domain recordings
+    "norman": (67203672, "1f32065d480abe9abc7c7f91442125d0b34c1cc065d1e600466cac408eabf3b8"),
+    "john": (67249181, "d90362cfa48e429d3096f644785184446145b6e38216f2eaf4c0601b8aad5a36"),
+    "bryce": (67278133, "f35bb77ddecdf229798e850d1c77ded839d4179879be8b90da5f82e7beb538f2"),
+}
+
+
+def voice_name() -> str:
+    name = os.environ.get("ULTRON_VOICE", "norman").lower()
+    return name if name in VOICES else "norman"
+
+
+def folder() -> Path:
+    return config.HOME / "models"
+
+
+def kws() -> Path:
+    return folder() / _KWS
+
+
+def stt() -> Path:
+    return folder() / _STT
+
+
+def tts() -> Path:
+    return folder() / f"vits-piper-en_US-{voice_name()}-medium"
+
+
+def ensure(progress: Callable[[int], None] = lambda pct: None) -> None:
+    """Fetch whatever is missing. progress gets 0-100 as it goes."""
+    v = f"vits-piper-en_US-{voice_name()}-medium.tar.bz2"
+    wanted = {**FILES, v: ("tts-models", *VOICES[voice_name()])}
+    root = folder()
+    root.mkdir(parents=True, exist_ok=True)
+    missing = {f: w for f, w in wanted.items() if not (root / f.removesuffix(".tar.bz2")).exists()}
+    total, done = sum(w[1] for w in missing.values()), 0
+    for name, (release, _size, sha) in missing.items():
+        with tempfile.TemporaryDirectory(dir=root) as tmp:
+            file, digest = Path(tmp) / name, hashlib.sha256()
+            with httpx.stream("GET", f"{_BASE}/{release}/{name}", follow_redirects=True, timeout=30) as r, file.open("wb") as out:
+                r.raise_for_status()
+                for chunk in r.iter_bytes(1 << 18):
+                    out.write(chunk)
+                    digest.update(chunk)
+                    done += len(chunk)
+                    progress(min(99, done * 100 // total))
+            if digest.hexdigest() != sha:
+                raise RuntimeError(f"{name} did not download correctly")
+            if name.endswith(".tar.bz2"):
+                inner = name.removesuffix(".tar.bz2")
+                with tarfile.open(file) as tar:
+                    tar.extractall(tmp, filter="data")
+                # Moved in one step at the end: a half-unpacked model never looks finished.
+                shutil.move(Path(tmp) / inner, root / inner)
+            else:
+                shutil.move(file, root / name)
+    progress(100)

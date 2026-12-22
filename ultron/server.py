@@ -27,8 +27,11 @@ class Hub:
     def __init__(self) -> None:
         self.sockets: set[WebSocket] = set()
         self.listeners: list[Callable[[dict[str, Any]], None]] = []
+        self.voice_status: dict[str, Any] | None = None  # shown to islands that open later
 
     async def emit(self, event: dict[str, Any]) -> None:
+        if event["type"] == "voice_status":
+            self.voice_status = event
         for fn in self.listeners:
             fn(event)
         for ws in list(self.sockets):
@@ -53,8 +56,10 @@ async def _watch_reminders(hub: Hub) -> None:
         await asyncio.sleep(1)
 
 
-def create_app(voice: bool = False) -> FastAPI:
+def create_app(voice: bool = False, voice_problem: str = "") -> FastAPI:
     hub = Hub()
+    if voice_problem:
+        hub.voice_status = {"type": "voice_status", "text": voice_problem, "problem": True}
     brain = Brain(hub.emit)
     token = config.token()
 
@@ -99,6 +104,8 @@ def create_app(voice: bool = False) -> FastAPI:
         running: set[asyncio.Task] = set()
         try:
             await sock.send_json(timers())
+            if hub.voice_status:
+                await sock.send_json(hub.voice_status)
             while True:
                 msg = await sock.receive_json()
                 kind = msg.get("type") if isinstance(msg, dict) else None
@@ -108,6 +115,8 @@ def create_app(voice: bool = False) -> FastAPI:
                     edited = msg.get("edited")
                     job = brain.press(str(msg.get("id")), msg.get("accept") is True,
                                       None if edited is None else str(edited)[:4000])
+                elif kind == "voice" and msg.get("action") in ("cancel", "hush"):
+                    job = hub.emit({"type": "voice", "action": msg["action"]})
                 else:
                     continue
                 task = asyncio.create_task(job)

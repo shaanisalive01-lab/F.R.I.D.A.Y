@@ -52,6 +52,14 @@
   #yes:hover { background: #fff; }
   :focus-visible { outline: 2px solid var(--core); outline-offset: 2px; }
 
+  #enroll { padding: 2px 18px 16px; }
+  #hint { color: var(--dim); }
+  #line { margin-top: 6px; font-size: 19px; line-height: 1.35; font-weight: 600; text-wrap: pretty; }
+  #steps { display: flex; gap: 6px; margin: 14px 0; }
+  #steps i { flex: 1; height: 4px; border-radius: 2px; background: #302b28; }
+  #steps i.done { background: var(--core); }
+  #stopEnroll { width: 100%; }
+
   #ask { padding: 0 12px 12px; }
   #ask input { width: 100%; height: 40px; padding: 0 14px; border: 0; border-radius: 20px; background: var(--lift); color: var(--ink); font: inherit; }
   #ask input:focus-visible, #draft:focus-visible { outline: 1px solid #57504b; outline-offset: 0; }
@@ -76,29 +84,36 @@
         <div id="actions"><button id="no"></button><button id="edit">Edit</button><button id="yes"></button></div>
       </section>
     </div>
+    <section id="enroll" hidden>
+      <p id="hint"></p>
+      <p id="line"></p>
+      <div id="steps" aria-hidden="true"></div>
+      <button id="stopEnroll">Cancel</button>
+    </section>
     <form id="ask" hidden><input name="q" autocomplete="off" placeholder="Ask or tell Ultron anything" aria-label="Ask Ultron"></form>
   </div>
 </main>
 <script>
 const $ = (id) => document.getElementById(id);
-const el = Object.fromEntries(['island','inner','bar','label','clock','wave','body','text','card','title','draft','no','edit','yes','ask'].map((k) => [k, $(k)]));
+const el = Object.fromEntries(['island','inner','bar','label','clock','wave','body','text','card','title','draft','no','edit','yes','ask','enroll','hint','line','steps','stopEnroll'].map((k) => [k, $(k)]));
 const box = el.ask.elements.q;
 const LABEL = { idle: 'Ultron', listening: 'Listening', thinking: 'Thinking', speaking: 'Speaking' };
 const DOING = {
   web_search: 'Searching the web', get_weather: 'Checking the weather', send_message: 'Opening the chat', send_email: 'Sending email',
   set_reminder: 'Setting a reminder', set_timer: 'Starting a timer', open_app: 'Opening', open_website: 'Opening',
 };
-let s = { state: 'idle', label: '', text: '', card: null, typing: false, editing: false, timers: [], offline: false };
+let s = { state: 'idle', label: '', text: '', card: null, typing: false, editing: false, timers: [], offline: false, enroll: null, voice: null };
 let hideAt = 0, ws;
 
 // -- drawing: the content is laid out first, then the island springs to its size --
 function draw() {
   const timer = s.timers[0];
   const open = !!(s.text || s.card);
-  const active = s.state !== 'idle' || open || s.typing || s.offline;
+  const notice = s.voice?.text && !s.voice.seen;
+  const active = s.state !== 'idle' || open || s.typing || s.offline || s.enroll || notice;
   el.island.dataset.state = s.state;
   el.island.classList.toggle('away', !active && !timer && !!window.shell); // a browser tab has no hotkey to bring it back
-  el.label.textContent = s.offline ? 'Reconnecting' : s.label || (active ? LABEL[s.state] : timer?.text || 'Ultron');
+  el.label.textContent = s.offline ? 'Reconnecting' : s.label || (notice && s.state === 'idle' && !open ? s.voice.text : '') || (active ? LABEL[s.state] : timer?.text || 'Ultron');
   el.clock.hidden = !timer || s.state === 'listening';
   el.body.hidden = !open;
   el.text.hidden = !s.text;
@@ -112,8 +127,18 @@ function draw() {
     el.yes.textContent = s.card.type === 'suggest' ? 'Yes' : s.card.action;
     el.no.textContent = s.card.type === 'suggest' ? 'Not now' : 'Cancel';
   }
-  el.ask.hidden = !s.typing;
-  const width = open || s.typing ? 400 : s.label ? 250 : s.state === 'listening' ? 220 : 190;
+  el.ask.hidden = !s.typing || !!s.enroll;
+  el.enroll.hidden = !s.enroll;
+  if (s.enroll) {
+    el.hint.textContent = s.enroll.hint;
+    el.line.textContent = s.enroll.line;
+    el.steps.replaceChildren(...Array.from({ length: s.enroll.total }, (_, i) => {
+      const bar = document.createElement('i');
+      bar.className = i < s.enroll.step - 1 ? 'done' : '';
+      return bar;
+    }));
+  }
+  const width = open || s.typing || s.enroll ? 400 : s.label || notice ? 250 : s.state === 'listening' ? 220 : 190;
   el.inner.style.width = width + 'px';
   const height = el.inner.offsetHeight;
   Object.assign(el.island.style, { width: width + 'px', height: height + 'px', borderRadius: (height > 40 ? 26 : 19) + 'px' });
@@ -123,6 +148,7 @@ const linger = (ms) => { hideAt = Date.now() + ms; };
 
 function close() {
   if (s.card) press(false);
+  send({ type: 'voice', action: s.enroll ? 'cancel' : 'hush' });
   if (s.typing || s.editing) window.shell?.typing(false);
   set({ text: '', card: null, typing: false, editing: false, label: '' });
 }
@@ -147,6 +173,12 @@ const on = {
   confirm: (c) => showCard(c),
   suggest: (c) => showCard(c),
   clear: () => { if (s.editing) window.shell?.typing(false); set({ card: null, editing: false }); },
+  enroll: (e) => set({ enroll: e.step ? e : null, text: '', label: '' }),
+  voice_status: ({ text, problem }) => {
+    set({ voice: { text, problem } });
+    // Problems stay long enough to read, then make room.
+    if (problem) setTimeout(() => s.voice?.text === text && set({ voice: { text, problem, seen: true } }), 12000);
+  },
   alert: ({ title, text }) => { set({ label: title, text }); linger(15000); },
   timers: ({ timers }) => { set({ timers }); tick(); },
 };
@@ -178,6 +210,7 @@ function summon() {
 el.yes.onclick = () => press(true);
 el.no.onclick = () => press(false);
 el.edit.onclick = () => { set({ editing: true }); window.shell?.typing(true); setTimeout(() => el.draft.focus(), 30); };
+el.stopEnroll.onclick = () => send({ type: 'voice', action: 'cancel' });
 el.draft.oninput = draw;
 el.bar.onclick = () => (s.typing ? close() : summon());
 el.ask.onsubmit = (e) => {

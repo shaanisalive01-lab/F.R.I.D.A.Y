@@ -15,7 +15,7 @@ _POLITE = re.compile(r"^\W*(?:(?:hey |ok(?:ay)? )?ultron\W+)?(?:please |can you 
 
 
 def _open(m: re.Match[str]) -> tuple[str, dict[str, Any]]:
-    name = m[1].strip()
+    name = {"you tube": "youtube", "you too": "youtube", "u2": "youtube"}.get(m[1].strip().lower(), m[1].strip())
     if name.lower() in SITES:
         return "open_website", {"url": SITES[name.lower()]}
     if re.fullmatch(r"[\w-]+(\.[\w-]+)+(/\S*)?", name):
@@ -27,7 +27,14 @@ def _media(action: str):
     return lambda m: ("media", {"action": action})
 
 
+def _voice(action: str):
+    return lambda m: ("voice", {"action": action})
+
+
 RULES: list[tuple[str, Any]] = [
+    (r"(?:learn|train|remember|set ?up|teach you) my voice|learn (?:how )?i sound", _voice("learn")),
+    (r"(?:forget|delete|remove) my voice", _voice("forget")),
+    (r"stop|quiet|be quiet|shut up|enough|never ?mind", _voice("hush")),
     (r"(?:what(?:'s| is) the time|what time is it)(?: now)?",
      lambda m: f"It's {datetime.now().strftime('%I:%M %p').lstrip('0')}."),
     (r"what(?:'s| is) (?:the date|today'?s date)(?: today)?|what day is it(?: today)?",
