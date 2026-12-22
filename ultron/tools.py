@@ -1,4 +1,4 @@
-"""Everything Friday can do. Add a tool by writing a function with @tool above it.
+"""Everything Ultron can do. Add a tool by writing a function with @tool above it.
 
 Three flags keep the model in check, and plain code enforces them:
   effect     it changes something (opens, saves, sends)
@@ -23,7 +23,7 @@ from urllib.parse import quote, urlsplit
 
 import httpx
 
-from friday import store, system
+from ultron import store, system
 
 
 class ToolError(Exception):
@@ -227,7 +227,7 @@ def send_email(to: str, subject: str, text: str) -> str:
     c = _person(to, "email")
     user, password = os.environ.get("GMAIL_ADDRESS"), os.environ.get("GMAIL_APP_PASSWORD")
     if not user or not password:
-        raise ToolError("Email isn't set up. Add GMAIL_ADDRESS and GMAIL_APP_PASSWORD to ~/.friday/.env.")
+        raise ToolError("Email isn't set up. Add GMAIL_ADDRESS and GMAIL_APP_PASSWORD to ~/.ultron/.env.")
     msg = EmailMessage()
     msg["From"], msg["To"], msg["Subject"] = user, c["email"], subject.replace("\n", " ")
     msg.set_content(text)

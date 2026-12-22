@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width">
-<title>Friday</title>
+<title>Ultron</title>
 <style>
   :root {
     --ink: #f5f3f1; --dim: #9b9590; --line: #2b2725; --lift: #1f1c1a; --core: #ff4b33;
@@ -60,11 +60,11 @@
 </style>
 </head>
 <body>
-<main id="island" class="away" data-state="idle" aria-label="Friday">
+<main id="island" class="away" data-state="idle" aria-label="Ultron">
   <div id="inner">
     <div id="bar">
       <span id="core" aria-hidden="true"></span>
-      <span id="label" role="status">Friday</span>
+      <span id="label" role="status">Ultron</span>
       <span id="clock" hidden></span>
       <span id="wave" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i></span>
     </div>
@@ -76,14 +76,14 @@
         <div id="actions"><button id="no"></button><button id="edit">Edit</button><button id="yes"></button></div>
       </section>
     </div>
-    <form id="ask" hidden><input name="q" autocomplete="off" placeholder="Ask or tell Friday anything" aria-label="Ask Friday"></form>
+    <form id="ask" hidden><input name="q" autocomplete="off" placeholder="Ask or tell Ultron anything" aria-label="Ask Ultron"></form>
   </div>
 </main>
 <script>
 const $ = (id) => document.getElementById(id);
 const el = Object.fromEntries(['island','inner','bar','label','clock','wave','body','text','card','title','draft','no','edit','yes','ask'].map((k) => [k, $(k)]));
 const box = el.ask.elements.q;
-const LABEL = { idle: 'Friday', listening: 'Listening', thinking: 'Thinking', speaking: 'Speaking' };
+const LABEL = { idle: 'Ultron', listening: 'Listening', thinking: 'Thinking', speaking: 'Speaking' };
 const DOING = {
   web_search: 'Searching the web', get_weather: 'Checking the weather', send_message: 'Opening the chat', send_email: 'Sending email',
   set_reminder: 'Setting a reminder', set_timer: 'Starting a timer', open_app: 'Opening', open_website: 'Opening',
@@ -98,7 +98,7 @@ function draw() {
   const active = s.state !== 'idle' || open || s.typing || s.offline;
   el.island.dataset.state = s.state;
   el.island.classList.toggle('away', !active && !timer && !!window.shell); // a browser tab has no hotkey to bring it back
-  el.label.textContent = s.offline ? 'Reconnecting' : s.label || (active ? LABEL[s.state] : timer?.text || 'Friday');
+  el.label.textContent = s.offline ? 'Reconnecting' : s.label || (active ? LABEL[s.state] : timer?.text || 'Ultron');
   el.clock.hidden = !timer || s.state === 'listening';
   el.body.hidden = !open;
   el.text.hidden = !s.text;

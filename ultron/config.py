@@ -1,4 +1,4 @@
-"""Settings. Everything personal lives in ~/.friday, never in the repo."""
+"""Settings. Everything personal lives in ~/.ultron, never in the repo."""
 
 from __future__ import annotations
 
@@ -7,8 +7,8 @@ import secrets
 from dataclasses import dataclass
 from pathlib import Path
 
-HOME = Path(os.environ.get("FRIDAY_HOME", Path.home() / ".friday"))
-PORT = int(os.environ.get("FRIDAY_PORT", "8765"))
+HOME = Path(os.environ.get("ULTRON_HOME", Path.home() / ".ultron"))
+PORT = int(os.environ.get("ULTRON_PORT", "8765"))
 
 # name: (OpenAI-compatible base URL, environment variable with the key, default model)
 PROVIDERS = {
@@ -28,7 +28,7 @@ class Model:
 
 
 def load_env() -> None:
-    """Read KEY=value lines from ~/.friday/.env; real environment variables win."""
+    """Read KEY=value lines from ~/.ultron/.env; real environment variables win."""
     file = HOME / ".env"
     if not file.exists():
         return
@@ -40,17 +40,17 @@ def load_env() -> None:
 
 def models() -> list[Model]:
     """The chosen provider (or the first one with a key), then local Ollama as backup."""
-    wanted = os.environ.get("FRIDAY_PROVIDER", "").lower()
+    wanted = os.environ.get("ULTRON_PROVIDER", "").lower()
     if wanted and wanted != "ollama" and wanted not in PROVIDERS:
-        raise ValueError(f"Unknown FRIDAY_PROVIDER {wanted!r}. Use one of: ollama, {', '.join(PROVIDERS)}")
+        raise ValueError(f"Unknown ULTRON_PROVIDER {wanted!r}. Use one of: ollama, {', '.join(PROVIDERS)}")
     out = []
     for name, (url, env, default) in PROVIDERS.items():
         key = os.environ.get(env, "")
         if key and wanted in ("", name):
-            out.append(Model(url, os.environ.get("FRIDAY_MODEL", default), key))
+            out.append(Model(url, os.environ.get("ULTRON_MODEL", default), key))
             break
     local = os.environ.get("OLLAMA_HOST", "http://127.0.0.1:11434").rstrip("/")
-    out.append(Model(f"{local}/v1", os.environ.get("FRIDAY_LOCAL_MODEL", "qwen3.5:2b")))
+    out.append(Model(f"{local}/v1", os.environ.get("ULTRON_LOCAL_MODEL", "qwen3.5:2b")))
     return out
 
 

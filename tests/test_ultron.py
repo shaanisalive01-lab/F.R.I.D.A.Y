@@ -8,10 +8,10 @@ import pytest
 from fastapi.testclient import TestClient
 from starlette.websockets import WebSocketDisconnect
 
-from friday import brain as brain_mod
-from friday import config, instant, llm, store, tools
-from friday.brain import Brain
-from friday.safety import HIDDEN, redact
+from ultron import brain as brain_mod
+from ultron import config, instant, llm, store, tools
+from ultron.brain import Brain
+from ultron.safety import HIDDEN, redact
 
 
 @pytest.fixture(autouse=True)
@@ -59,7 +59,7 @@ def rahul():
 
 
 @pytest.mark.parametrize("said,want", [
-    ("Friday, set a timer for 10 minutes", ("set_timer", {"minutes": 10.0})),
+    ("Ultron, set a timer for 10 minutes", ("set_timer", {"minutes": 10.0})),
     ("30 second timer please", ("set_timer", {"minutes": 0.5})),
     ("2 hour timer", ("set_timer", {"minutes": 120.0})),
     ("open YouTube", ("open_website", {"url": "youtube.com"})),
@@ -211,7 +211,7 @@ def test_redact(monkeypatch):
 
 
 def test_socket_needs_token_and_origin():
-    from friday.server import create_app
+    from ultron.server import create_app
 
     origin = {"origin": f"http://127.0.0.1:{config.PORT}"}
     with TestClient(create_app()) as c:
@@ -225,26 +225,15 @@ def test_socket_needs_token_and_origin():
             assert ws.receive_json()["text"].startswith("It's ")
 
 
-@pytest.mark.parametrize("heard,wakes", [
-    ("Friday", True), ("Friday, is it raining?", True), ("Hey Friday what's up", True),
-    ("Friday open YouTube", True), ("Okay, done. Friday, play music", True), ("F.R.I.D.A.Y., play music", True),
-    ("See you on Friday", False), ("Friday night works", False), ("Friday is my birthday", False),
-    ("Is it due this Friday?", False), ("Friday's meeting moved", False), ("Friday the 13th", False),
-])
-def test_friday_the_name_not_the_day(heard, wakes):
-    from friday.voice import split_wake
-
-    assert split_wake(heard)[0] == wakes
-
-
 @pytest.mark.parametrize("full,want", [
-    ("Friday, what's the weather?", ["what's the weather?"]),
-    ("See you on Friday then.", []),
+    ("Ultron, what's the weather?", ["what's the weather?"]),
+    ("I'll call them tomorrow.", []),  # the tiny model was wrong: nothing is sent
 ])
 def test_voice_loop_wakes_then_sends_the_request(full, want):
-    from friday.voice import BLOCK, Voice, split_wake
+    from ultron.voice import BLOCK, Voice, split_wake
 
-    assert split_wake("Hey Friday, play music") == (True, "play music")
+    assert split_wake("Hey Ultron, play music") == (True, "play music")
+    assert split_wake("ultrasound results") == (False, "ultrasound results")
 
     loop = asyncio.new_event_loop()
     threading.Thread(target=loop.run_forever, daemon=True).start()
@@ -270,7 +259,7 @@ def test_voice_loop_wakes_then_sends_the_request(full, want):
             return quiet
         return blocks.pop(0)
 
-    v.loop_audio(read, lambda a: "Friday" if a.any() else "", lambda a: full)
+    v.loop_audio(read, lambda a: "Ultron" if a.any() else "", lambda a: full)
     asyncio.run_coroutine_threadsafe(asyncio.sleep(0), loop).result(2)
     loop.call_soon_threadsafe(loop.stop)
     assert asked == want

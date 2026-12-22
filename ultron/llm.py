@@ -7,7 +7,7 @@ from typing import Any
 
 import httpx
 
-from friday import config
+from ultron import config
 
 log = logging.getLogger(__name__)
 
