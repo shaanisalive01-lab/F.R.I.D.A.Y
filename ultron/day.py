@@ -12,8 +12,8 @@ import threading
 import time
 from datetime import date, datetime, timedelta
 from email.utils import parseaddr
-from typing import Any
-from urllib.parse import quote
+from typing import Any, NamedTuple
+from urllib.parse import quote, urlsplit
 
 import httpx
 
@@ -53,14 +53,32 @@ def _day(text: str) -> date:
         raise ToolError(f"I didn't understand the day {text}.") from None
 
 
-@tool("The user's Google Calendar. day is today, tomorrow, a weekday or YYYY-MM-DD; days is how many to cover.",
-      {"day": "string?", "days": "number?"}, untrusted=True)
-def calendar_events(day: str = "today", days: float = 1) -> str:
+class Event(NamedTuple):
+    start: datetime
+    title: str
+    whole_day: bool
+    place: str
+    link: str  # to join it online
+
+
+_MEETING_HOSTS = ("meet.google.com", "zoom.us", "teams.microsoft.com", "teams.live.com", "webex.com")
+
+
+def meeting_link(text: str) -> str:
+    """The first link to a real meeting service. Anyone can send an invitation, so no other link will do."""
+    for url in re.findall(r"https://[^\s<>\"']+", text):
+        try:
+            host = urlsplit(url).hostname or ""
+        except ValueError:
+            continue
+        if "@" not in urlsplit(url).netloc and any(host == h or host.endswith(f".{h}") for h in _MEETING_HOSTS):
+            return url.rstrip(").,;")
+    return ""
+
+
+def events(start: datetime, end: datetime) -> list[Event]:
     import recurring_ical_events
 
-    first = _day(day)
-    start = datetime.combine(first, datetime.min.time()).astimezone()
-    end = datetime.combine(first + timedelta(int(min(max(days, 1), 31))), datetime.min.time()).astimezone()
     found = []
     for e in recurring_ical_events.of(_calendar()).between(start, end):
         if str(e.get("STATUS", "")).upper() == "CANCELLED":
@@ -68,10 +86,20 @@ def calendar_events(day: str = "today", days: float = 1) -> str:
         s = e["DTSTART"].dt
         whole_day = not isinstance(s, datetime)
         local = datetime.combine(s, datetime.min.time()).astimezone() if whole_day else s.astimezone()
-        when = f"{local:%A %d %B}" + ("" if whole_day else f" at {local.strftime('%I:%M %p').lstrip('0')}")
-        place = f" ({e['LOCATION']})" if e.get("LOCATION") else ""
-        found.append((local, f"{when}: {e.get('SUMMARY', 'Busy')}{place}"))
-    return "\n".join(t for _, t in sorted(found, key=lambda f: f[0])[:30]) or f"Nothing on the calendar for {day}."
+        texts = [str(e.get(k, "")) for k in ("X-GOOGLE-CONFERENCE", "URL", "LOCATION", "DESCRIPTION")]
+        found.append(Event(local, str(e.get("SUMMARY", "Busy")), whole_day, texts[2], meeting_link(" ".join(texts))))
+    return sorted(found, key=lambda e: e.start)
+
+
+@tool("The user's Google Calendar. day is today, tomorrow, a weekday or YYYY-MM-DD; days is how many to cover.",
+      {"day": "string?", "days": "number?"}, untrusted=True)
+def calendar_events(day: str = "today", days: float = 1) -> str:
+    first = _day(day)
+    start = datetime.combine(first, datetime.min.time()).astimezone()
+    end = datetime.combine(first + timedelta(int(min(max(days, 1), 31))), datetime.min.time()).astimezone()
+    found = [f"{e.start:%A %d %B}" + ("" if e.whole_day else f" at {e.start.strftime('%I:%M %p').lstrip('0')}")
+             + f": {e.title}" + (f" ({e.place})" if e.place else "") for e in events(start, end)]
+    return "\n".join(found[:30]) or f"Nothing on the calendar for {day}."
 
 
 @tool("Add an event to Google Calendar. start is local 'YYYY-MM-DD HH:MM'. It opens filled in; the user presses Save.",

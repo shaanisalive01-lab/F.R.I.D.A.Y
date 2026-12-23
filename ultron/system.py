@@ -35,7 +35,7 @@ def media(action: str) -> str:
 
 
 def open_link(url: str) -> None:
-    """Hand a link such as tel: to whichever app this computer uses for it."""
+    """Hand a link such as tel:, or a document, to whichever app this computer uses for it."""
     if sys.platform == "win32":
         os.startfile(url)  # type: ignore[attr-defined]
         return
@@ -44,7 +44,7 @@ def open_link(url: str) -> None:
     except (FileNotFoundError, subprocess.TimeoutExpired):
         ok = False
     if not ok:
-        raise CantDo("This computer has no app for phone calls.")
+        raise CantDo("This computer has no app for that.")
 
 
 def open_app(name: str) -> str:

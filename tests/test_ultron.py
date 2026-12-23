@@ -22,7 +22,7 @@ def home(tmp_path, monkeypatch):
     return opened
 
 
-def call(name, **args):
+def call(name, /, **args):
     return {"id": name, "function": {"name": name, "arguments": json.dumps(args)}}
 
 
@@ -235,6 +235,8 @@ ME, OTHER = np.eye(2, dtype=np.float32)
 
 
 class FakeEngine:
+    big = None
+
     def __init__(self, text, wakes=True, who=ME):
         self.words, self.wakes, self.who, self.fired = text, wakes, who, False
 
@@ -530,7 +532,8 @@ def test_settings_need_the_token_and_are_kept():
         assert c.post("/settings", json={"voice": "../evil"}, headers=good).status_code == 400
         out = c.post("/settings", json={"listening": False, "voice": "cori", "mic": 5, "junk": 1}, headers=good).json()
         assert out["listening"] is False and out["voice"] == "cori"
-    assert settings.load() == {"listening": False, "mic": "", "voice": "cori", "screen": True, "calls": True}
+    assert settings.load() == {"listening": False, "mic": "", "voice": "cori", "screen": True, "calls": True,
+                               "nudges": True, "language": "en", "folders": []}
 
 
 def test_mute_by_voice(monkeypatch):

@@ -14,12 +14,14 @@ from pathlib import Path
 
 import httpx
 
-from ultron import config, settings
+from ultron import config, languages, settings
 
 log = logging.getLogger(__name__)
 _BASE = "https://github.com/k2-fsa/sherpa-onnx/releases/download"
 _KWS = "sherpa-onnx-kws-zipformer-gigaspeech-3.3M-2024-01-01"
 _STT = "sherpa-onnx-nemo-parakeet-tdt-0.6b-v3-int8"
+_WHISPER = "sherpa-onnx-whisper-turbo"  # only for languages the usual model doesn't know
+WHISPER = {f"{_WHISPER}.tar.bz2": ("asr-models", 563790207, "b11acbbcd660b44a8e0df33724feb5aaa709cf65668f2823d59f656312544f22")}
 # file: (release, bytes, sha256)
 FILES = {
     "silero_vad.onnx": ("asr-models", 643854, "9e2449e1087496d8d4caba907f23e0bd3f78d91fa552479bb9c23ac09cbb1fd6"),
@@ -39,11 +41,27 @@ VOICES = {
     "ljspeech": ("en_US", 67169893, "3dfb4b759d8be032a4903a9538d128b0fda2a06ab1de6cbc2d93a97e2dd83dba"),
     "cori": ("en_GB", 67257412, "49c9a5361bbdd95d7ca9687c4de11e5908481f65e7c7c368960df79949fdac2b"),
     "alba": ("en_GB", 67212349, "fcd45962906933eec4431d3688f7d74aaac8713c87c6717f91fd3b23463aa1a1"),
+    # other languages. The Hindi ones are for non-commercial use (CC BY-NC-SA 4.0).
+    "pratham": ("hi_IN", 67238438, "2084d321e1d2752f2b64ed3012ba27751df01a80da46f52920098cdcb7e35648"),
+    "priyamvada": ("hi_IN", 67240610, "399d91cc97eb288725633261f26b715f9a971e3bf7ec4fa1d7910cd0080d37eb"),
+    "davefx": ("es_ES", 67184952, "a3f6beb54a9cb893279f72978a22f807a4d9fc9c7848157b524d5cc7b7f58b22"),
+    "siwis": ("fr_FR", 67207459, "375909aa30842b3a4efa10b1beb1d761af792960ae6873b4d53889f96c66195b"),
+    "thorsten": ("de_DE", 67214254, "50487d9c95fdf2191f31d2588569381063ba1591dcd4c7d4bdd30f12b2191714"),
+    "faber": ("pt_BR", 67183065, "7add3f923ad6bc25ca8a192805fd1a64d1b3893e4611c4a9719545a825039a83"),
 }
+CALL_VOICE = "norman"
+MALE = {"norman", "john", "bryce", "pratham", "davefx", "thorsten", "faber"}
+
+
+def voices() -> dict[str, tuple[str, int, str]]:
+    """The voices that speak the chosen language."""
+    return {n: v for n, v in VOICES.items() if v[0].startswith(languages.code())}
 
 
 def voice_name() -> str:
     name = settings.load()["voice"] or os.environ.get("ULTRON_VOICE", "").strip().lower() or "norman"
+    if name in VOICES and name not in voices():
+        return languages.now().voice  # it speaks another language
     if name not in VOICES:
         log.warning("There is no voice called %r. Using norman; the others are %s", name, ", ".join(VOICES))
         return "norman"
@@ -62,14 +80,24 @@ def stt() -> Path:
     return folder() / _STT
 
 
-def tts() -> Path:
-    name = voice_name()
+def whisper() -> Path:
+    return folder() / _WHISPER
+
+
+def needs_call_voice() -> bool:
+    return languages.code() != "en" and bool(os.environ.get("ULTRON_SIP_SERVER"))
+
+
+def tts(name: str = "") -> Path:
+    name = name or voice_name()
     return folder() / f"vits-piper-{VOICES[name][0]}-{name}-medium"
 
 
 def ensure(progress: Callable[[int], None] = lambda pct: None) -> None:
     """Fetch whatever is missing. progress gets 0-100 as it goes."""
-    wanted = {**FILES, f"{tts().name}.tar.bz2": ("tts-models", *VOICES[voice_name()][1:])}
+    speak = [voice_name(), *([CALL_VOICE] if needs_call_voice() else [])]
+    wanted = {**FILES, **{f"{tts(n).name}.tar.bz2": ("tts-models", *VOICES[n][1:]) for n in speak},
+              **(WHISPER if languages.now().whisper else {})}
     root = folder()
     root.mkdir(parents=True, exist_ok=True)
     missing = {f: w for f, w in wanted.items() if not (root / f.removesuffix(".tar.bz2")).exists()}

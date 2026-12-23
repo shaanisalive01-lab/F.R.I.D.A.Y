@@ -114,6 +114,7 @@ const DOING = {
   web_search: 'Searching the web', get_weather: 'Checking the weather', send_message: 'Opening the chat', send_email: 'Sending email',
   calendar_events: 'Checking your calendar', check_email: 'Checking your mail', book_table: 'Finding a table', list_calls: 'Checking your calls', arrange_window: 'Moving windows',
   set_reminder: 'Setting a reminder', set_timer: 'Starting a timer', open_app: 'Opening', open_website: 'Opening',
+  look_at_screen: 'Reading your screen', look_at_picture: 'Looking at the picture', search_files: 'Searching your files', run_routine: 'Getting it ready', copy_text: 'Copying',
 };
 let s = { state: 'idle', label: '', text: '', card: null, typing: false, editing: false, timers: [], offline: false, enroll: null, voice: null, driving: '', call: null };
 let hideAt = 0, ws;
@@ -185,7 +186,7 @@ const on = {
     set({ driving: text, state: text ? 'thinking' : s.state, label: text });
   },
   heard: ({ text }) => set({ state: 'thinking', label: text, text: '' }),
-  tool: ({ name }) => set({ state: 'thinking', label: DOING[name] || 'Working on it' }),
+  tool: ({ name }) => set({ state: 'thinking', label: DOING[name] || (name.includes('__') ? 'Asking ' + name.split('__')[0] : 'Working on it') }),
   reply: ({ text }) => {
     // The confirm card already shows everything the spoken question says.
     set({ state: s.state === 'speaking' ? 'speaking' : 'idle', label: '', text: s.card?.type === 'confirm' ? '' : text });

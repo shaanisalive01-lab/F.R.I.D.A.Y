@@ -1,8 +1,8 @@
 """Hands and eyes on the Windows desktop: move windows, read what is on them, use the mouse
 and keyboard. This file only knows *how*; what is allowed is decided in pilot.py.
 
-Controls are read by name through UI Automation, the system screen readers use, so no
-picture of your screen is ever taken.
+Controls are read by name through UI Automation, the system screen readers use. A picture is
+only taken by `picture`, for look_at_picture, which waits for your yes.
 """
 
 from __future__ import annotations
@@ -11,9 +11,11 @@ import ctypes
 import difflib
 import logging
 import re
+import struct
 import sys
 import threading
 import time
+import zlib
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass
 from typing import Any
@@ -348,7 +350,7 @@ class Desktop:
                 extra.append(h)
         return [*extra[:4], win.hwnd]
 
-    def items(self, win: Window) -> list[Item]:
+    def items(self, win: Window, texts: int = 40) -> list[Item]:
         """What can be used or read in the window, in reading order, numbered."""
         uia = self._automation()
         want = uia.CreateCacheRequest()
@@ -363,7 +365,7 @@ class Desktop:
                 for i in range(min(got.Length, 3000) if got else 0):
                     e = got.GetElement(i)
                     kind, box = KINDS.get(e.CachedControlType), e.CachedBoundingRectangle
-                    name = re.sub(r"\s+", " ", e.CachedName or "").strip()[:90]
+                    name = re.sub(r"\s+", " ", e.CachedName or "").strip()[:90 if texts <= 40 else 500]
                     x, y = (box.left + box.right) // 2, (box.top + box.bottom) // 2
                     if kind and (name or kind in TEXT_KINDS) and box.right > box.left and l <= x <= r and t <= y <= b:
                         found.append(Item(0, kind, name, (box.left, box.top, box.right, box.bottom),
@@ -371,7 +373,89 @@ class Desktop:
             if len(found) > 6 or attempt:
                 break
             time.sleep(0.6)  # browsers build this list only once somebody asks for it
-        return tidy(found)
+        return tidy(found, *((130, texts) if texts <= 40 else (texts, texts)))
+
+    def read(self, win: Window, limit: int = 12000) -> str:
+        """All the text in the window. What is selected or visible comes first, then the rest of the document."""
+        uia = self._automation()
+        from comtypes.gen import UIAutomationClient as U
+
+        kinds = uia.CreateOrCondition(uia.CreatePropertyCondition(30003, 50030), uia.CreatePropertyCondition(30003, 50004))
+        shown = uia.CreateAndCondition(uia.CreatePropertyCondition(30022, False), kinds)
+        found = ""
+        for attempt in range(2):
+            chosen, seen, whole = [], [], []
+            got = uia.ElementFromHandle(win.hwnd).FindAll(4, shown)
+            for i in range(min(got.Length, 12) if got else 0):
+                e = got.GetElement(i)
+                if e.CurrentIsPassword:
+                    continue
+                try:
+                    raw = e.GetCurrentPattern(10014)
+                    if not raw:
+                        continue
+                    text = raw.QueryInterface(U.IUIAutomationTextPattern)
+                    for ranges, into in ((text.GetSelection(), chosen), (text.GetVisibleRanges(), seen)):
+                        into += [ranges.GetElement(n).GetText(limit) for n in range(min(ranges.Length, 200) if ranges else 0)]
+                    whole.append(text.DocumentRange.GetText(limit))
+                except Exception:
+                    log.info("Couldn't read one part of the window", exc_info=True)
+            found = join_text("\n".join(chosen), "\n".join(seen), "\n".join(whole), limit)
+            if len(found) > 200:
+                return found
+            if attempt:
+                break
+            time.sleep(0.6)  # browsers build this only once somebody asks for it
+        lines = dict.fromkeys(i.name for i in self.items(win, 1500) if i.name and not i.password)
+        return "\n".join(filter(None, [found, *lines]))[:limit]
+
+    def picture(self, win: Window, widest: int = 1600) -> bytes:
+        """A PNG of just this window, even if another one covers part of it."""
+        u, g = ctypes.WinDLL("user32"), ctypes.WinDLL("gdi32")  # our own copies: these need other argument types
+        handle = ctypes.c_void_p
+        for lib, name, args in ((u, "GetWindowDC", 1), (u, "GetDC", 1), (g, "CreateCompatibleDC", 1), (g, "CreateCompatibleBitmap", 3), (g, "SelectObject", 2)):
+            getattr(lib, name).restype = handle
+            getattr(lib, name).argtypes = [handle, *([handle] if name == "SelectObject" else [ctypes.c_int] * (args - 1))]
+        l, t, r, b = self.rect(win.hwnd)
+        w, h = r - l, b - t
+        if self.u.IsIconic(win.hwnd) or w < 10 or h < 10:
+            raise CantDo("That window is minimized. Open it first.")
+        k = min(1.0, widest / w)
+        sw, sh = max(1, int(w * k)), max(1, int(h * k))
+        dc = u.GetWindowDC(handle(win.hwnd))
+        made: list[Any] = []
+        try:
+            def canvas(width: int, height: int) -> tuple[Any, Any]:
+                mem, bmp = g.CreateCompatibleDC(dc), g.CreateCompatibleBitmap(dc, width, height)
+                old = g.SelectObject(mem, bmp)
+                made.append((mem, bmp, old))
+                return mem, bmp
+
+            full, _ = canvas(w, h)
+            if not u.PrintWindow(handle(win.hwnd), handle(full), 2):  # 2: also apps drawn by the graphics card
+                raise CantDo("That window doesn't let me take a picture.")
+            if handle(self.u.GetForegroundWindow()).value == handle(win.hwnd).value and all(
+                    g.GetPixel(handle(full), w * i // 8, h * j // 8) == 0 for i in range(1, 8) for j in range(1, 8)):
+                # Some apps only hand over black. In front, it can be copied from the screen instead.
+                front = u.GetDC(None)
+                g.BitBlt(handle(full), 0, 0, w, h, handle(front), l, t, 0x00CC0020)
+                u.ReleaseDC(None, handle(front))
+            small, bmp = canvas(sw, sh)
+            g.SetStretchBltMode(handle(small), 4)
+            g.StretchBlt(handle(small), 0, 0, sw, sh, handle(full), 0, 0, w, h, 0x00CC0020)
+            head = struct.pack("<IiiHHIIiiII", 40, sw, -sh, 1, 32, 0, 0, 0, 0, 0, 0)
+            pixels = ctypes.create_string_buffer(sw * sh * 4)
+            mem, _, old = made[-1]
+            g.SelectObject(mem, old)  # its pixels can't be read while it is in use
+            if g.GetDIBits(handle(small), handle(bmp), 0, sh, pixels, ctypes.create_string_buffer(head, 64), 0) != sh:
+                raise CantDo("I couldn't take a picture of that window.")
+        finally:
+            for mem, bmp, old in made:
+                g.SelectObject(mem, old)
+                g.DeleteObject(handle(bmp))
+                g.DeleteDC(handle(mem))
+            u.ReleaseDC(handle(win.hwnd), handle(dc))
+        return png(sw, sh, pixels.raw)
 
     def focused(self) -> Item | None:
         try:
@@ -455,6 +539,30 @@ class Desktop:
                 char = int.from_bytes(data[i:i + 2], "little")
                 self._send([self._key(0, False, char), self._key(0, True, char)])
                 time.sleep(0.004)
+
+
+def join_text(chosen: str, seen: str, whole: str, limit: int) -> str:
+    def clean(text: str) -> str:
+        return re.sub(r"\s*\n\s*", "\n", re.sub(r"[ \t\xa0\ufffc]+", " ", text.replace("\r", "\n"))).strip()
+
+    chosen, seen, whole = clean(chosen), clean(seen), clean(whole)
+    if whole and len(whole) <= 1.3 * len(seen):  # it all fits on the screen: say it once
+        seen = ""
+    parts = [("Selected", chosen), ("On the screen now", seen), ("The whole text", whole)]
+    return "\n\n".join(f"{name}:\n{text}" for name, text in parts if text)[:limit]
+
+
+def png(width: int, height: int, bgra: bytes) -> bytes:
+    """The smallest PNG file that holds these pixels."""
+    rgb = bytearray(width * height * 3)
+    rgb[0::3], rgb[1::3], rgb[2::3] = bgra[2::4], bgra[1::4], bgra[0::4]
+    row = width * 3
+    data = zlib.compress(b"".join(b"\0" + bytes(rgb[y * row:(y + 1) * row]) for y in range(height)), 6)
+
+    def chunk(kind: bytes, body: bytes) -> bytes:
+        return struct.pack(">I", len(body)) + kind + body + struct.pack(">I", zlib.crc32(kind + body))
+
+    return b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", struct.pack(">IIBBBBB", width, height, 8, 2, 0, 0, 0)) + chunk(b"IDAT", data) + chunk(b"IEND", b"")
 
 
 def tidy(found: list[Item], limit: int = 130, texts: int = 40) -> list[Item]:

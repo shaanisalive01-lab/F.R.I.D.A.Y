@@ -28,7 +28,8 @@ def main() -> None:
         level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s: %(message)s", datefmt="%H:%M:%S",
         handlers=[logging.StreamHandler(),
                   RotatingFileHandler(config.HOME / "ultron.log", maxBytes=500_000, backupCount=1, encoding="utf-8")])
-    logging.getLogger("httpx").setLevel(logging.WARNING)
+    for name in ("httpx", "httpx2", "mcp"):
+        logging.getLogger(name).setLevel(logging.WARNING)
     config.load_env()
     have = all(importlib.util.find_spec(m) for m in ("sherpa_onnx", "sounddevice", "numpy"))
     voice, problem = have and not args.no_voice, ""

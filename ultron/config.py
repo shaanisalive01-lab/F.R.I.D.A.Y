@@ -6,6 +6,7 @@ import os
 import secrets
 from dataclasses import dataclass
 from pathlib import Path
+from urllib.parse import urlsplit
 
 HOME = Path(os.environ.get("ULTRON_HOME", Path.home() / ".ultron"))
 PORT = int(os.environ.get("ULTRON_PORT", "8765"))
@@ -20,6 +21,7 @@ PROVIDERS = {
 }
 
 PILOT_MODELS = {"nvidia": "qwen/qwen4-35b-a3b"}
+SEES = {"gemini", "openai", "claude"}  # their usual model can look at pictures
 
 
 @dataclass(frozen=True)
@@ -27,6 +29,14 @@ class Model:
     base_url: str
     name: str
     key: str = ""
+
+    @property
+    def host(self) -> str:
+        return urlsplit(self.base_url).hostname or ""
+
+    @property
+    def local(self) -> bool:
+        return self.host in ("127.0.0.1", "localhost", "::1")
 
 
 def load_env() -> None:
@@ -58,6 +68,16 @@ def models(pilot: bool = False) -> list[Model]:
     local = os.environ.get("OLLAMA_HOST", "http://127.0.0.1:11434").rstrip("/")
     out.append(Model(f"{local}/v1", os.environ.get("ULTRON_LOCAL_MODEL", "qwen3.5:2b")))
     return out
+
+
+def vision() -> Model:
+    """Who looks at pictures of your screen. Unless your provider's model can, or you name one
+    that does, that is the local Ollama model, and the picture never leaves this computer."""
+    first, local = models()[0], models()[-1]
+    named = os.environ.get("ULTRON_VISION_MODEL", "").strip()
+    if named:
+        return Model(first.base_url, named, first.key)
+    return first if any(first.base_url == PROVIDERS[p][0] for p in SEES) else local
 
 
 def token() -> str:

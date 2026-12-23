@@ -6,7 +6,7 @@ import re
 from datetime import datetime
 from typing import Any
 
-from ultron import store
+from ultron import settings, store
 
 SITES = {
     "youtube": "youtube.com", "gmail": "mail.google.com", "google": "google.com", "github": "github.com",
@@ -110,11 +110,21 @@ def match(said: str) -> str | tuple[str, dict[str, Any]] | None:
     text = _POLITE.sub("", said.strip())
     if "timer" in text.lower():
         text = _digits(text)
+    if saved := _routine(text):
+        return saved
     for pattern, act in _RULES:
         if m := pattern.fullmatch(text):
             if (out := act(m)) is not None:
                 return out
     return None
+
+
+def _routine(text: str) -> tuple[str, dict[str, Any]] | None:
+    from ultron import routines
+
+    name = re.sub(r"^(?:start|run|activate|begin|do|turn on|switch to|time for) ", "", text, flags=re.I)
+    found = routines.find(text) or routines.find(name)
+    return ("run_routine", {"name": found["name"]}) if found else None
 
 
 _WEATHER = re.compile(r"\b(?:weather|temperature|forecast|rain(?:ing)?|cold|hot|sunny|snow(?:ing)?)\b.*?\b(?:in|at|for) ([a-z][\w' .-]{1,40})", re.I)
@@ -127,6 +137,13 @@ _PRIVATE = re.compile(r"\b(?:my|our|me and|remember|remind|e?mail|message|text|s
 
 _CALENDAR = re.compile(r"\b(?:calendar|schedule|appointments?|meetings?|agenda)\b", re.I)
 _MAIL = re.compile(r"\b(?:new|unread|any|check|read)\b.*\b(?:e?mails?|inbox)\b", re.I)
+_FILES = re.compile(r"\b(?:in|from|through|search|check) (?:all )?(?:of )?my (?:own )?(?:\w+ )?(?:files?|notes?|documents?|docs|pdfs?|folders?|papers|slides)\b(?! app)|"
+                    r"\b(?:do|does|did) my (?:[\w'-]+ ){0,4}(?:files?|notes?|documents?|docs|pdfs?|papers|slides) say\b", re.I)
+# Only what is clearly about the screen: "what is the window function in SQL" isn't, and the answer goes to the AI.
+_LOOK = re.compile(
+    r"(?:tell me )?what(?:'s| is) (?:on |in )?(?:my|the|this) (?:screen|window|page|web ?page)(?: (?:right )?now)?|"
+    r"(?:tell me )?what(?:'s| is| does) this (?:error|message|page|window|screen)(?: (?:mean|say|about|saying))?|"
+    r"(?:read|look at|see|explain|describe|summari[sz]e|translate|reply to|answer) (?:what(?:'s| is) on )?(?:my|this) (?:screen|window|page|web ?page|error|article|message|email)(?: (?:to|for) me)?", re.I)
 _CHANGE = re.compile(r"^(?:add|create|put|make|book|schedule|cancel|move|send|write|reply|set|delete|open)\b", re.I)
 
 
@@ -134,7 +151,11 @@ def lookup(said: str) -> tuple[str, dict[str, Any]] | None:
     """A question that needs live facts: fetch them before asking the model, so it can't
     guess. Anything that sounds personal is never put into a web search."""
     text = _POLITE.sub("", said.strip())
+    if _LOOK.fullmatch(text):
+        return "look_at_screen", {}
     if not _CHANGE.match(text):
+        if _FILES.search(text) and settings.load()["folders"]:
+            return "search_files", {"query": text}
         if _MAIL.search(text):
             who = re.search(r"\bfrom (?:my )?([\w .@-]{2,40})$", text, re.I)
             return "check_email", {"sender": who[1]} if who else {}

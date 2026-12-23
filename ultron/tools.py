@@ -43,9 +43,15 @@ class Tool:
     confirm: bool = False
     untrusted: bool = False
     preview: Callable[..., dict[str, str]] | None = None
+    raw: dict[str, Any] | None = None  # a full JSON schema, for what `params` can't say
+    app: str = ""  # the connected app it belongs to
+    when: str = ""  # rarely needed: only shown to the model when the request matches this
     required: list[str] = field(init=False)
 
     def __post_init__(self) -> None:
+        if self.raw:
+            self.required = [k for k in self.raw.get("required") or [] if isinstance(k, str)]
+            return
         self.required = [k for k, t in self.params.items() if not t.endswith("?")]
 
     def schema(self) -> dict[str, Any]:
@@ -55,7 +61,7 @@ class Tool:
             "function": {
                 "name": self.name,
                 "description": self.about,
-                "parameters": {"type": "object", "properties": props, "required": self.required},
+                "parameters": self.raw or {"type": "object", "properties": props, "required": self.required},
             },
         }
 
@@ -63,6 +69,12 @@ class Tool:
         """Known arguments only, all required ones present, each of a sane type."""
         if not isinstance(args, dict):
             raise ToolError(f"{self.name} got arguments it can't read.")
+        if self.raw:
+            known = self.raw.get("properties") or {}
+            args = {k: v for k, v in args.items() if v is not None and (k in known or self.raw.get("additionalProperties"))}
+            if missing := [k for k in self.required if k not in args]:
+                raise ToolError(f"{self.name} needs: {', '.join(missing)}.")
+            return args
         clean = {k: v for k, v in args.items() if k in self.params and v not in (None, "")}
         missing = [k for k in self.required if k not in clean]
         if missing:

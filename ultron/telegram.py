@@ -1,0 +1,177 @@
+"""Reach Ultron from your phone through your own Telegram bot. Only the one chat you pair with a
+code shown on this computer is ever answered. Your computer has to be on."""
+
+from __future__ import annotations
+
+import asyncio
+import hmac
+import logging
+import os
+import re
+import secrets
+import time
+from typing import Any
+
+import httpx
+
+from ultron import store
+from ultron.brain import Brain
+from ultron.tools import ToolError, tool
+
+log = logging.getLogger(__name__)
+API = "https://api.telegram.org"
+# Things you must be at the computer for: to watch, stop or speak into.
+AT_THE_COMPUTER = {"control_screen", "call_contact", "book_table", "send_message", "copy_text", "connect_phone", "connect_app"}
+link: Link | None = None
+
+
+class Link:
+    def __init__(self, token: str):
+        self.token = token
+        self.http = httpx.AsyncClient(timeout=httpx.Timeout(20, read=70))
+        self.brain = Brain(self.emit, blocked=AT_THE_COMPUTER, card_seconds=1800)  # you may look at your phone later
+        self.card: dict[str, Any] | None = None
+        self.code, self.code_until, self.tries = "", 0.0, 0
+        self.name = ""
+        self.jobs: set[asyncio.Task] = set()
+
+    @property
+    def chat(self) -> int | None:
+        saved = store.note("telegram")
+        return int(saved) if saved else None
+
+    def new_code(self) -> str:
+        self.code, self.code_until, self.tries = f"{secrets.randbelow(10**6):06}", time.time() + 600, 0
+        return self.code
+
+    async def call(self, method: str, **body: Any) -> Any:
+        r = await self.http.post(f"{API}/bot{self.token}/{method}", json=body)
+        data = r.json()
+        if not data.get("ok"):
+            raise RuntimeError(f"Telegram {method}: {data.get('error_code')} {data.get('description')}")
+        return data["result"]
+
+    async def send(self, chat: int, text: str, card: dict[str, Any] | None = None) -> None:
+        body: dict[str, Any] = {"chat_id": chat, "text": text[:4000]}
+        if card:
+            yes = "Yes" if card["type"] == "suggest" else card.get("action", "Yes")
+            body["reply_markup"] = {"inline_keyboard": [[{"text": yes, "callback_data": f"y{card['id']}"},
+                                                         {"text": "No", "callback_data": f"n{card['id']}"}]]}
+        await self.call("sendMessage", **body)
+
+    async def emit(self, event: dict[str, Any]) -> None:
+        """What the phone's brain says. Cards become buttons under the reply."""
+        if event["type"] == "state" and event["state"] == "thinking" and self.chat:
+            self._later(self.call("sendChatAction", chat_id=self.chat, action="typing"))
+        elif event["type"] in ("confirm", "suggest"):
+            self.card = event
+        elif event["type"] == "clear":
+            self.card = None
+        elif event["type"] == "reply" and self.chat:
+            card, self.card = self.card, None
+            text = event["text"]
+            if card and card["title"].rstrip("?") not in text:
+                text = "\n\n".join(filter(None, [text, card["title"], card.get("body")]))
+            if text:
+                try:
+                    await self.send(self.chat, text, card)
+                except Exception as exc:
+                    log.warning("Couldn't answer on Telegram: %s", self._safe(exc))
+
+    def heard(self, event: dict[str, Any]) -> None:
+        """Reminders and finished calls also go to the phone."""
+        if event.get("type") == "alert" and event.get("title") in ("Reminder", "Time's up", "Call finished") and self.chat:
+            self._later(self.send(self.chat, f"{event['title']}: {event['text']}"))
+
+    def _later(self, coro: Any) -> None:
+        async def safely() -> None:
+            try:
+                await coro
+            except Exception as exc:
+                log.warning("Telegram: %s", self._safe(exc))
+
+        job = asyncio.get_running_loop().create_task(safely())
+        self.jobs.add(job)
+        job.add_done_callback(self.jobs.discard)
+
+    def _safe(self, exc: BaseException) -> str:
+        return f"{type(exc).__name__}: {exc}".replace(self.token, "[token]")
+
+    async def run(self) -> None:
+        offset, wait = 0, 5
+        while True:
+            try:
+                if not self.name:
+                    self.name = (await self.call("getMe"))["username"]
+                    log.info("Telegram bot @%s is ready%s", self.name, "" if self.chat else ", not paired yet")
+                for u in await self.call("getUpdates", offset=offset, timeout=50, allowed_updates=["message", "callback_query"]):
+                    offset = u["update_id"] + 1
+                    self._later(self.handle(u))
+                wait = 5
+            except asyncio.CancelledError:
+                await self.http.aclose()
+                raise
+            except Exception as exc:
+                log.warning("Telegram: %s", self._safe(exc))
+                await asyncio.sleep(wait)
+                wait = min(wait * 2, 300)
+
+    async def handle(self, update: dict[str, Any]) -> None:
+        if press := update.get("callback_query"):
+            chat = (press.get("message") or {}).get("chat", {}).get("id")
+            if chat is not None and chat == self.chat and press["from"]["id"] == self.chat:
+                # Only looks: if these fail, your answer must still count.
+                self._later(self.call("answerCallbackQuery", callback_query_id=press["id"]))
+                self._later(self.call("editMessageReplyMarkup", chat_id=chat, message_id=press["message"]["message_id"]))
+                data = press.get("data", "")
+                await self.brain.press(data[1:], data[:1] == "y")
+            return
+        msg = update.get("message") or {}
+        chat, text = msg.get("chat") or {}, (msg.get("text") or "").strip()
+        if chat.get("type") != "private":
+            return
+        if chat["id"] != self.chat:
+            await self._pair(chat["id"], text)
+        elif not text:
+            await self.send(chat["id"], "I can only read text here for now.")
+        elif text == "/start":
+            await self.send(chat["id"], "I'm here. Ask me anything.")
+        elif time.time() - msg.get("date", 0) > 900:
+            await self.send(chat["id"], f"I was offline when you sent \"{text[:80]}\". Send it again if you still want it.")
+        else:
+            await self.brain.say(text)
+
+    async def _pair(self, chat: int, text: str) -> None:
+        """Strangers get no answer at all, and only a few guesses."""
+        if not self.code or time.time() > self.code_until or self.tries >= 5:
+            return
+        text = re.sub(r"\s", "", text)
+        if text.isascii() and hmac.compare_digest(text, self.code):
+            old, self.code = self.chat, ""
+            store.note("telegram", str(chat))
+            await self.send(chat, "Hello! This phone is connected. Ask me anything, or tell me what to do.")
+            if old and old != chat:
+                await self.send(old, "Another phone was connected, so this one is not any more.")
+        elif text.isdigit():
+            self.tries += 1
+
+
+@tool("Connect the user's phone through Telegram: gives a code to send to the bot.", effect=True, when="phone|telegram|mobile")
+def connect_phone() -> str:
+    if not link:
+        raise ToolError("First make a bot: message BotFather on Telegram, send /newbot, and put the token in the settings file as TELEGRAM_BOT_TOKEN. The README shows how.")
+    if not link.name:
+        raise ToolError("I can't reach Telegram. Check the token and your internet.")
+    code = link.new_code()
+    return f"On your phone, open Telegram, find @{link.name} and send it this code within ten minutes: {code[:3]} {code[3:]}"
+
+
+@tool("Disconnect the phone from Ultron on Telegram.", effect=True, when="phone|telegram|mobile")
+def disconnect_phone() -> str:
+    store.run("DELETE FROM notes WHERE name='telegram'")
+    return "Your phone is disconnected."
+
+
+def from_env() -> Link | None:
+    token = os.environ.get("TELEGRAM_BOT_TOKEN", "").strip()
+    return Link(token) if token else None

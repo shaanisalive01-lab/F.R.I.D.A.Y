@@ -10,6 +10,7 @@ it recordings and exercise exactly what runs on your desk.
 from __future__ import annotations
 
 import asyncio
+import base64
 import collections
 import difflib
 import json
@@ -18,14 +19,16 @@ import os
 import queue
 import re
 import sys
+import tempfile
 import threading
 import time
 from collections.abc import Callable
+from pathlib import Path
 from typing import Any
 
 import numpy as np
 
-from ultron import config, instant, models, settings
+from ultron import config, instant, languages, models, settings
 
 log = logging.getLogger(__name__)
 RATE = 16000
@@ -54,7 +57,7 @@ LINES = [
 def own_names() -> set[str]:
     """How the speech model writes "Ultron" when you say it, picked up while learning your voice."""
     try:
-        return set(json.loads((config.HOME / "names.json").read_text(encoding="utf-8")))
+        return {languages.sound(n) for n in json.loads((config.HOME / "names.json").read_text(encoding="utf-8"))}
     except (OSError, ValueError, TypeError):
         return set()
 
@@ -76,8 +79,8 @@ def split_wake(text: str, need: float = 0.72) -> tuple[bool, str]:
     or 'Old Tron', but only where someone is being called: at the start of what was said, or
     of a later sentence. A bare 'ultra' counts as the very first word only. `need` is how
     close the match must be; the wake model agreeing is a reason to ask for less."""
-    words = [(m.start(), m.end(), re.sub(r"\W", "", m[0]).lower()) for m in re.finditer(r"\S+", text)]
-    starts = [0, *(i + 1 for i, w in enumerate(words[:-1]) if text[w[1] - 1] in ".!?")]
+    words = [(m.start(), m.end(), languages.sound(m[0])) for m in re.finditer(r"\S+", text)]
+    starts = [0, *(i + 1 for i, w in enumerate(words[:-1]) if text[w[1] - 1] in ".!?।")]
     best, end, mine = 0.0, 0, own_names()
     for i in sorted({s + k for s in starts for k in range(3) if s + k < len(words)}):
         for n in (1, 2):
@@ -87,7 +90,7 @@ def split_wake(text: str, need: float = 0.72) -> tuple[bool, str]:
                 score = 1.0 if i in starts and name in mine else difflib.SequenceMatcher(None, name, "ultron").ratio()
                 if score > best:
                     best, end = score, part[-1][1]
-    rest = text[end:].strip(" ,.!?")
+    rest = text[end:].strip(" ,.!?।")
     # A poor match still counts when a plain command follows: "Aldrin, set a timer for 10 minutes".
     if best >= need or (best >= 0.5 and rest and (instant.match(rest) or instant.lookup(rest))):
         return True, rest
@@ -95,7 +98,7 @@ def split_wake(text: str, need: float = 0.72) -> tuple[bool, str]:
 
 
 def sentences(text: str) -> list[str]:
-    return [s for s in re.split(r"(?<=[.!?])\s+|\n+", text.strip()) if re.search(r"\w", s)]
+    return [s for s in re.split(r"(?<=[.!?।])\s+|\n+", text.strip()) if re.search(r"\w", s)]
 
 
 class Gain:
@@ -128,6 +131,8 @@ class Engine:
             tokens=str(w / "tokens.txt"), model_type="nemo_transducer", num_threads=max(2, min(4, (os.cpu_count() or 4) // 2)))
         self.speaker = so.SpeakerEmbeddingExtractor(so.SpeakerEmbeddingExtractorConfig(
             model=str(models.folder() / "wespeaker_en_voxceleb_resnet34_LM.onnx"), num_threads=1))
+        self.big: Any = None
+        self.load_language()
         self._one = threading.Lock()  # a phone call and the room can both need this at once
         self._vad = self._make_vad()
         self.stream = self.kws.create_stream()
@@ -175,6 +180,45 @@ class Engine:
             s.accept_waveform(RATE, np.concatenate([pad, audio, pad]))
             self.stt.decode_stream(s)
             return s.result.text.strip()
+
+    def load_language(self) -> None:
+        """A second, larger speech model for languages the usual one doesn't know."""
+        if not languages.now().whisper:
+            self.big = None
+            return
+        import sherpa_onnx as so
+
+        d = models.whisper()
+        # This version of the library drops letters that are split over two word pieces, which
+        # is most of Hindi. Written as hexadecimal every piece is whole; `full` puts them back.
+        plain = d / "tokens-hex.txt"
+        if not plain.exists():
+            self._spell_out(d / "turbo-tokens.txt", plain)
+        self.big = so.OfflineRecognizer.from_whisper(
+            encoder=str(d / "turbo-encoder.int8.onnx"), decoder=str(d / "turbo-decoder.int8.onnx"), tokens=str(plain),
+            num_threads=max(2, min(4, (os.cpu_count() or 4) // 2)), language=languages.code(), task="transcribe")
+
+    @staticmethod
+    def _spell_out(source: Path, target: Path) -> None:
+        pieces = [line.rsplit(" ", 1) for line in source.read_text(encoding="utf-8").splitlines() if " " in line]
+        fd, tmp = tempfile.mkstemp(dir=target.parent)
+        with os.fdopen(fd, "w", encoding="utf-8") as f:
+            f.write("".join(f"{base64.b64encode(base64.b64decode(t).hex().encode()).decode()} {i}\n" for t, i in pieces))
+        os.replace(tmp, target)  # in one step: another Ultron may be starting too
+
+    def full(self, audio: np.ndarray) -> str:
+        """The request in the chosen language, from the larger model when it needs one."""
+        big = self.big
+        if not big:
+            return self.text(audio)
+        audio = audio[:20 * RATE]  # it takes 30 s at most, and cuts the text short without silence after it
+        after = min(RATE + int(1.1 * len(audio)), 29 * RATE - len(audio))
+        with self._one:
+            s = big.create_stream()
+            s.accept_waveform(RATE, np.concatenate([np.zeros(3 * RATE // 10, np.float32), audio, np.zeros(after, np.float32)]))
+            big.decode_stream(s)
+            letters = re.sub(r"[^0-9a-f]", "", s.result.text)
+        return bytes.fromhex(letters[:len(letters) // 2 * 2]).decode("utf-8", "ignore").strip()
 
     def voiceprint(self, audio: np.ndarray) -> np.ndarray:
         s = self.speaker.create_stream()
@@ -390,14 +434,26 @@ class Ears:
         shown = self.shown
         long = not shown and len(audio) > 6 * RATE
         text = self.e.text(audio[:4 * RATE] if long else audio)
-        if not shown and not split_wake(text)[0]:
+        # The usual model garbles a language it doesn't know, so there it only sorts out what
+        # is surely not for us, and the larger one decides.
+        if not shown and not split_wake(text, 0.45 if self.e.big else 0.72)[0]:
             return  # people talking to each other: not logged, not shown, forgotten
+        read = ""
+        if self.e.big and not shown:
+            read = self.e.full(audio[:4 * RATE] if long else audio)
+            if not split_wake(read)[0]:
+                return
         if long:
             text = self.e.text(audio)
         named, request = split_wake(text, 0.65 if shown else 0.72)
+        if self.e.big and re.search(r"\w", text):  # the usual model heard speech; now read it in your language
+            lookalike = not named and re.search(r"\bultra", text, re.I)  # "ultrasound": it does know that one
+            text = read if read and not long else self.e.full(audio)
+            again, request = split_wake(text, 0.5 if named else 0.65)
+            named = named or (again and not lookalike)
         if shown and not named and (clear := list(re.finditer(r"\b[ua]ltr[oau]n\b[,.!?]*", text, re.I))):
             named, request = True, text[clear[-1].end():].strip(" ,.!?")  # after somebody else's words
-        if shown and self.need_name and not named and self.name_at is not None:
+        if shown and self.need_name and not named and self.name_at is not None and not self.e.big:
             request = after_name(text, self.e.text(audio[self.name_at:]))
             before = text[:text.rfind(request)].lower()  # stands where the name was said
             named = len(request.split()) > 1 and len(before.split()) <= 3 and not re.search(r"\bultra", before)
@@ -479,6 +535,7 @@ class Mouth:
         self.more = False  # the brain is still writing: a pause now is not the end
         self.on_cut: Callable[[], None] = lambda: None
         self.tts: Any = None
+        self.for_calls: Any = None  # phone calls stay in English, whatever you speak with it
         self._lock = threading.Lock()
         self._making = threading.Lock()
         self.beat = 0.0  # when it last got anywhere
@@ -496,11 +553,14 @@ class Mouth:
     def load(self) -> None:
         import sherpa_onnx as so
 
-        d = models.tts()
-        self.tts = so.OfflineTts(so.OfflineTtsConfig(model=so.OfflineTtsModelConfig(
-            vits=so.OfflineTtsVitsModelConfig(
-                model=str(next(d.glob("*.onnx"))), tokens=str(d / "tokens.txt"), data_dir=str(d / "espeak-ng-data")),
-            num_threads=2)))
+        def voice(d: Path) -> Any:
+            return so.OfflineTts(so.OfflineTtsConfig(model=so.OfflineTtsModelConfig(
+                vits=so.OfflineTtsVitsModelConfig(
+                    model=str(next(d.glob("*.onnx"))), tokens=str(d / "tokens.txt"), data_dir=str(d / "espeak-ng-data")),
+                num_threads=2)))
+
+        self.tts = voice(models.tts())
+        self.for_calls = voice(models.tts(models.CALL_VOICE)) if models.needs_call_voice() else None
 
     def say(self, text: str) -> None:
         self.beat = time.monotonic()
@@ -526,7 +586,7 @@ class Mouth:
 
     def sound(self, text: str, plain: bool = False) -> tuple[np.ndarray, int]:
         with self._making:
-            audio = self.tts.generate(text, sid=0, speed=float(os.environ.get("ULTRON_SPEED", "1.0")))
+            audio = (plain and self.for_calls or self.tts).generate(text, sid=0, speed=float(os.environ.get("ULTRON_SPEED", "1.0")))
         x = np.array(audio.samples, dtype=np.float32)
         return x if plain else effect(x, audio.sample_rate), audio.sample_rate  # plain on the phone: easier to follow
 
@@ -660,6 +720,7 @@ class Voice:
         self.listening = settings.load()["listening"]
         self.changed = threading.Event()  # microphone or mute changed: reopen it
         self.ready = False
+        self.changing = threading.Lock()  # one change of voice at a time
         self.quiet = False  # you cut in: say nothing more of that answer
         self.mouth.on_cut = self._cut_in
         hub.listeners.append(self._on_event)
@@ -716,21 +777,23 @@ class Voice:
         before = settings.load()
         now = settings.save(changes)
         self.listening = now["listening"]
-        if now["voice"] != before["voice"]:
-            threading.Thread(target=self._new_voice, args=(before["voice"],), daemon=True).start()
+        if (now["voice"], now["language"]) != (before["voice"], before["language"]) and self.ready:
+            threading.Thread(target=self._new_voice, args=({k: before[k] for k in ("voice", "language")},), daemon=True).start()
         if now["mic"] != before["mic"] or now["listening"] != before["listening"]:
             self.changed.set()
 
-    def _new_voice(self, before: str) -> None:
-        try:
-            models.ensure(self._progress)
-            self.mouth.load()
-            self._status("" if self.listening else "Microphone off")
-            self.mouth.say(f"This is {models.voice_name().capitalize()}.")
-        except Exception:
-            log.exception("Couldn't change the voice")
-            settings.save({"voice": before})
-            self._status("Couldn't get that voice", problem=True)
+    def _new_voice(self, before: dict[str, Any]) -> None:
+        with self.changing:
+            try:
+                models.ensure(self._progress)
+                self.engine.load_language()
+                self.mouth.load()
+                self._status("" if self.listening else "Microphone off")
+                self.mouth.say(f"This is {models.voice_name().capitalize()}." if languages.code() == "en" else languages.now().name)
+            except Exception:
+                log.exception("Couldn't change the voice")
+                settings.save(before)
+                self._status("Couldn't get that voice", problem=True)
 
     def _say(self, text: str, owner: bool | None) -> None:
         asyncio.run_coroutine_threadsafe(self.brain.say(text, owner), self.loop)
@@ -741,8 +804,12 @@ class Voice:
             self._emit(type="voice_status", text=f"Getting my voice {pct}%", problem=False)
 
     def _run(self) -> None:
+        chosen = lambda: (models.voice_name(), languages.code())  # noqa: E731
         try:
-            models.ensure(self._progress)
+            loaded = None
+            while loaded != chosen():  # another voice or language may be picked while this one downloads
+                loaded = chosen()
+                models.ensure(self._progress)
             self._status("Waking up")
             engine = Engine()
             self.mouth.load()
@@ -753,6 +820,8 @@ class Voice:
         threading.Thread(target=self.mouth.run, daemon=True, name="mouth").start()
         self.engine = engine
         self.ready = True
+        if loaded != chosen():
+            threading.Thread(target=self._new_voice, args=({"voice": "", "language": "en"},), daemon=True).start()
         while self.alive:
             self.changed.clear()
             if not self.listening:  # muted: the microphone is really closed, not just ignored

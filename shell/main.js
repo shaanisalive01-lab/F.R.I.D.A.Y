@@ -1,6 +1,6 @@
 // A transparent strip at the top centre of the screen. Clicks pass through it
 // except where the island itself is.
-const { app, BrowserWindow, globalShortcut, ipcMain, screen, Tray, Menu, nativeImage } = require('electron');
+const { app, BrowserWindow, globalShortcut, ipcMain, screen, Tray, Menu, nativeImage, dialog, shell } = require('electron');
 const { spawn } = require('node:child_process');
 const fs = require('node:fs');
 const os = require('node:os');
@@ -87,11 +87,10 @@ function createWindow() {
 
 // -- tray menu --
 const ACCENT = { en_US: 'American', en_GB: 'British' };
-const MALE = ['norman', 'john', 'bryce'];
 
-async function settings(changes) {
+async function ask(path, changes) {
   try {
-    const r = await fetch(`${URL_BASE}/settings`, {
+    const r = await fetch(`${URL_BASE}${path}`, {
       method: changes ? 'POST' : 'GET',
       headers: { 'X-Ultron-Token': token, 'Content-Type': 'application/json' },
       body: changes && JSON.stringify(changes),
@@ -103,11 +102,50 @@ async function settings(changes) {
   }
 }
 
+async function addFolder(have) {
+  const r = await dialog.showOpenDialog({ title: 'Choose a folder Ultron may search', properties: ['openDirectory', 'multiSelections'] });
+  if (!r.canceled) refreshMenu({ folders: [...new Set([...have, ...r.filePaths])] });
+}
+
+async function openAppsFile() {
+  const r = await ask('/apps-file', {});
+  if (r && (await shell.openPath(r.path))) shell.showItemInFolder(r.path);
+}
+
+function moreMenu(s, change) {
+  return [
+    {
+      label: 'Language',
+      submenu: Object.entries(s.languages).map(([k, name]) => ({ label: name, type: 'radio', checked: k === s.language, click: change({ language: k }) })),
+    },
+    {
+      label: 'My files',
+      submenu: [
+        ...(s.folders.length ? [{ label: s.files_working ? 'Reading…' : `${s.files_known} files known`, enabled: false }] : []),
+        ...s.folders.map((f) => ({ label: f.replaceAll('&', '&&'), submenu: [{ label: 'Stop searching this folder', click: change({ folders: s.folders.filter((x) => x !== f) }) }] })),
+        { label: 'Add a folder…', click: () => addFolder(s.folders) },
+      ],
+    },
+    {
+      label: 'Connected apps',
+      submenu: [
+        ...Object.entries(s.apps).map(([name, state]) => ({ label: `${name}: ${state}`, enabled: state.includes('sign'), click: () => ask('/connect', { name }) })),
+        ...(s.apps.notion ? [] : [{ label: 'Connect Notion', click: () => ask('/connect', { name: 'notion' }) }]),
+        { label: 'Edit the list…', click: openAppsFile },
+      ],
+    },
+    s.phone?.paired
+      ? { label: 'Disconnect my phone', click: () => ask('/connect', { name: 'no phone' }) }
+      : { label: 'Connect my phone', click: () => ask('/connect', { name: 'phone' }) },
+    { label: 'Speak up when useful', type: 'checkbox', checked: s.nudges, click: change({ nudges: !s.nudges }) },
+  ];
+}
+
 // Starting this script again needs Electron's path and the script's folder as its argument.
 const LOGIN = { path: process.execPath, args: [__dirname] };
 
 async function refreshMenu(changes) {
-  const s = await settings(changes);
+  const s = await ask('/settings', changes);
   const login = process.platform === 'win32' && app.getLoginItemSettings(LOGIN).openAtLogin;
   const now = JSON.stringify([s, login]);
   if (now === menuShown && !changes) return; // rebuilding would close a menu you have open
@@ -133,7 +171,7 @@ async function refreshMenu(changes) {
           {
             label: 'Voice',
             submenu: Object.entries(s.voices).map(([v, accent]) => ({
-              label: `${v[0].toUpperCase()}${v.slice(1)} (${v === 'alba' ? 'Scottish' : ACCENT[accent]}, ${MALE.includes(v) ? 'male' : 'female'})`,
+              label: `${v[0].toUpperCase()}${v.slice(1)} (${v === 'alba' ? 'Scottish, ' : ACCENT[accent] ? ACCENT[accent] + ', ' : ''}${s.male.includes(v) ? 'male' : 'female'})`,
               type: 'radio',
               checked: v === s.voice,
               click: change({ voice: v }),
@@ -141,6 +179,7 @@ async function refreshMenu(changes) {
           },
         ]
       : [{ label: s ? 'Voice is off' : 'Not connected', enabled: false }]),
+    ...(s ? moreMenu(s, change) : []),
     ...(s?.screen_available
       ? [{ label: 'Let Ultron use my screen', type: 'checkbox', checked: s.screen, click: change({ screen: !s.screen }) }]
       : []),

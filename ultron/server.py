@@ -7,6 +7,7 @@ import contextlib
 import hmac
 import logging
 import os
+import threading
 import time
 from collections.abc import Callable
 from contextlib import asynccontextmanager
@@ -16,8 +17,9 @@ from typing import Any
 from fastapi import FastAPI, HTTPException, Request, WebSocket, WebSocketDisconnect
 from fastapi.responses import FileResponse
 
-from ultron import calls, config, models, screen, settings, store
+from ultron import apps, calls, config, files, languages, models, notice, screen, settings, store, telegram
 from ultron.brain import Brain, timers
+from ultron.tools import ToolError
 
 log = logging.getLogger(__name__)
 WEB = Path(__file__).parent / "web"
@@ -70,6 +72,15 @@ def create_app(voice: bool = False, voice_problem: str = "") -> FastAPI:
     async def life(_app: FastAPI):
         jobs = [asyncio.create_task(_watch_reminders(hub))]
         helping = lambda: settings.load()["calls"]  # noqa: E731
+        apps.apps = apps.Apps()
+        jobs.append(asyncio.create_task(apps.apps.run()))
+        jobs.append(asyncio.create_task(notice.watch(
+            brain, lambda: settings.load()["nudges"] and not (calls.line and calls.line.phone.call))))
+        if link := telegram.from_env():
+            telegram.link = link
+            hub.listeners.append(link.heard)
+            jobs.append(asyncio.create_task(link.run()))
+        threading.Thread(target=files.keep_fresh, daemon=True, name="files").start()
         if screen.AVAILABLE:
             jobs.append(asyncio.create_task(calls.watch_ringing(brain, helping)))
         ears = None
@@ -87,6 +98,7 @@ def create_app(voice: bool = False, voice_problem: str = "") -> FastAPI:
             calls.line = None
         if ears:
             ears.stop()
+        telegram.link = None
         for job in jobs:
             job.cancel()
             with contextlib.suppress(asyncio.CancelledError):
@@ -117,7 +129,12 @@ def create_app(voice: bool = False, voice_problem: str = "") -> FastAPI:
 
             mics = [name for _, name in _mics()]
         return {**settings.load(), "screen_available": screen.AVAILABLE, "calls_available": screen.AVAILABLE or calls.line is not None, "voice": models.voice_name(), "available": ears is not None, "status": (hub.voice_status or {}).get("text") or "Listening for \"Ultron\"",
-                "mics": mics, "voices": {n: v[0] for n, v in models.VOICES.items()}}
+                "mics": mics, "voices": {n: v[0] for n, v in models.voices().items()}, "male": sorted(models.MALE),
+                "languages": {k: v.name for k, v in languages.ALL.items()}, "language": languages.code(),
+                # Not while it is still counting: every change rebuilds the menu, which closes it.
+                "files_known": 0 if files.status["working"] else files.status["files"], "files_working": files.status["working"],
+                "apps": dict(apps.apps.state) if apps.apps else {},
+                "phone": {"bot": telegram.link.name, "paired": telegram.link.chat is not None} if telegram.link else None}
 
     @app.get("/settings")
     def get_settings(request: Request) -> dict[str, Any]:
@@ -128,11 +145,34 @@ def create_app(voice: bool = False, voice_problem: str = "") -> FastAPI:
     async def set_settings(request: Request) -> dict[str, Any]:
         check(request)
         changes = await request.json()
-        if not isinstance(changes, dict) or changes.get("voice", "norman") not in models.VOICES:
+        if not isinstance(changes, dict) or changes.get("voice", "norman") not in models.VOICES or changes.get("language", "en") not in languages.ALL:
+            raise HTTPException(400)
+        if "folders" in changes and not (isinstance(changes["folders"], list) and all(
+                isinstance(f, str) and (f in settings.load()["folders"] or os.path.isdir(f)) for f in changes["folders"])):
             raise HTTPException(400)
         ears = app.state.ears
         await asyncio.to_thread(ears.apply if ears else settings.save, changes)
+        if "folders" in changes:
+            threading.Thread(target=files.refresh, daemon=True).start()
         return await asyncio.to_thread(menu)
+
+    @app.post("/connect")
+    async def connect(request: Request) -> dict[str, Any]:
+        """The tray menu's version of "connect Notion" and "connect my phone"."""
+        check(request)
+        name = (await request.json()).get("name")
+        fn = telegram.connect_phone if name == "phone" else telegram.disconnect_phone if name == "no phone" else lambda: apps.connect_app(str(name))
+        try:
+            text = await asyncio.to_thread(fn)
+        except ToolError as exc:
+            text = str(exc)
+        await hub.emit({"type": "alert", "title": "Phone" if "phone" in str(name) else str(name).capitalize(), "text": text, "speech": ""})
+        return {}
+
+    @app.post("/apps-file")
+    def apps_file(request: Request) -> dict[str, str]:
+        check(request)
+        return {"path": str(apps.template())}
 
     @app.websocket("/ws")
     async def ws(sock: WebSocket) -> None:

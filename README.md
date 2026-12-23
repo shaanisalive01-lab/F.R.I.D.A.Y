@@ -29,6 +29,18 @@ Say "Ultron", ask, and it answers. When there's an obvious next step, it has it 
   there is no such page, it offers to phone the place. Afterwards it offers a calendar entry.
 - **Calls.** "Call Rahul" dials from your own phone. When someone calls, it says who; answer with
   "answer" or "decline". With a phone account it can also do the talking, or take messages.
+- **What's on your screen (Windows).** "Explain this error", "summarize this page", "draft a reply to this
+  message": it reads the text in the window in front. For pictures and videos it asks before taking a
+  picture of that one window, and tells you where the picture goes.
+- **Routines.** "When I say study mode, open Notion on the left, open YouTube Music and start a 25 minute
+  timer." You see the steps, say yes once, and from then on "study mode" does it all.
+- **Your files.** Choose folders in the tray, then "what do my biology notes say about mitosis?" It
+  answers and says which file, and page, it came from. Reads PDF, Word, PowerPoint, text, web pages and CSV.
+- **Speaks up when useful.** A meeting in 15 minutes (and offers to open its link), a nearly empty battery,
+  or a routine you usually start around now. Turn it off with "Speak up when useful" in the tray.
+- **From your phone.** Ask, set reminders and approve things through your own Telegram bot.
+- **Connected apps.** Notion, Linear and anything else with an MCP server.
+- **Six languages.** English, Hindi, Spanish, French, German and Portuguese.
 - **Your day.** Google Calendar and unread Gmail.
 - **Instant commands.** Time, timers, sound and opening apps or sites need no AI.
 - **Everyday tools.** Reminders, memory, contacts, weather and web search.
@@ -94,6 +106,38 @@ it can't agree to payments, and it never dials short or emergency numbers. If so
 number and you don't react for 15 seconds, it answers and takes a message; ask "who called?" later.
 To cover your mobile too, forward missed calls to it. Turn it off with "Help with my calls" in the tray.
 
+## Your phone
+
+1. In Telegram, message **@BotFather**, send `/newbot` and follow the steps. It gives you a token.
+2. Add `TELEGRAM_BOT_TOKEN=` with that token to `~/.ultron/.env` and start Ultron again.
+3. In the tray choose **Connect my phone**, and send the code it shows to your bot.
+
+Only that one chat is ever answered. Your computer has to be on and awake. Reminders arrive on both. Things
+you need to be at the computer for, such as using the screen, calling from your phone or booking a table, don't work from there.
+
+## Connected apps
+
+For Notion, choose **Connected apps → Connect Notion** in the tray, or say "connect Linear", and sign in in the browser.
+For others, choose **Edit the list** and add the app's MCP server, in the format other assistants use:
+
+```json
+{
+  "mcpServers": {
+    "files": { "command": "npx", "args": ["-y", "@modelcontextprotocol/server-filesystem", "C:\\Users\\you\\Notes"] },
+    "example": { "url": "https://mcp.example.com/mcp", "headers": { "Authorization": "Bearer YOUR_KEY" } }
+  }
+}
+```
+
+Changes work at once. Only add servers you trust: they run on your computer. Some companies, Slack and Spotify among
+them, make you register your own app with them first, or have no official server; check their documentation.
+
+## Languages
+
+Choose one under **Language** in the tray. The first time it downloads a voice (about 65 MB); Hindi also needs a larger
+speech model (about 560 MB, and roughly 1.5 GB more memory), and takes a few seconds longer to understand you.
+You still call it "Ultron". Buttons, and commands that skip the AI, stay in English, and so do phone calls.
+
 ## Run
 
 ```bash
@@ -152,6 +196,13 @@ set `ULTRON_PILOT_MODEL` to use a stronger one just for this.
 | `ultron/models.py` | Downloads the speech models once and checks them |
 | `ultron/screen.py` | Windows: moving windows, reading controls, mouse and keyboard |
 | `ultron/pilot.py` | Using apps step by step, and the rules for what needs your yes |
+| `ultron/look.py` | Questions about the screen, and the clipboard |
+| `ultron/routines.py` | One phrase, several steps |
+| `ultron/files.py` | The index of your documents |
+| `ultron/notice.py` | Speaking up by itself |
+| `ultron/telegram.py` | Your phone |
+| `ultron/apps.py` | Connected apps (MCP) |
+| `ultron/languages.py` | What each language needs |
 | `ultron/day.py` | Calendar and mail |
 | `ultron/booking.py` | Finding a booking page or phone number |
 | `ultron/calls.py` | Your phone, Ultron's own calls, and noticing incoming ones |
@@ -168,13 +219,20 @@ set `ULTRON_PILOT_MODEL` to use a stronger one just for this.
 - On screen, sending, buying, deleting, installing and similar steps wait for your yes, each time. It
   recognises these by the names of buttons, so watch it with anything important. It never types
   passwords or card numbers, and stays out of terminals, password managers and banking windows.
-- To use an app, the names of the controls and text in that window go to your AI model. No pictures are
-  taken. The tray menu can turn this off.
+- To use an app, the names of the controls and text in that window go to your AI model. The tray menu can turn this off.
+- A picture of a window is taken only after your yes, and only of the window named on the card. With Gemini, OpenAI or
+  Claude it goes to them; otherwise a local Ollama model looks at it and it stays on your computer.
+  `ULTRON_VISION_MODEL` picks another model from your provider.
+- The index of your files stays in `~/.ultron/files.db`. Only the few passages that match a question go to your AI model.
+  Files with names like "passwords" are skipped, and so are ones that exist only in the cloud.
+- What you send through Telegram passes through Telegram's servers, like any bot chat.
+- Connected apps get what you ask them to do. Anything an app doesn't mark as read-only waits for your yes, each time.
+  Sign-ins are kept in `~/.ultron/apps`.
 - When Ultron talks on the phone, speech is turned to text on your computer; the text goes to your AI model
   and is saved in `~/.ultron/ultron.db`. No sound is recorded. Calls between you and the provider are not
   encrypted. Your name and number are given to restaurants you book.
 - Calendar entries and the start of unread emails also go to your AI model when you ask about them.
-- After a web search, an email or anything read on screen, anything that would change something also needs your yes, so a stranger's text
+- After a web search, an email, a file, a connected app or anything read on screen, anything that would change something also needs your yes, so a stranger's text
   can't make Ultron act.
 - Your last 200 exchanges are kept in `~/.ultron/ultron.db`, so a restart doesn't lose the thread.
   Say "forget our conversation" to delete them.
@@ -195,5 +253,7 @@ and [OpenJarvis](https://github.com/open-jarvis/OpenJarvis). The code here is wr
 Speech runs on [sherpa-onnx](https://github.com/k2-fsa/sherpa-onnx), with NVIDIA's Parakeet TDT 0.6B v3
 (CC BY 4.0) for speech to text, Silero VAD,
 [Piper](https://github.com/rhasspy/piper) voices trained on public-domain recordings
-(the `alba` voice is by the University of Edinburgh, CC BY 4.0), and the
+(the `alba` voice is by the University of Edinburgh and `siwis` from the SIWIS corpus, both CC BY 4.0), and the
 [WeSpeaker](https://github.com/wenet-e2e/wespeaker) VoxCeleb speaker model (CC BY 4.0).
+Hindi uses OpenAI's Whisper large-v3-turbo (MIT). Its two voices, `pratham` and `priyamvada`, are CC BY-NC-SA 4.0:
+fine for personal use, not for anything commercial.
