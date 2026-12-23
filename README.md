@@ -239,8 +239,8 @@ set `ULTRON_PILOT_MODEL` to use a stronger one just for this.
 | `shell/` | The transparent, always-on-top window (Electron) |
 | `shell/bundle.py` | Packs Python and the backend for the installer |
 
-**A new version.** Set the same version in `shell/package.json` and `pyproject.toml`, run `uv lock`, commit, then push a tag
-such as `v1.0.1`. GitHub tests it, builds the installer and publishes it, and every installed Ultron updates itself.
+**A new version.** Set the same version in `shell/package.json` and `pyproject.toml`, run `uv lock`, commit, then
+[publish a release](https://github.com/shaanisalive01-lab/F.R.I.D.A.Y/releases/new) with a new tag such as `v1.0.1`. GitHub tests it, builds the installer and publishes it, and every installed Ultron updates itself.
 To build one yourself: `npm run bundle && npm run dist` in `shell`.
 
 ## Privacy and safety

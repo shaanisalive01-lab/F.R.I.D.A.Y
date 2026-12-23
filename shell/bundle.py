@@ -3,6 +3,7 @@ Python nor uv nor the internet to start. Works from any system:  uv run --no-pro
 
 import compileall
 import os
+import re
 import shutil
 import subprocess
 import sys
@@ -24,7 +25,8 @@ def main() -> None:
     OUT.mkdir(parents=True)
     fetched = OUT / "fetched"
     run("uv", "python", "install", f"cpython-{PYTHON}-windows-x86_64-none", "--no-bin", UV_PYTHON_INSTALL_DIR=str(fetched))
-    shutil.move(next(p for p in fetched.glob("cpython-3*") if p.is_dir() and not p.is_symlink()), OUT / "python")
+    # The full version number: the shorter name beside it is only a link to this folder.
+    shutil.move(next(p for p in fetched.iterdir() if re.match(r"cpython-3\.\d+\.\d+-", p.name)), OUT / "python")
     shutil.rmtree(fetched)
     site = OUT / "python" / "Lib" / "site-packages"
     wanted = OUT / "requirements.txt"  # exact versions with their fingerprints, from uv.lock
