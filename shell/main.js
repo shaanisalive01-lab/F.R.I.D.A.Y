@@ -10,6 +10,7 @@ const PORT = process.env.ULTRON_PORT || '8765';
 const HOME = process.env.ULTRON_HOME || path.join(os.homedir(), '.ultron');
 const URL_BASE = `http://127.0.0.1:${PORT}`;
 const HOTKEY = 'CommandOrControl+Shift+Space';
+const TALK = 'CommandOrControl+Shift+U'; // talk without the wake word
 const SIZE = { width: 520, height: 420 };
 let win, tray, backend, token;
 let menuShown = '';
@@ -114,6 +115,9 @@ async function refreshMenu(changes) {
   const muted = !!s && !s.listening;
   const change = (c) => () => refreshMenu(c);
   const template = [
+    { label: `Voice: ${s ? s.status : 'not connected'}`, enabled: false },
+    { type: 'separator' },
+    { label: 'Talk to Ultron', accelerator: TALK, click: talk },
     { label: 'Type to Ultron', accelerator: HOTKEY, click: summon },
     { type: 'separator' },
     ...(s?.available
@@ -155,6 +159,7 @@ async function refreshMenu(changes) {
   return template;
 }
 
+const talk = () => win.webContents.send('talk');
 const summon = () => win.webContents.send('summon');
 
 ipcMain.on('hover', (_e, over) => win.setIgnoreMouseEvents(!over, { forward: true }));
@@ -174,6 +179,7 @@ else
     }
     token = fs.readFileSync(path.join(HOME, 'token'), 'utf8').trim();
     createWindow();
+    if (!globalShortcut.register(TALK, talk)) console.error(`${TALK} is taken by another app.`);
     if (!globalShortcut.register(HOTKEY, summon)) console.error(`${HOTKEY} is taken by another app.`);
     tray = new Tray(nativeImage.createFromPath(path.join(__dirname, 'tray.png')));
     await refreshMenu();

@@ -100,8 +100,8 @@ To cover your mobile too, forward missed calls to it. Turn it off with "Help wit
 cd shell && npm start
 ```
 
-Say "Ultron", or press **Ctrl+Shift+Space** to type. The first start downloads
-the speech models (about 320 MB); the island shows how far it is.
+Say "Ultron", press **Ctrl+Shift+U** to talk without the name, or **Ctrl+Shift+Space** to type. The first start downloads
+the speech models (about 600 MB); the island shows how far it is.
 
 To try it in a browser without the desktop window, run this and open the link it prints:
 
@@ -111,7 +111,10 @@ uv run ultron --no-voice
 
 ## If it doesn't hear you
 
-This shows your microphones, the level it hears and what it understood:
+Press **Ctrl+Shift+U** and talk: that skips the wake word. If it misses its name often, type
+"learn my voice"; it also learns how you say "Ultron". The top line of the tray menu shows the state of the voice.
+
+This checks every part of voice, says which one fails, and saves the result to `~/.ultron/voice-check.txt`:
 
 ```bash
 uv run --no-sync ultron --mic-test
@@ -189,7 +192,8 @@ set `ULTRON_PILOT_MODEL` to use a stronger one just for this.
 The idea and feature set were inspired by [OpenUltron](https://github.com/codeWithNitish01/OpenUltron)
 and [OpenJarvis](https://github.com/open-jarvis/OpenJarvis). The code here is written from scratch.
 
-Speech runs on [sherpa-onnx](https://github.com/k2-fsa/sherpa-onnx), with OpenAI's Whisper, Silero VAD,
+Speech runs on [sherpa-onnx](https://github.com/k2-fsa/sherpa-onnx), with NVIDIA's Parakeet TDT 0.6B v3
+(CC BY 4.0) for speech to text, Silero VAD,
 [Piper](https://github.com/rhasspy/piper) voices trained on public-domain recordings
 (the `alba` voice is by the University of Edinburgh, CC BY 4.0), and the
 [WeSpeaker](https://github.com/wenet-e2e/wespeaker) VoxCeleb speaker model (CC BY 4.0).

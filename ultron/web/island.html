@@ -66,7 +66,9 @@
   #stopEnroll { width: 100%; }
 
   #ask { padding: 0 12px 12px; }
-  #ask input { width: 100%; height: 40px; padding: 0 14px; border: 0; border-radius: 20px; background: var(--lift); color: var(--ink); font: inherit; }
+  #ask { display: flex; gap: 8px; }
+  #ask button { flex: none; min-height: 40px; border-radius: 20px; }
+  #ask input { min-width: 0; width: 100%; height: 40px; padding: 0 14px; border: 0; border-radius: 20px; background: var(--lift); color: var(--ink); font: inherit; }
   #ask input:focus-visible, #draft:focus-visible { outline: 1px solid #57504b; outline-offset: 0; }
   #ask input::placeholder { color: var(--dim); }
   @media (prefers-reduced-motion: reduce) { *, *::before { transition-duration: .01ms !important; animation: none !important; } }
@@ -100,12 +102,12 @@
       <p id="heardLine"></p>
       <button id="hangup">Hang up</button>
     </section>
-    <form id="ask" hidden><input name="q" autocomplete="off" placeholder="Ask or tell Ultron anything" aria-label="Ask Ultron"></form>
+    <form id="ask" hidden><input name="q" autocomplete="off" placeholder="Ask or tell Ultron anything" aria-label="Ask Ultron"><button type="button" id="talk">Talk</button></form>
   </div>
 </main>
 <script>
 const $ = (id) => document.getElementById(id);
-const el = Object.fromEntries(['island','inner','bar','label','clock','wave','body','text','card','title','draft','no','edit','yes','ask','halt','enroll','hint','line','steps','stopEnroll','phone','heardLine','hangup'].map((k) => [k, $(k)]));
+const el = Object.fromEntries(['island','inner','bar','label','clock','wave','body','text','card','title','draft','no','edit','yes','ask','halt','enroll','hint','line','steps','stopEnroll','phone','heardLine','hangup','talk'].map((k) => [k, $(k)]));
 const box = el.ask.elements.q;
 const LABEL = { idle: 'Ultron', listening: 'Listening', thinking: 'Thinking', speaking: 'Speaking' };
 const DOING = {
@@ -253,6 +255,13 @@ el.ask.onsubmit = (e) => {
 addEventListener('keydown', (e) => { if (e.key === 'Escape') close(); });
 el.island.onmouseenter = () => { if (!s.driving) window.shell?.hover(true); };
 el.island.onmouseleave = () => { window.shell?.hover(false); linger(3000); };
+function talk() {
+  if (s.typing) window.shell?.typing(false);
+  set({ typing: false, text: '', label: '' });
+  send({ type: 'voice', action: 'listen' });
+}
+el.talk.onclick = talk;
+window.shell?.onTalk?.(talk);
 window.shell?.onSummon(summon);
 
 function tick() {

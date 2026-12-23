@@ -94,9 +94,22 @@ RULES: list[tuple[str, Any]] = [
 _RULES = [(re.compile(p, re.I), act) for p, act in RULES]
 
 
+_SMALL = "zero one two three four five six seven eight nine ten eleven twelve thirteen fourteen fifteen sixteen seventeen eighteen nineteen".split()
+_TENS = {w: n for n, w in enumerate("twenty thirty forty fifty sixty seventy eighty ninety".split(), 2)}
+_NUMBER = re.compile(rf"\b(?:({'|'.join(_TENS)})(?:[ -]({'|'.join(_SMALL[1:10])}))?|({'|'.join(sorted(_SMALL, key=len, reverse=True))}))\b", re.I)
+
+
+def _digits(text: str) -> str:
+    """"twenty five minutes" -> "25 minutes"."""
+    return _NUMBER.sub(lambda m: str(_SMALL.index(m[3].lower()) if m[3] else
+                                     10 * _TENS[m[1].lower()] + (_SMALL.index(m[2].lower()) if m[2] else 0)), text)
+
+
 def match(said: str) -> str | tuple[str, dict[str, Any]] | None:
     """A finished answer, a (tool, args) call, or None to let the model handle it."""
     text = _POLITE.sub("", said.strip())
+    if "timer" in text.lower():
+        text = _digits(text)
     for pattern, act in _RULES:
         if m := pattern.fullmatch(text):
             if (out := act(m)) is not None:

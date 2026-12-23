@@ -1020,3 +1020,55 @@ def test_two_phones_talk_to_each_other():
     got[0].hang_up()
     assert out[0].ended.wait(3) and out[0].why == "They hung up."
     a.alive = b.alive = False
+
+
+# -- being heard --
+
+
+@pytest.mark.parametrize("text,request_", [
+    ("Alton, what time is it?", "what time is it"), ("Aldrin, set a timer for ten minutes.", "set a timer for ten minutes"),
+    ("Arton open YouTube.", "open YouTube"),
+])
+def test_names_written_oddly_still_work_before_a_plain_command(text, request_):
+    assert voice.split_wake(text) == (True, request_)
+
+
+@pytest.mark.parametrize("text", ["Ultra sound results are clear", "Martin, what time is it?", "Alternate parking applies", "All the new shops open today"])
+def test_other_talk_is_not_the_name(text):
+    assert not voice.split_wake(text)[0]
+
+
+def test_your_way_of_saying_the_name_is_learned():
+    assert not voice.split_wake("Forbon, tell me a story")[0]
+    (config.HOME / "names.json").write_text('["forbon"]')
+    assert voice.split_wake("Forbon, tell me a story") == (True, "tell me a story")
+    assert not voice.split_wake("I like forbon very much")[0]
+
+
+def test_the_wake_model_is_trusted_over_the_spelling():
+    assert voice.after_name("All drawn, tell me a story.", "awn tell me a story") == "tell me a story"
+    assert voice.after_name("Something else entirely", "nothing alike") == ""
+
+
+def test_pressing_the_key_needs_no_name_and_no_voice_match():
+    for known, who in ((False, ME), (True, OTHER)):
+        asked, _, ears = listen(FakeEngine("tell me a story", who=who), known=known, seconds=0)
+        ears.listen()
+        feed = lambda level, n: [ears.feed(np.full(voice.BLOCK, level, np.float32)) for _ in range(n)]  # noqa: B023,E731
+        feed(0, 20)  # takes a moment to begin
+        assert asked == [] and ears.take is not None
+        feed(0.1, 15), feed(0, 14)
+        assert asked == [("tell me a story", None)]
+
+
+def test_a_stuck_speaker_does_not_leave_it_deaf():
+    m = voice.Mouth(lambda **k: None)
+    m.say("Hello.")
+    assert m.speaking
+    m.beat -= 21
+    assert not m.speaking
+
+
+@pytest.mark.parametrize("said,minutes", [("set a timer for ten minutes", 10), ("set a timer for twenty five minutes", 25), ("forty-five minute timer", 45)])
+def test_numbers_as_words(said, minutes):
+    assert instant.match(said) == ("set_timer", {"minutes": float(minutes)})

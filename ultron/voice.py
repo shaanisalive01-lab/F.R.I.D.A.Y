@@ -12,10 +12,12 @@ from __future__ import annotations
 import asyncio
 import collections
 import difflib
+import json
 import logging
 import os
 import queue
 import re
+import sys
 import threading
 import time
 from collections.abc import Callable
@@ -23,7 +25,7 @@ from typing import Any
 
 import numpy as np
 
-from ultron import config, models, settings
+from ultron import config, instant, models, settings
 
 log = logging.getLogger(__name__)
 RATE = 16000
@@ -40,11 +42,33 @@ _NAMES = ["▁ UL T RO N", "▁A L T RO N", "▁ UL T RA N", "▁ UL T RA ▁ON"
           "▁ UL T RI N", "▁ UL T RU N", "▁E L T RO N"]
 KEYWORDS = "\n".join([*(f"{n} :2.5 #0.1 @ULTRON" for n in _NAMES), "▁ST O P :1.5 #0.25 @STOP"])
 
+ULTRA_WORDS = {"sound", "sounds", "violet", "clear", "wide", "thin", "light", "high", "low", "marathon", "hd", "pro"}
+
 LINES = [
     "Ultron, what's on my calendar for tomorrow morning?",
     "Ultron, send my friend a message and say I'm on my way.",
     "Ultron, set a timer for ten minutes and play some music.",
 ]
+
+
+def own_names() -> set[str]:
+    """How the speech model writes "Ultron" when you say it, picked up while learning your voice."""
+    try:
+        return set(json.loads((config.HOME / "names.json").read_text(encoding="utf-8")))
+    except (OSError, ValueError, TypeError):
+        return set()
+
+
+def after_name(full: str, tail: str) -> str:
+    """The wake model heard the name, but the text spells it as something else. `tail` is what
+    was said from about then on: keep the part of the full text that it confirms."""
+    a, b = full.split(), tail.split()
+    m = difflib.SequenceMatcher(None, [w.lower().strip(",.?!") for w in a], [w.lower().strip(",.?!") for w in b], autojunk=False)
+    first = next((x for x in m.get_matching_blocks() if x.size), None)
+    rest = " ".join(a[first.a:]).strip(" ,.!?") if first else ""
+    if first and first.a == 0 and not (instant.match(rest) or instant.lookup(rest)):
+        return ""  # no word stands where the name should be: more likely a false alarm
+    return rest
 
 
 def split_wake(text: str, need: float = 0.72) -> tuple[bool, str]:
@@ -54,16 +78,20 @@ def split_wake(text: str, need: float = 0.72) -> tuple[bool, str]:
     close the match must be; the wake model agreeing is a reason to ask for less."""
     words = [(m.start(), m.end(), re.sub(r"\W", "", m[0]).lower()) for m in re.finditer(r"\S+", text)]
     starts = [0, *(i + 1 for i, w in enumerate(words[:-1]) if text[w[1] - 1] in ".!?")]
-    best, end = 0.0, 0
+    best, end, mine = 0.0, 0, own_names()
     for i in sorted({s + k for s in starts for k in range(3) if s + k < len(words)}):
         for n in (1, 2):
             part = words[i:i + n]
             name = "".join(w[2] for w in part)
-            if len(part) == n and len(name) <= 9 and not (name == "ultra" and i > 0):  # not "ultrasound"
-                score = difflib.SequenceMatcher(None, name, "ultron").ratio()
+            if len(part) == n and len(name) <= 9 and not (name == "ultra" and (i > 0 or words[1:] and words[1][2] in ULTRA_WORDS)):
+                score = 1.0 if i in starts and name in mine else difflib.SequenceMatcher(None, name, "ultron").ratio()
                 if score > best:
                     best, end = score, part[-1][1]
-    return (True, text[end:].strip(" ,.!?")) if best >= need else (False, text.strip())
+    rest = text[end:].strip(" ,.!?")
+    # A poor match still counts when a plain command follows: "Aldrin, set a timer for 10 minutes".
+    if best >= need or (best >= 0.5 and rest and (instant.match(rest) or instant.lookup(rest))):
+        return True, rest
+    return False, text.strip()
 
 
 def sentences(text: str) -> list[str]:
@@ -95,9 +123,9 @@ class Engine:
         self.kws = so.KeywordSpotter(
             tokens=str(k / "tokens.txt"), encoder=str(k / f"encoder-{p}.int8.onnx"), decoder=str(k / f"decoder-{p}.onnx"),
             joiner=str(k / f"joiner-{p}.int8.onnx"), keywords_file=str(kw_file), num_threads=1)
-        self.stt = so.OfflineRecognizer.from_whisper(
-            encoder=str(w / "base.en-encoder.int8.onnx"), decoder=str(w / "base.en-decoder.int8.onnx"),
-            tokens=str(w / "base.en-tokens.txt"), num_threads=max(2, min(4, (os.cpu_count() or 4) // 2)))
+        self.stt = so.OfflineRecognizer.from_transducer(
+            encoder=str(w / "encoder.int8.onnx"), decoder=str(w / "decoder.int8.onnx"), joiner=str(w / "joiner.int8.onnx"),
+            tokens=str(w / "tokens.txt"), model_type="nemo_transducer", num_threads=max(2, min(4, (os.cpu_count() or 4) // 2)))
         self.speaker = so.SpeakerEmbeddingExtractor(so.SpeakerEmbeddingExtractorConfig(
             model=str(models.folder() / "wespeaker_en_voxceleb_resnet34_LM.onnx"), num_threads=1))
         self._one = threading.Lock()  # a phone call and the room can both need this at once
@@ -143,7 +171,8 @@ class Engine:
     def text(self, audio: np.ndarray) -> str:
         with self._one:
             s = self.stt.create_stream()
-            s.accept_waveform(RATE, audio)
+            pad = np.zeros(RATE // 4, np.float32)  # it misses words that touch the very start or end
+            s.accept_waveform(RATE, np.concatenate([pad, audio, pad]))
             self.stt.decode_stream(s)
             return s.result.text.strip()
 
@@ -204,8 +233,11 @@ class Ears:
         self.speech: collections.deque = collections.deque(maxlen=int(PRE_ROLL * SEC))
         self.take: list[np.ndarray] | None = None  # the request being recorded
         self.voiced: list[bool] = []
+        self.levels: list[float] = []  # how loud it really was, before the automatic volume
+        self.recent_levels: collections.deque = collections.deque(maxlen=int(PRE_ROLL * SEC))
         self.near: list[bool] = []
         self.need_name = True
+        self.pressed = False  # you asked it to listen with a key or button
         self.follow_until = 0.0  # in blocks heard, not clock time, so slow computers don't lose it
         self.n = 0
         self.was_speaking = False
@@ -216,6 +248,7 @@ class Ears:
     def feed(self, raw: np.ndarray) -> None:
         self.n += 1
         block = self.gain(raw)
+        self.recent_levels.append(float(np.sqrt(np.mean(raw * raw))))
         talking = self.e.is_speech(block)
         if self.mouth.speaking:
             self.was_speaking = True
@@ -285,52 +318,66 @@ class Ears:
         """Start recording. Not `shown`: someone is talking, maybe not to us, so the island
         stays closed. The wake model may still open it, and _finish has the last word."""
         self.take, self.voiced = list(self.recent), list(self.speech)
+        self.levels = (list(self.recent_levels)[-len(self.take):] if self.take else [])
         self.near = list(self.voiced)  # like voiced, but only the main voice
         self.need_name, self.shown = need_name, shown
         self.started = len(self.take) if shown else 0
         self.follow_until = 0
-        self.jumped = self.peeked = False
+        self.jumped = self.peeked = self.pressed = self.deep = False
         if shown:
             self.emit(type="state", state="listening")
 
+    def listen(self) -> None:
+        """Listen now, without the name."""
+        self.recent.clear()
+        self.speech.clear()
+        self.was_speaking, self.quiet_until, self.lessons = False, 0, None
+        self._begin(need_name=False)
+        self.pressed = True
+
     def _keep_last(self, n: int) -> None:
-        self.take, self.voiced, self.near = self.take[-n:], self.voiced[-n:], self.near[-n:]
+        self.take, self.voiced, self.near, self.levels = self.take[-n:], self.voiced[-n:], self.near[-n:], self.levels[-n:]
 
     def _record(self, block: np.ndarray, talking: bool) -> None:
         self.voiced.append(talking)
         # A TV or other people never fall silent, so "finished talking" means the main
         # voice stopped: anything far quieter than it is background.
-        loud = float(np.sqrt(np.mean(block * block)))
-        levels = [float(np.sqrt(np.mean(b * b))) for b in self.take[-int(6 * SEC):]]
-        if not self.shown and len(self.take) > SEC and loud > 2.5 * np.median(levels) and talking and not self.jumped:
-            keep = int(PRE_ROLL * SEC)  # someone close spoke up over the background: start there
-            self._keep_last(keep)
-            self.jumped = True
+        loud, levels = self.recent_levels[-1], self.levels[-int(6 * SEC):]
+        # Someone close speaks up over steady background talk: start again there. (Your own
+        # pause after "Ultron" isn't that: a pause has no talk in it.)
+        steady = sum(self.voiced[-int(SEC):]) > 0.8 * SEC
+        if self.need_name and len(self.take) > SEC and loud > 2.5 * np.median(levels) and talking and not self.jumped and (steady or not self.shown):
+            self._keep_last(int((0.3 if steady else PRE_ROLL) * SEC))
+            self.jumped, self.started = True, 0
         if levels and loud < 0.35 * np.percentile(levels, 90):
             talking = False
         self.take.append(block)
+        self.levels.append(loud)
         self.near.append(talking)
-        if not self.shown:
-            if self.e.keyword(block) == "ULTRON":
-                if len(self.take) > 4 * SEC:  # deep into other talk: keep only the end of it
-                    keep = int(PRE_ROLL * SEC)
-                    self._keep_last(keep)
-                self.shown, self.started = True, len(self.take)
+        if (self.need_name or not self.shown) and self.e.keyword(block) == "ULTRON":
+            if len(self.take) > (2.5 if self.shown else 4) * SEC:  # deep into other talk: keep only the end of it
+                self._keep_last(int(PRE_ROLL * SEC))
+                self.deep = True
+            if not self.shown:
                 self.emit(type="state", state="listening")
-        else:
+            self.shown, self.started = True, len(self.take)
+        elif self.shown:
             self.emit(type="level", value=round(min(1.0, float(np.sqrt(np.mean(block * block))) * 6), 2))
         after = self.near[self.started:]
         silent = next((i for i, v in enumerate(reversed(self.near)) if v), len(self.near))
         # Just the name and then a pause: wait longer for the request itself. A short one
         # ("open maps") looks the same by length, so read it once per pause to tell.
-        spoke = not self.shown or not self.need_name or sum(after) > 0.8 * SEC
+        spoke = not self.shown or sum(after) > 0.8 * SEC or (not self.need_name and (any(after) or not self.pressed))
         if talking:
             self.peeked = False
-        elif not spoke and silent > 0.8 * SEC and not self.peeked:
+        elif not spoke and self.need_name and silent > 0.8 * SEC and not self.peeked:
             self.peeked = True
-            spoke = bool(split_wake(self.e.text(np.concatenate(self.take)), 0.5)[1])
+            spoke = bool(split_wake(self.e.text(np.concatenate(self.take)), 0.65)[1])
         if silent > (0.8 if spoke else 3.5) * SEC or len(after) > (15 if self.shown else 8) * SEC:
             audio, voiced = np.concatenate(self.take), sum(self.voiced) / SEC
+            # Where the name ended, if the wake model heard it near the start of what was said.
+            early = self.shown and self.need_name and self.started and not self.deep and sum(self.voiced[:self.started]) < 1.6 * SEC
+            self.name_at = max(0, self.started - 1) * BLOCK if early else None
             self.take = None
             self.recent.clear()
             self.speech.clear()
@@ -347,11 +394,22 @@ class Ears:
             return  # people talking to each other: not logged, not shown, forgotten
         if long:
             text = self.e.text(audio)
-        named, request = split_wake(text, 0.5 if shown else 0.72)
-        score = self.owner.match(self.e.voiceprint(audio)) if self.owner.known else None
+        named, request = split_wake(text, 0.65 if shown else 0.72)
+        if shown and not named and (clear := list(re.finditer(r"\b[ua]ltr[oau]n\b[,.!?]*", text, re.I))):
+            named, request = True, text[clear[-1].end():].strip(" ,.!?")  # after somebody else's words
+        if shown and self.need_name and not named and self.name_at is not None:
+            request = after_name(text, self.e.text(audio[self.name_at:]))
+            before = text[:text.rfind(request)].lower()  # stands where the name was said
+            named = len(request.split()) > 1 and len(before.split()) <= 3 and not re.search(r"\bultra", before)
+            request = request if named else text
+        known = self.owner.known and not self.pressed  # whoever presses the key is at your computer
+        score = self.owner.match(self.e.voiceprint(audio)) if known else None
         log.info("Heard %r (named: %s, voice match: %s, %.1f s)", text, named, score and round(score, 2), voiced)
         if score is not None and score < self.owner.limit and voiced >= SURE_SECONDS:
             log.info("Ignored: not the owner's voice")
+            if shown or named:
+                self.emit(type="missed", text="That didn't sound like you")
+                return
         elif self.need_name and not named and (score is None or score < self.owner.limit):
             log.info("Ignored: that wasn't my name")
             self.emit(type="missed", text="Didn't catch that")
@@ -372,7 +430,7 @@ class Ears:
     # -- learning a voice -----------------------------------------------------
 
     def learn(self) -> None:
-        self.lessons, self.take = [], None
+        self.lessons, self.take, self.names = [], None, set()
         self._next_line("Read this out loud so I know your voice.")
 
     def cancel_learning(self) -> None:
@@ -393,10 +451,16 @@ class Ears:
             self._next_line("That sounded different. Once more, just you?")
         else:
             self.lessons.append(new)
+            text, verb = self.e.text(audio), LINES[len(self.lessons) - 1].split()[1].lower()
+            before = re.split(rf"\b{re.escape(verb)}", text.lower().replace("\u2019", "'"), maxsplit=1)
+            name = re.sub(r"\W", "", before[0])
+            if len(before) == 2 and 4 <= len(name) <= 11:
+                self.names.add(name)
             if len(self.lessons) < len(LINES):
                 self._next_line("Good. Now this one.")
                 return
             self.owner.learn(self.lessons)
+            (config.HOME / "names.json").write_text(json.dumps(sorted(self.names)), encoding="utf-8")
             self.lessons = None
             self.emit(type="enroll", step=0)
             self.emit(type="alert", title="Voice ID", text="Got it. I'll only answer you now.",
@@ -417,10 +481,17 @@ class Mouth:
         self.tts: Any = None
         self._lock = threading.Lock()
         self._making = threading.Lock()
+        self.beat = 0.0  # when it last got anywhere
 
     @property
     def speaking(self) -> bool:
-        return self.waiting > 0 or self.more
+        if not (self.waiting > 0 or self.more):
+            return False
+        if time.monotonic() - self.beat > 20:  # a stuck speaker must never leave it deaf
+            log.warning("The speaker seems stuck, listening anyway")
+            self.stop()
+            return False
+        return True
 
     def load(self) -> None:
         import sherpa_onnx as so
@@ -432,6 +503,7 @@ class Mouth:
             num_threads=2)))
 
     def say(self, text: str) -> None:
+        self.beat = time.monotonic()
         with self._lock:
             for s in sentences(text):
                 self.waiting += 1
@@ -468,6 +540,7 @@ class Mouth:
                     self._play(*self.sound(text), turn)
             except Exception:
                 log.exception("Couldn't speak")
+                self.emit(type="voice_status", text="Can't use the speaker", problem=True)
             finally:  # whatever happens, never leave the ears closed
                 with self._lock:
                     finished = turn == self.turn and self.waiting == 1
@@ -488,6 +561,7 @@ class Mouth:
                     out.abort()
                     return
                 out.write(audio[i:i + step].reshape(-1, 1))
+                self.beat = time.monotonic()
 
 
 def effect(x: np.ndarray, rate: int) -> np.ndarray:
@@ -611,15 +685,27 @@ class Voice:
             self.quiet = False
         elif kind == "voice" and event["action"] in ("mute", "unmute"):
             self.apply({"listening": event["action"] == "unmute"})
+        elif kind == "voice" and event["action"] == "listen":
+            self._listen_now()
         elif kind == "voice" and event["action"] != "hangup":
             self.orders.put(event["action"])
         if kind in ("partial", "reply", "alert") and self.ready:
             quiet = self.quiet and kind != "alert"
             if event.get("speech") and not quiet:
                 self.mouth.say(event["speech"])
+            self.mouth.beat = time.monotonic()
             self.mouth.more = kind == "partial" and not quiet
         if kind == "reply":
             self.quiet = False
+
+    def _listen_now(self) -> None:
+        if not self.ready:
+            self._emit(type="missed", text="My voice isn't ready yet")
+        elif not self.listening:
+            self._emit(type="missed", text="The microphone is off")
+        else:
+            self.mouth.stop()
+            self.orders.put("listen")
 
     def _cut_in(self) -> None:
         self.quiet = True
@@ -708,7 +794,9 @@ class Voice:
             ears.feed(block)
 
     def _order(self, ears: Ears, action: str) -> None:
-        if action == "learn":
+        if action == "listen":
+            ears.listen()
+        elif action == "learn":
             ears.learn()
         elif action == "cancel":
             ears.cancel_learning()
@@ -728,41 +816,113 @@ class Voice:
             log.exception("Audio reset failed")
 
 
-def mic_test(seconds: int = 20) -> None:
-    """`ultron --mic-test`: shows what the microphone hears and what the models make of it."""
+def mic_test(seconds: int = 25) -> None:
+    """`ultron --mic-test`: checks every part of voice in order and says which one fails."""
+    from importlib.metadata import version
+
+    import httpx
     import sounddevice as sd
 
-    print("Microphones (choose one with ULTRON_MIC=part of its name in ~/.ultron/.env):")
-    for d in sd.query_devices():
-        if d["max_input_channels"] > 0:
-            print("  -", d["name"])
-    print("Loading the speech models...")
-    models.ensure()
+    facts, found = [], []
+
+    def note(text: str) -> None:
+        facts.append(text)
+        print(text, flush=True)
+
+    now = settings.load()
+    note(f"System: {sys.platform}, Python {sys.version.split()[0]}, sherpa-onnx {version('sherpa-onnx')}")
+    if not now["listening"]:
+        found.append("Ultron is MUTED. Right-click its tray icon and tick Listen for \"Ultron\".")
+    owner = Owner()
+    note(f"Listening: {'on' if now['listening'] else 'OFF'}   Voice ID: {'on' if owner.known else 'off'}   Names learned: {', '.join(own_names()) or 'none'}")
+    try:
+        old = httpx.get(f"http://127.0.0.1:{config.PORT}/health", timeout=1).json()
+        note(f"Ultron is running at the same time (process {old.get('pid')}). Quit it first for a clean test.")
+    except Exception:
+        pass
+    names = [n for _, n in _mics()]
+    note("Microphones: " + (", ".join(names) or "NONE"))
+    if not names:
+        print("\nRESULT: Windows has no microphone. Plug one in or turn it on in Settings > System > Sound.")
+        return
+    print("Loading the speech models. The first time this downloads about 600 MB...")
+    shown = [-10]
+
+    def progress(pct: int) -> None:
+        if pct >= shown[0] + 10:
+            shown[0] = pct
+            print(f"  {pct}%", flush=True)
+
+    models.ensure(progress)
+    engine = Engine()
+
+    try:
+        mouth = Mouth(lambda **_: None)
+        mouth.load()
+        note(f"Speaker: {sd.query_devices(None, 'output')['name']}. You should hear a sentence now.")
+        mouth._play(*mouth.sound("Hello. If you can hear this, my voice works."), mouth.turn)
+    except Exception as exc:
+        note(f"Speaker FAILED: {exc}")
+        found.append("The speaker failed. Pick a working output in Settings > System > Sound.")
+
+    said, woke, missed = [], [0], []
+
+    def show(**e: Any) -> None:
+        if e.get("state") == "listening":
+            woke[0] += 1
+            print("\n  >> Heard my name", flush=True)
+        elif e["type"] == "missed":
+            missed.append(e["text"])
+            print(f"\n  >> {e['text']}", flush=True)
 
     class Quiet:
         speaking, saying = False, ""
 
-    def show(**e: Any) -> None:
-        if e.get("state") == "listening":
-            print("\n  >> Heard my name")
+    class Log(logging.Handler):
+        def emit(self, r: logging.LogRecord) -> None:
+            facts.append(r.getMessage())
 
-    logging.getLogger("ultron.voice").setLevel(logging.INFO)
-    ears = Ears(Engine(), Owner(), lambda text, _o: print(f"\n  >> You said: {text}"), show, Quiet())
-    mic = Microphone()
-    print(f"Using: {mic.name} at {mic.rate} Hz\nSay 'Ultron, what time is it?' ({seconds} seconds)")
-    loudest = 0.0
+    log.addHandler(Log())
+    log.setLevel(logging.INFO)
+
+    def got(text: str, _owner: bool | None) -> None:
+        said.append(text)
+        print(f"\n  >> You said: {text}", flush=True)
+
+    ears = Ears(engine, owner, got, show, Quiet())
+    try:
+        mic = Microphone()
+    except Exception as exc:
+        print(f"\nRESULT: the microphone wouldn't open ({exc}). Close other apps using it, or pick another in the tray menu.")
+        return
+    note(f"Using microphone: {mic.name} at {mic.rate} Hz")
+    print(f"\nSay \"Ultron, what time is it?\" two or three times ({seconds} seconds)")
+    levels, speech, busy = [], 0, 0.0
     for _ in range(int(seconds * SEC)):
         block = mic.read()
-        rms = float(np.sqrt(np.mean(block * block)))
-        loudest = max(loudest, rms)
-        print(f"\r  level {'#' * min(40, int(rms * 400)):<40}", end="", flush=True)
+        levels.append(float(np.sqrt(np.mean(block * block))))
+        print(f"\r  level {'#' * min(40, int(levels[-1] * 400)):<40}", end="", flush=True)
+        began = time.monotonic()
         ears.feed(block)
+        busy += time.monotonic() - began
+        speech += ears.speech[-1] if ears.speech else 0
+    behind = mic.q.qsize() / SEC
     mic.close()
     print()
-    if loudest < 1e-5:
-        print("The microphone sent pure silence. On Windows check Settings > Privacy & security > Microphone,\n"
-              "and that 'Let desktop apps access your microphone' is on.")
-    elif loudest < 0.004:
-        print("Very quiet. Turn the microphone's input volume up, or try another one with ULTRON_MIC.")
-    else:
-        print("The microphone level looks fine.")
+    note(f"Loudest {max(levels):.4f}, usual {float(np.median(levels)):.4f}, speech {speech / SEC:.1f} s, work {100 * busy / seconds:.0f}%, behind {behind:.1f} s")
+    if max(levels) < 1e-5:
+        found.append("The microphone sends pure silence. In Settings > Privacy & security > Microphone turn on "
+                     "\"Let desktop apps access your microphone\", and check for a mute key on the laptop or headset.")
+    elif not said and speech < 0.5 * SEC:
+        found.append("There is sound but no speech in it. This may be the wrong microphone: choose another in the tray menu, or turn its volume up.")
+    elif not said and "That didn't sound like you" in missed:
+        found.append("Voice ID doesn't recognise you. Say \"forget my voice\" by typing it to Ultron, then \"learn my voice\" again.")
+    elif not said and behind > 3:
+        found.append("This computer can't keep up with the speech models. Close heavy apps and try again.")
+    elif not said:
+        found.append("It hears you talking but doesn't make out \"Ultron\". Say \"learn my voice\" by typing it to Ultron, or press Ctrl+Shift+U and just talk.")
+    result = " ".join(found) or "Voice works. If Ultron still doesn't answer in the app, the problem is after hearing: check your AI key."
+    facts.append(f"RESULT: {result}")
+    file = config.HOME / "voice-check.txt"
+    file.write_text("\n".join(facts), encoding="utf-8")
+    print(f"\nRESULT: {result}\n(Saved to {file})")

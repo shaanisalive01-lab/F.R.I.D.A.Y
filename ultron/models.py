@@ -19,14 +19,14 @@ from ultron import config, settings
 log = logging.getLogger(__name__)
 _BASE = "https://github.com/k2-fsa/sherpa-onnx/releases/download"
 _KWS = "sherpa-onnx-kws-zipformer-gigaspeech-3.3M-2024-01-01"
-_STT = "sherpa-onnx-whisper-base.en"
+_STT = "sherpa-onnx-nemo-parakeet-tdt-0.6b-v3-int8"
 # file: (release, bytes, sha256)
 FILES = {
     "silero_vad.onnx": ("asr-models", 643854, "9e2449e1087496d8d4caba907f23e0bd3f78d91fa552479bb9c23ac09cbb1fd6"),
     f"{_KWS}.tar.bz2": ("kws-models", 17626723, "f170013b4716e41b62b9bfd809687c207cef798ef9bc6534d524e17af9b6561a"),
     "wespeaker_en_voxceleb_resnet34_LM.onnx": (
         "speaker-recongition-models", 26530589, "ce2c5db3fb2c438f1d58de35577c951bc27ea0d41ef74968de4a480a1a59e39b"),
-    f"{_STT}.tar.bz2": ("asr-models", 208576005, "475bc7052ce299c007f6d5d5407ba8601f819a2867f6eecee510ed17df581542"),
+    f"{_STT}.tar.bz2": ("asr-models", 488251891, "a2bc508667e1016024d4a335627c1f3d866a0b9e70a2279fed299b18e756e3d1"),
 }
 # name: (accent, bytes, sha256). Public-domain recordings, except alba (CC BY 4.0).
 VOICES = {
@@ -94,4 +94,5 @@ def ensure(progress: Callable[[int], None] = lambda pct: None) -> None:
                 shutil.move(Path(tmp) / inner, root / inner)
             else:
                 shutil.move(file, root / name)
+    shutil.rmtree(root / "sherpa-onnx-whisper-base.en", ignore_errors=True)  # used before, replaced by a better one
     progress(100)

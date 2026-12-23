@@ -116,7 +116,7 @@ def create_app(voice: bool = False, voice_problem: str = "") -> FastAPI:
             from ultron.voice import _mics
 
             mics = [name for _, name in _mics()]
-        return {**settings.load(), "screen_available": screen.AVAILABLE, "calls_available": screen.AVAILABLE or calls.line is not None, "voice": models.voice_name(), "available": ears is not None,
+        return {**settings.load(), "screen_available": screen.AVAILABLE, "calls_available": screen.AVAILABLE or calls.line is not None, "voice": models.voice_name(), "available": ears is not None, "status": (hub.voice_status or {}).get("text") or "Listening for \"Ultron\"",
                 "mics": mics, "voices": {n: v[0] for n, v in models.VOICES.items()}}
 
     @app.get("/settings")
@@ -161,8 +161,11 @@ def create_app(voice: bool = False, voice_problem: str = "") -> FastAPI:
                     if calls.line:
                         calls.line.hang_up()
                     continue
-                elif kind == "voice" and msg.get("action") in ("cancel", "hush"):
-                    if msg["action"] == "hush":
+                elif kind == "voice" and msg.get("action") in ("cancel", "hush", "listen"):
+                    if msg["action"] == "listen" and not app.state.ears:
+                        await sock.send_json({"type": "missed", "text": "Voice is off"})
+                        continue
+                    if msg["action"] != "cancel":
                         brain.interrupt()
                     job = hub.emit({"type": "voice", "action": msg["action"]})
                 else:
