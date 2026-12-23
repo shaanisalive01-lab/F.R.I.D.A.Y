@@ -10,7 +10,7 @@ from typing import Any
 from ultron import config
 
 SCHEMA = """
-CREATE TABLE IF NOT EXISTS facts (id INTEGER PRIMARY KEY, text TEXT UNIQUE);
+CREATE TABLE IF NOT EXISTS facts (id INTEGER PRIMARY KEY, text TEXT UNIQUE, learned INTEGER DEFAULT 0);
 CREATE TABLE IF NOT EXISTS contacts (id INTEGER PRIMARY KEY, name TEXT COLLATE NOCASE UNIQUE, phone TEXT, email TEXT);
 CREATE TABLE IF NOT EXISTS reminders (id INTEGER PRIMARY KEY, due REAL, text TEXT, kind TEXT, done INTEGER DEFAULT 0);
 CREATE TABLE IF NOT EXISTS actions (ts REAL, tool TEXT, args TEXT, result TEXT);
@@ -29,6 +29,8 @@ def _db():
     con.row_factory = sqlite3.Row
     try:
         con.executescript(SCHEMA)
+        if not any(c["name"] == "learned" for c in con.execute("PRAGMA table_info(facts)")):  # from before it learned by itself
+            con.execute("ALTER TABLE facts ADD COLUMN learned INTEGER DEFAULT 0")
         with con:
             yield con
     finally:

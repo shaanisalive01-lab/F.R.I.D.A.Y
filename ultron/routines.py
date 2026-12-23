@@ -10,8 +10,8 @@ from typing import Any
 from ultron import store
 from ultron.tools import PROBLEMS, TOOLS, ToolError, tool
 
-# Only harmless things that never need a yes. Messages, calls and the like can't be put in.
-ALLOWED = {"open_app", "open_website", "arrange_window", "set_timer", "set_reminder", "media"}
+# Only harmless things. Messages, calls and the like can't be put in. Closing an app still lets it ask to save.
+ALLOWED = {"open_app", "open_website", "arrange_window", "set_timer", "set_reminder", "media", "set_volume", "set_theme", "close_app"}
 LONGEST = 12
 
 
@@ -37,7 +37,7 @@ def check(steps: Any) -> list[dict[str, Any]]:
     for s in steps:
         name = s.get("tool") if isinstance(s, dict) else None
         if name not in ALLOWED:
-            raise ToolError(f"A routine can open apps and sites, arrange windows, set timers and reminders, and control sound. It can't use {name}.")
+            raise ToolError(f"A routine can open apps and sites, close apps, arrange windows, set timers and reminders, and change the sound and theme. It can't use {name}.")
         out.append({"tool": name, "args": TOOLS[name].check(s.get("args") or {})})
     return out
 
@@ -50,6 +50,9 @@ def words(step: dict[str, Any]) -> str:
         "arrange_window": lambda: f"{a.get('app') or 'This window'}: {a['place']}" + (f" with {a['other_app']}" if a.get("other_app") else ""),
         "set_timer": lambda: f"Timer for {a['minutes']:g} minutes",
         "set_reminder": lambda: f"Remind me: {a['text']}",
+        "set_volume": lambda: f"Volume to {a['percent']:g}%",
+        "set_theme": lambda: f"{a['look'].capitalize()} mode for Windows",
+        "close_app": lambda: f"Close {a['app']}",
         "media": lambda: a["action"].replace("_", " ").capitalize(),
     }[step["tool"]]()
 
@@ -66,7 +69,7 @@ def _card(name: str, steps: Any) -> dict[str, str]:
 
 
 @tool("Save a routine: a phrase that does several steps in order. Steps may use: open_app {name}, open_website {url}, "
-      "arrange_window {place, app, other_app}, set_timer {minutes}, set_reminder {text, in_minutes}, media {action}.",
+      "arrange_window {place, app, other_app}, set_timer {minutes}, set_reminder {text, in_minutes}, media {action}, set_volume {percent}, set_theme {look: dark or light}, close_app {app}. Also when they say mode.",
       effect=True, confirm=True, preview=_card, raw={
           "type": "object", "required": ["name", "steps"], "properties": {
               "name": {"type": "string"},
@@ -94,6 +97,9 @@ def run_routine(name: str) -> str:
             done += 1
             opened = step["tool"] in ("open_app", "open_website")
         except PROBLEMS as exc:
+            if step["tool"] == "close_app" and "can't see a window" in str(exc):
+                done += 1  # it wasn't open, which is what was wanted
+                continue
             failed.append(str(exc))
         except Exception:
             failed.append(f"{words(step)} didn't work.")

@@ -23,7 +23,7 @@ from urllib.parse import quote, urlsplit
 
 import httpx
 
-from ultron import screen, store, system
+from ultron import screen, store, system, whatsapp
 
 
 class ToolError(Exception):
@@ -111,7 +111,9 @@ def tool(about: str, params: dict[str, str] | None = None, **flags: Any):
 
 @tool("Save a fact the user explicitly asked you to remember.", {"fact": "string"}, effect=True)
 def remember(fact: str) -> str:
-    store.run("INSERT OR IGNORE INTO facts (text) VALUES (?)", fact.strip())
+    from ultron import memory
+
+    memory.add(fact)
     return "I'll remember that."
 
 
@@ -189,7 +191,7 @@ def _person(name: str, needs: str) -> dict[str, Any]:
 
 def _message_card(to: str, text: str) -> dict[str, str]:
     c = _person(to, "phone")
-    return {"title": f"WhatsApp to {c['name']}", "body": text, "action": "Open chat", "edit": "text"}
+    return {"title": f"WhatsApp to {c['name']}", "body": text, "action": "Send" if whatsapp.ready() else "Open chat", "edit": "text"}
 
 
 def _email_card(to: str, subject: str, text: str) -> dict[str, str]:
@@ -228,6 +230,13 @@ def save_contact(name: str, phone: str = "", email: str = "") -> str:
 )
 def send_message(to: str, text: str) -> str:
     c = _person(to, "phone")
+    if whatsapp.ready():
+        how = whatsapp.send(c["phone"], text)
+        if how == "sent":
+            return f"Sent to {c['name']} on WhatsApp."
+        if how == "typed":
+            return f"I pressed send for {c['name']}, but your message still shows in the box. Check WhatsApp."
+        return f"The chat with {c['name']} is open, but I couldn't press send. Check the message and press it yourself."
     # WhatsApp's own click-to-chat link: no unofficial client, so no risk to the account.
     webbrowser.open(f"https://wa.me/{c['phone']}?text={quote(text)}")
     return f"The chat with {c['name']} is open with your message ready. Press send."
@@ -305,6 +314,19 @@ def open_app(name: str) -> str:
 @tool("Control sound: play_pause, next, previous, mute, volume_up or volume_down.", {"action": "string"}, effect=True)
 def media(action: str) -> str:
     return system.media(action)
+
+
+@tool("Set the sound to a level. percent is 0 to 100.", {"percent": "number"}, effect=True)
+def set_volume(percent: float) -> str:
+    return system.volume(int(min(100, max(0, percent))))
+
+
+@tool("Switch Windows between dark and light. look is dark or light.", {"look": "string"}, effect=True)
+def set_theme(look: str) -> str:
+    look = look.strip().lower()
+    if look not in ("dark", "light"):
+        raise ToolError("It can be dark or light.")
+    return system.theme(look == "dark")
 
 
 # -- windows on the screen ------------------------------------------------------

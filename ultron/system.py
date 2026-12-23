@@ -34,6 +34,36 @@ def media(action: str) -> str:
     raise CantDo(f"I can't do {action.replace('_', ' ')} on this computer yet.")
 
 
+def volume(percent: int) -> str:
+    """The volume keys move it 2% at a time, so go to silence first and count up."""
+    if sys.platform == "darwin":
+        subprocess.run(["osascript", "-e", f"set volume output volume {percent}"], check=True, timeout=10)
+        return f"Volume at {percent}."
+    if sys.platform != "win32":
+        raise CantDo("I can't set the volume on this computer yet.")
+    import ctypes
+
+    for key, times in (("volume_down", 50), ("volume_up", round(percent / 2))):
+        for _ in range(times):
+            ctypes.windll.user32.keybd_event(_WIN_KEYS[key], 0, 0, 0)
+            ctypes.windll.user32.keybd_event(_WIN_KEYS[key], 0, 2, 0)
+    return f"Volume at {percent}."
+
+
+def theme(dark: bool) -> str:
+    if sys.platform != "win32":
+        raise CantDo("I can only change that on Windows.")
+    import ctypes
+    import winreg
+
+    with winreg.CreateKey(winreg.HKEY_CURRENT_USER, r"Software\Microsoft\Windows\CurrentVersion\Themes\Personalize") as key:
+        for name in ("AppsUseLightTheme", "SystemUsesLightTheme"):
+            winreg.SetValueEx(key, name, 0, winreg.REG_DWORD, int(not dark))
+    # Tell every open window, without waiting for one that hangs.
+    ctypes.windll.user32.SendMessageTimeoutW(0xFFFF, 0x001A, 0, ctypes.c_wchar_p("ImmersiveColorSet"), 2, 500, None)
+    return "Dark mode is on." if dark else "Light mode is on."
+
+
 def open_link(url: str) -> None:
     """Hand a link such as tel:, or a document, to whichever app this computer uses for it."""
     if sys.platform == "win32":

@@ -17,9 +17,9 @@ from typing import Any
 from fastapi import FastAPI, HTTPException, Request, WebSocket, WebSocketDisconnect
 from fastapi.responses import FileResponse
 
-from ultron import apps, calls, config, files, languages, models, notice, screen, settings, store, telegram
+from ultron import apps, calls, config, files, languages, llm, memory, models, notice, playing, routines, screen, settings, store, system, telegram
 from ultron.brain import Brain, timers
-from ultron.tools import ToolError
+from ultron.tools import PROBLEMS, ToolError
 
 log = logging.getLogger(__name__)
 WEB = Path(__file__).parent / "web"
@@ -32,8 +32,11 @@ class Hub:
         self.sockets: set[WebSocket] = set()
         self.listeners: list[Callable[[dict[str, Any]], None]] = []
         self.voice_status: dict[str, Any] | None = None  # shown to islands that open later
+        self.song: dict[str, Any] | None = None
 
     async def emit(self, event: dict[str, Any]) -> None:
+        if event["type"] == "playing":
+            self.song = event
         if event["type"] == "voice_status":
             self.voice_status = event
         for fn in self.listeners:
@@ -66,6 +69,7 @@ def create_app(voice: bool = False, voice_problem: str = "") -> FastAPI:
         hub.voice_status = {"type": "voice_status", "text": voice_problem, "problem": True}
     brain = Brain(hub.emit)
     token = config.token()
+    running: set[asyncio.Task] = set()
     started = time.time()
 
     @asynccontextmanager
@@ -76,6 +80,8 @@ def create_app(voice: bool = False, voice_problem: str = "") -> FastAPI:
         jobs.append(asyncio.create_task(apps.apps.run()))
         jobs.append(asyncio.create_task(notice.watch(
             brain, lambda: settings.load()["nudges"] and not (calls.line and calls.line.phone.call))))
+        jobs.append(asyncio.create_task(memory.watch(lambda: brain.idle)))
+        jobs.append(asyncio.create_task(playing.watch(hub.emit, lambda: settings.load()["playing"] and not notice.presenting())))
         if link := telegram.from_env():
             telegram.link = link
             hub.listeners.append(link.heard)
@@ -113,7 +119,7 @@ def create_app(voice: bool = False, voice_problem: str = "") -> FastAPI:
 
     @app.get("/health")
     def health() -> dict[str, Any]:
-        return {"app": "ultron", "pid": os.getpid(), "started": started}
+        return {"app": "ultron", "pid": os.getpid(), "started": started, "version": os.environ.get("ULTRON_VERSION", "")}
 
     def check(request: Request) -> None:
         given = request.headers.get("x-ultron-token", "")
@@ -133,6 +139,7 @@ def create_app(voice: bool = False, voice_problem: str = "") -> FastAPI:
                 "languages": {k: v.name for k, v in languages.ALL.items()}, "language": languages.code(),
                 # Not while it is still counting: every change rebuilds the menu, which closes it.
                 "files_known": 0 if files.status["working"] else files.status["files"], "files_working": files.status["working"],
+                "modes": [r["name"] for r in store.query("SELECT name FROM routines ORDER BY name")],
                 "apps": dict(apps.apps.state) if apps.apps else {},
                 "phone": {"bot": telegram.link.name, "paired": telegram.link.chat is not None} if telegram.link else None}
 
@@ -169,6 +176,65 @@ def create_app(voice: bool = False, voice_problem: str = "") -> FastAPI:
         await hub.emit({"type": "alert", "title": "Phone" if "phone" in str(name) else str(name).capitalize(), "text": text, "speech": ""})
         return {}
 
+    @app.get("/home")
+    def home() -> FileResponse:
+        return FileResponse(WEB / "home.html")
+
+    def home_data() -> dict[str, Any]:
+        """Everything the My Ultron window shows. Keys are never sent back, only whether there is one."""
+        first = config.models()[0]
+        return {"modes": [{"name": r["name"], "steps": routines.check(r["steps"]), "words": [routines.words(s) for s in routines.check(r["steps"])]}
+                          for r in store.query("SELECT * FROM routines ORDER BY name")],
+                "facts": memory.facts()[::-1], "learn": settings.load()["learn"], "ai": "" if first.local else first.host,
+                "providers": {k: bool(os.environ.get(v[1])) for k, v in config.PROVIDERS.items()}}
+
+    @app.get("/home-data")
+    def get_home(request: Request) -> dict[str, Any]:
+        check(request)
+        return home_data()
+
+    @app.post("/home-data")
+    async def change_home(request: Request) -> dict[str, Any]:
+        check(request)
+        ask = await request.json()
+        what = ask.get("do")
+
+        def act() -> None:
+            if what == "save mode":
+                args = routines.TOOLS["save_routine"].check({"name": str(ask.get("name", "")).strip(), "steps": ask.get("steps")})
+                old = str(ask.get("old") or "")
+                routines._card(**args)
+                if old and routines.key(old) != routines.key(args["name"]):
+                    if routines.find(args["name"]):
+                        raise ToolError(f"There is already a mode called {args['name']}.")
+                    store.run("DELETE FROM routines WHERE name=?", old)
+                routines.save_routine(**args)
+            elif what == "delete mode":
+                store.run("DELETE FROM routines WHERE name=?", str(ask.get("name")))
+            elif what == "add fact":
+                if not memory.add(str(ask.get("text", ""))):
+                    raise ToolError("I know that already, or it was empty.")
+            elif what == "delete fact":
+                store.run("DELETE FROM facts WHERE id=?", int(ask.get("id", 0)))
+            elif what == "forget all":
+                memory.forget_all()
+            elif what == "save key":
+                config.save_key(str(ask.get("provider")), str(ask.get("key", "")))
+            else:
+                raise ToolError("I don't know how to do that.")
+
+        try:
+            if what == "run mode":
+                task = asyncio.create_task(brain.say(f"start {ask.get('name')}"))
+                running.add(task)
+                task.add_done_callback(running.discard)
+            else:
+                await asyncio.to_thread(act)
+            note = await llm.try_key() if what == "save key" else ""
+        except (*PROBLEMS, ValueError) as exc:
+            return {**await asyncio.to_thread(home_data), "error": str(exc)}
+        return {**await asyncio.to_thread(home_data), "error": note}
+
     @app.post("/apps-file")
     def apps_file(request: Request) -> dict[str, str]:
         check(request)
@@ -183,11 +249,12 @@ def create_app(voice: bool = False, voice_problem: str = "") -> FastAPI:
             return
         await sock.accept()
         hub.sockets.add(sock)
-        running: set[asyncio.Task] = set()
         try:
             await sock.send_json(timers())
             if hub.voice_status:
                 await sock.send_json(hub.voice_status)
+            if hub.song:
+                await sock.send_json(hub.song)
             while True:
                 msg = await sock.receive_json()
                 kind = msg.get("type") if isinstance(msg, dict) else None
@@ -197,6 +264,13 @@ def create_app(voice: bool = False, voice_problem: str = "") -> FastAPI:
                     edited = msg.get("edited")
                     job = brain.press(str(msg.get("id")), msg.get("accept") is True,
                                       None if edited is None else str(edited)[:4000])
+                elif kind == "media" and msg.get("action") in ("play_pause", "next", "previous"):
+                    with contextlib.suppress(*PROBLEMS):
+                        await asyncio.to_thread(system.media, msg["action"])
+                    continue
+                elif kind == "stop_timer" and isinstance(msg.get("id"), int):
+                    store.run("UPDATE reminders SET done=1 WHERE id=? AND kind='timer'", msg["id"])
+                    job = hub.emit(timers())
                 elif kind == "hangup":
                     if calls.line:
                         calls.line.hang_up()

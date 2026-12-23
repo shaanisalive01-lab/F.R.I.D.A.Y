@@ -1,7 +1,7 @@
 // A transparent strip at the top centre of the screen. Clicks pass through it
 // except where the island itself is.
 const { app, BrowserWindow, globalShortcut, ipcMain, screen, Tray, Menu, nativeImage, dialog, shell } = require('electron');
-const { spawn } = require('node:child_process');
+const { spawn, spawnSync } = require('node:child_process');
 const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
@@ -12,7 +12,9 @@ const URL_BASE = `http://127.0.0.1:${PORT}`;
 const HOTKEY = 'CommandOrControl+Shift+Space';
 const TALK = 'CommandOrControl+Shift+U'; // talk without the wake word
 const SIZE = { width: 520, height: 420 };
-let win, tray, backend, token;
+const DIR = __dirname;
+let win, tray, backend, token, homeWin;
+let update = ''; // the version that is downloaded and waiting for a restart
 let menuShown = '';
 
 async function healthy() {
@@ -27,6 +29,7 @@ async function healthy() {
 
 // A backend left over from before an update would quietly run the old code.
 function isStale(h) {
+  if (app.isPackaged) return h.version !== app.getVersion();
   const dir = path.join(__dirname, '..', 'ultron');
   const newest = Math.max(...fs.readdirSync(dir).map((f) => fs.statSync(path.join(dir, f)).mtimeMs));
   return !h.started || h.started * 1000 < newest;
@@ -49,13 +52,15 @@ async function ensureBackend() {
   const running = await healthy();
   if (running && !isStale(running)) return true;
   if (running && !(await stopStale(running))) return false;
-  backend = spawn('uv', ['run', '--no-sync', 'python', '-m', 'ultron'], {
-    cwd: path.join(__dirname, '..'),
-    stdio: 'inherit',
-    windowsHide: true,
-  });
+  // The installed app carries its own Python; -I keeps any other Python on the computer out of it.
+  const own = path.join(process.resourcesPath, 'backend', 'python');
+  backend = app.isPackaged
+    ? spawn(path.join(own, process.platform === 'win32' ? 'python.exe' : 'bin/python3'), ['-I', '-X', 'utf8', '-m', 'ultron'], {
+        cwd: own, stdio: 'ignore', windowsHide: true, env: { ...process.env, ULTRON_VERSION: app.getVersion() },
+      })
+    : spawn('uv', ['run', '--no-sync', 'python', '-m', 'ultron'], { cwd: path.join(__dirname, '..'), stdio: 'inherit', windowsHide: true });
   backend.on('error', (e) => console.error('Could not start the backend. Is uv installed?', e.message));
-  for (let i = 0; i < 60; i++) {
+  for (let i = 0; i < 120; i++) { // the very first start is slow while Windows checks the new files
     if (await healthy()) return true;
     await new Promise((r) => setTimeout(r, 500));
   }
@@ -85,6 +90,38 @@ function createWindow() {
   win.loadURL(`${URL_BASE}/island#${token}`);
 }
 
+// -- modes, memory and AI key --
+function openHome(tab) {
+  const url = `${URL_BASE}/home#${token}/${tab}`;
+  if (homeWin) homeWin.destroy();
+  homeWin = new BrowserWindow({
+    width: 720, height: 720, minWidth: 380, title: 'My Ultron', backgroundColor: '#141110', autoHideMenuBar: true, icon: path.join(DIR, 'icon.png'),
+    webPreferences: { sandbox: true, contextIsolation: true },
+  });
+  homeWin.webContents.setWindowOpenHandler(({ url: link }) => {
+    if (link.startsWith('https://')) shell.openExternal(link); // where to get a key
+    return { action: 'deny' };
+  });
+  homeWin.webContents.on('will-navigate', (e) => e.preventDefault());
+  homeWin.on('closed', () => { homeWin = null; });
+  homeWin.loadURL(url);
+}
+
+// -- updates: fetched quietly, put in place when you quit or restart --
+function watchUpdates() {
+  if (!app.isPackaged || process.platform !== 'win32') return;
+  const { autoUpdater } = require('electron-updater');
+  autoUpdater.on('error', (e) => console.error('Update check failed:', e.message));
+  autoUpdater.on('update-downloaded', (u) => { update = u.version; menuShown = ''; refreshMenu(); });
+  const look = () => autoUpdater.checkForUpdates().catch(() => {});
+  look();
+  setInterval(look, 6 * 3600 * 1000);
+}
+function installUpdate() {
+  stopBackend(); // its files are about to be replaced
+  require('electron-updater').autoUpdater.quitAndInstall(true, true);
+}
+
 // -- tray menu --
 const ACCENT = { en_US: 'American', en_GB: 'British' };
 
@@ -112,8 +149,25 @@ async function openAppsFile() {
   if (r && (await shell.openPath(r.path))) shell.showItemInFolder(r.path);
 }
 
+function openSettingsFile() {
+  const file = path.join(HOME, '.env');
+  if (!fs.existsSync(file)) fs.writeFileSync(file, '# One setting per line. The README lists them all.\n', { mode: 0o600 });
+  if (process.platform === 'win32') spawn('notepad.exe', [file], { detached: true, stdio: 'ignore' }).unref();
+  else shell.openPath(file);
+}
+
 function moreMenu(s, change) {
   return [
+    {
+      label: 'Modes',
+      submenu: [
+        ...s.modes.map((m) => ({ label: (m[0].toUpperCase() + m.slice(1)).replaceAll('&', '&&'), click: () => ask('/home-data', { do: 'run mode', name: m }) })),
+        ...(s.modes.length ? [{ type: 'separator' }] : []),
+        { label: 'Add or change modes…', click: () => openHome('modes') },
+      ],
+    },
+    { label: 'What Ultron knows about me…', click: () => openHome('memory') },
+    { label: 'AI key…', click: () => openHome('ai') },
     {
       label: 'Language',
       submenu: Object.entries(s.languages).map(([k, name]) => ({ label: name, type: 'radio', checked: k === s.language, click: change({ language: k }) })),
@@ -137,12 +191,14 @@ function moreMenu(s, change) {
     s.phone?.paired
       ? { label: 'Disconnect my phone', click: () => ask('/connect', { name: 'no phone' }) }
       : { label: 'Connect my phone', click: () => ask('/connect', { name: 'phone' }) },
+    { label: 'Show music on the island', type: 'checkbox', checked: s.playing, click: change({ playing: !s.playing }) },
+    ...(s.screen_available ? [{ label: 'Press send in WhatsApp after my yes', type: 'checkbox', checked: s.whatsapp, click: change({ whatsapp: !s.whatsapp }) }] : []),
     { label: 'Speak up when useful', type: 'checkbox', checked: s.nudges, click: change({ nudges: !s.nudges }) },
   ];
 }
 
 // Starting this script again needs Electron's path and the script's folder as its argument.
-const LOGIN = { path: process.execPath, args: [__dirname] };
+const LOGIN = { path: process.execPath, args: app.isPackaged ? [] : [__dirname] };
 
 async function refreshMenu(changes) {
   const s = await ask('/settings', changes);
@@ -190,6 +246,8 @@ async function refreshMenu(changes) {
       ? [{ label: 'Start with Windows', type: 'checkbox', checked: login, click: () => { app.setLoginItemSettings({ ...LOGIN, openAtLogin: !login }); refreshMenu(); } }]
       : []),
     { type: 'separator' },
+    { label: 'Open the settings file', click: openSettingsFile },
+    ...(update ? [{ label: `Restart to update to ${update}`, click: installUpdate }] : []),
     { label: 'Quit', click: () => app.quit() },
   ];
   tray.setContextMenu(Menu.buildFromTemplate(template));
@@ -214,6 +272,7 @@ else
   app.whenReady().then(async () => {
     if (!(await ensureBackend())) {
       console.error('The backend did not start.');
+      if (app.isPackaged) dialog.showErrorBox('Ultron could not start', `Restart your computer and try again. If it still fails, ${path.join(HOME, 'ultron.log')} says why.`);
       return app.quit();
     }
     token = fs.readFileSync(path.join(HOME, 'token'), 'utf8').trim();
@@ -222,14 +281,23 @@ else
     if (!globalShortcut.register(HOTKEY, summon)) console.error(`${HOTKEY} is taken by another app.`);
     tray = new Tray(nativeImage.createFromPath(path.join(__dirname, 'tray.png')));
     await refreshMenu();
+    watchUpdates();
+    if (app.isPackaged && !fs.existsSync(path.join(HOME, '.env'))) openHome('ai'); // a new computer: it needs a key first
     setInterval(() => refreshMenu(), 4000); // notices voice getting ready, or a mute by voice
   });
 
-app.on('window-all-closed', () => app.quit());
-app.on('will-quit', () => {
-  globalShortcut.unregisterAll();
+function stopBackend() {
   if (!backend) return;
   // uv starts Python as a child; on Windows killing uv alone would leave it running.
-  if (process.platform === 'win32') spawn('taskkill', ['/pid', String(backend.pid), '/t', '/f'], { windowsHide: true });
+  if (process.platform === 'win32') spawnSync('taskkill', ['/pid', String(backend.pid), '/t', '/f'], { windowsHide: true });
   else backend.kill();
+  backend = null;
+}
+
+// Closing the My Ultron window must not end the app: the island's own window stays.
+app.on('window-all-closed', () => app.quit());
+app.on('second-instance', () => token && openHome('modes')); // opening it again shows the window
+app.on('will-quit', () => {
+  globalShortcut.unregisterAll();
+  stopBackend();
 });

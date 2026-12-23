@@ -7,11 +7,15 @@ Say "Ultron", ask, and it answers. When there's an obvious next step, it has it 
 
 ## What works today
 
-- **The island.** Opens when it hears its name, shows what it is doing, then gets out of the way.
+- **The island.** Opens when it hears its name, moves with your voice, then gets out of the way. It shows the
+  song that's playing and your timer; hover for the buttons. When both are on, one drops off as a bubble: click it to swap.
 - **Next steps.** After helping, it can offer one prepared follow-up. Say "yes" to take it.
   Turn the same kind down three times in a row and it stops offering it.
 - **Messages.** "Tell Rahul I'm running late" drafts a WhatsApp message you can edit. After your
-  yes it opens the chat with the text filled in; you press send. Email is sent directly after your yes.
+  yes it opens the chat in the WhatsApp app for Windows and presses send, but only once it has read your exact words
+  in the message box. Without the app it opens WhatsApp Web and you press send. Email is sent directly after your yes.
+- **Memory.** It remembers what you tell it, and notices lasting things in what you say ("I study at night").
+  See, add and delete all of it under **What Ultron knows about me** in the tray.
 - **Voice, all on your computer.** Wake word, speech to text, Voice ID and speech run locally.
   Say "learn my voice" and it answers only you. Interrupt it any time with "Ultron" or "stop";
   once it knows your voice, just talk over it.
@@ -32,8 +36,7 @@ Say "Ultron", ask, and it answers. When there's an obvious next step, it has it 
 - **What's on your screen (Windows).** "Explain this error", "summarize this page", "draft a reply to this
   message": it reads the text in the window in front. For pictures and videos it asks before taking a
   picture of that one window, and tells you where the picture goes.
-- **Routines.** "When I say study mode, open Notion on the left, open YouTube Music and start a 25 minute
-  timer." You see the steps, say yes once, and from then on "study mode" does it all.
+- **Modes.** One phrase sets up your PC. See [Modes](#modes).
 - **Your files.** Choose folders in the tray, then "what do my biology notes say about mitosis?" It
   answers and says which file, and page, it came from. Reads PDF, Word, PowerPoint, text, web pages and CSV.
 - **Speaks up when useful.** A meeting in 15 minutes (and offers to open its link), a nearly empty battery,
@@ -45,7 +48,28 @@ Say "Ultron", ask, and it answers. When there's an obvious next step, it has it 
 - **Instant commands.** Time, timers, sound and opening apps or sites need no AI.
 - **Everyday tools.** Reminders, memory, contacts, weather and web search.
 
-## Set up
+<img src="docs/live.png" alt="The island showing the song that is playing, with a timer beside it" width="520">
+
+## Install (Windows)
+
+Download **[Ultron-Setup.exe](https://github.com/shaanisalive01-lab/F.R.I.D.A.Y/releases/latest/download/Ultron-Setup.exe)**
+and open it. Windows may say "Windows protected your PC", because the app isn't signed with a paid certificate:
+choose **More info → Run anyway**. Ultron then asks for an AI key; NVIDIA, OpenRouter and Gemini have free ones.
+
+Updates download by themselves and are put in place when you quit, or at once with **Restart to update** in the tray.
+Other settings go in the settings file, which **Open the settings file** in the tray opens.
+
+## Modes
+
+**By clicking:** tray icon → **Modes → Add or change modes…**. Start from study, gaming or night mode, or make your own.
+
+**By talking:** "When I say study mode, close Discord, open Notion on the left, set the volume to 20 and start a
+25 minute timer." You see the steps and say yes once.
+
+Then say "study mode", or pick it in the tray. A mode can open and close apps, open websites, place windows, set the volume,
+switch Windows between dark and light, control music, and start timers and reminders. It can't send or buy anything.
+
+## Run from the code
 
 You need [uv](https://docs.astral.sh/uv/getting-started/installation/) and [Node.js](https://nodejs.org) 22+.
 
@@ -138,8 +162,6 @@ Choose one under **Language** in the tray. The first time it downloads a voice (
 speech model (about 560 MB, and roughly 1.5 GB more memory), and takes a few seconds longer to understand you.
 You still call it "Ultron". Buttons, and commands that skip the AI, stay in English, and so do phone calls.
 
-## Run
-
 ```bash
 cd shell && npm start
 ```
@@ -197,7 +219,10 @@ set `ULTRON_PILOT_MODEL` to use a stronger one just for this.
 | `ultron/screen.py` | Windows: moving windows, reading controls, mouse and keyboard |
 | `ultron/pilot.py` | Using apps step by step, and the rules for what needs your yes |
 | `ultron/look.py` | Questions about the screen, and the clipboard |
-| `ultron/routines.py` | One phrase, several steps |
+| `ultron/routines.py` | Modes: one phrase, several steps |
+| `ultron/memory.py` | What it knows about you, and what it may pick up |
+| `ultron/whatsapp.py` | Pressing send in the WhatsApp app |
+| `ultron/playing.py` | Music and charging for the island |
 | `ultron/files.py` | The index of your documents |
 | `ultron/notice.py` | Speaking up by itself |
 | `ultron/telegram.py` | Your phone |
@@ -209,8 +234,14 @@ set `ULTRON_PILOT_MODEL` to use a stronger one just for this.
 | `ultron/sip.py` | The internet phone line |
 | `ultron/server.py` | Local server and WebSocket |
 | `ultron/web/island.html` | The island |
+| `ultron/web/home.html` | The window for modes, memory and your AI key |
 | `ultron/settings.py` | Tray menu choices |
 | `shell/` | The transparent, always-on-top window (Electron) |
+| `shell/bundle.py` | Packs Python and the backend for the installer |
+
+**A new version.** Set the same version in `shell/package.json` and `pyproject.toml`, run `uv lock`, commit, then push a tag
+such as `v1.0.1`. GitHub tests it, builds the installer and publishes it, and every installed Ultron updates itself.
+To build one yourself: `npm run bundle && npm run dist` in `shell`.
 
 ## Privacy and safety
 
@@ -234,6 +265,10 @@ set `ULTRON_PILOT_MODEL` to use a stronger one just for this.
 - Calendar entries and the start of unread emails also go to your AI model when you ask about them.
 - After a web search, an email, a file, a connected app or anything read on screen, anything that would change something also needs your yes, so a stranger's text
   can't make Ultron act.
+- What it learns about you stays in `~/.ultron/ultron.db`; the facts are sent to your AI model along with requests. After a chat,
+  your own words from it are sent there once more to look for lasting facts. It never learns from web pages, emails, files or the
+  screen, or from a voice it knows isn't yours. It is told to leave out health, money, religion, politics and secrets, and the code
+  checks for them too, but look through the list now and then. **Notice things about me** switches it off.
 - Your last 200 exchanges are kept in `~/.ultron/ultron.db`, so a restart doesn't lose the thread.
   Say "forget our conversation" to delete them.
 - Questions about news, scores or prices go to a web search. Ones that mention you or your
@@ -254,6 +289,6 @@ Speech runs on [sherpa-onnx](https://github.com/k2-fsa/sherpa-onnx), with NVIDIA
 (CC BY 4.0) for speech to text, Silero VAD,
 [Piper](https://github.com/rhasspy/piper) voices trained on public-domain recordings
 (the `alba` voice is by the University of Edinburgh and `siwis` from the SIWIS corpus, both CC BY 4.0), and the
-[WeSpeaker](https://github.com/wenet-e2e/wespeaker) VoxCeleb speaker model (CC BY 4.0).
+TitaNet speaker model from [NVIDIA NeMo](https://github.com/NVIDIA/NeMo).
 Hindi uses OpenAI's Whisper large-v3-turbo (MIT). Its two voices, `pratham` and `priyamvada`, are CC BY-NC-SA 4.0:
 fine for personal use, not for anything commercial.

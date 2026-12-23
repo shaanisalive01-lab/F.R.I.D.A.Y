@@ -1,9 +1,58 @@
 {
-  "name": "ultron-shell",
-  "version": "0.1.0",
+  "name": "ultron",
+  "version": "1.0.0",
   "private": true,
-  "description": "The always-on-top window the island lives in",
+  "description": "A personal voice assistant in a dynamic island",
   "main": "main.js",
-  "scripts": { "start": "electron ." },
-  "devDependencies": { "electron": "^45.8.2" }
+  "scripts": {
+    "start": "electron .",
+    "bundle": "uv run --no-project --python 3.13 bundle.py",
+    "dist": "electron-builder --win --x64"
+  },
+  "devDependencies": {
+    "electron": "^45.8.2",
+    "electron-builder": "^26.18.0"
+  },
+  "author": "Ultron",
+  "build": {
+    "appId": "app.ultron.assistant",
+    "productName": "Ultron",
+    "directories": {
+      "output": "dist",
+      "buildResources": "assets"
+    },
+    "files": [
+      "main.js",
+      "preload.js",
+      "icon.png",
+      "tray.png",
+      "tray-muted.png",
+      "package.json"
+    ],
+    "extraResources": [
+      {
+        "from": "build/backend",
+        "to": "backend"
+      }
+    ],
+    "win": {
+      "target": "nsis",
+      "icon": "icon.png"
+    },
+    "nsis": {
+      "artifactName": "Ultron-Setup.exe",
+      "oneClick": true,
+      "perMachine": false,
+      "deleteAppDataOnUninstall": false
+    },
+    "publish": {
+      "provider": "github",
+      "owner": "shaanisalive01-lab",
+      "repo": "F.R.I.D.A.Y",
+      "releaseType": "release"
+    }
+  },
+  "dependencies": {
+    "electron-updater": "^6.8.11"
+  }
 }

@@ -14,18 +14,58 @@
   body { font: 15px/1.4 "Segoe UI Variable Text", "SF Pro Text", "Segoe UI", system-ui, sans-serif; color: var(--ink); }
   [hidden] { display: none !important; }
 
-  #island {
+  /* The black shapes sit behind the content in a layer of their own, where a blur and a hard
+     edge make two that come close flow into each other like drops. */
+  #goo { position: absolute; inset: 0; filter: url(#merge) drop-shadow(0 8px 14px rgb(0 0 0 / .26)); pointer-events: none; }
+  #island, #shape {
     position: absolute; top: 10px; left: 50%; translate: -50% 0;
-    width: 190px; height: 38px; background: #000; border-radius: 19px; overflow: hidden;
-    box-shadow: 0 8px 24px rgb(0 0 0 / .28);
-    transition: width .6s var(--spring), height .6s var(--spring), border-radius .35s ease, translate .4s cubic-bezier(.3, 0, .1, 1), opacity .25s;
+    width: 190px; height: 38px; border-radius: 19px; overflow: hidden;
+    transition: width .6s var(--spring), height .6s var(--spring), border-radius .35s ease, translate .5s var(--spring), opacity .25s, scale .12s ease-out;
   }
-  #island.away { translate: -50% -64px; opacity: 0; pointer-events: none; }
+  #shape, #drop { background: #000; }
+  #island:active { scale: .97; }
+  #island.away, #island.away ~ #goo #shape { opacity: 0; }
+  .away { translate: -50% -64px !important; opacity: 0; pointer-events: none; }
+  #bubble, #drop {
+    position: absolute; top: 10px; left: calc(50% + var(--half, 95px) + 9px); width: 38px; height: 38px; border-radius: 50%;
+    transition: left .6s var(--spring), scale .5s var(--spring), translate .5s var(--spring), opacity .2s;
+  }
+  #bubble { flex: none; min-height: 0; padding: 0; background: none; display: grid; place-items: center; }
+  #bubble:hover { background: none; }
+  .tucked { scale: .5; translate: -40px 0; }
+  #bubble.tucked { opacity: 0; pointer-events: none; }
   #inner { position: absolute; top: 0; left: 50%; translate: -50% 0; }
 
   #bar { height: 38px; display: flex; align-items: center; gap: 10px; padding: 0 14px 0 11px; }
   #label { flex: 1; min-width: 0; font-weight: 600; font-size: 13.5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   #clock { font-variant-numeric: tabular-nums; font-size: 13.5px; font-weight: 600; color: var(--core); }
+
+  #cover, #art { flex: none; background: var(--lift) center / cover; }
+  #cover { width: 24px; height: 24px; border-radius: 7px; margin-left: -3px; }
+  .bars { flex: none; display: flex; align-items: center; gap: 2.5px; height: 16px; }
+  .bars i { width: 3px; height: 16px; border-radius: 2px; background: var(--core); scale: 1 .2; }
+  .playing .bars i { animation: dance .9s ease-in-out infinite alternate; }
+  .bars i:nth-child(2) { animation-duration: .62s !important; } .bars i:nth-child(3) { animation-duration: .78s !important; } .bars i:nth-child(4) { animation-duration: .55s !important; }
+  @keyframes dance { from { scale: 1 .2; } to { scale: 1 1; } }
+  .ring { width: 22px; height: 22px; border-radius: 50%; background: conic-gradient(var(--core) calc(var(--left, 1) * 1turn), #3a322f 0); mask: radial-gradient(circle, #0000 7px, #000 7.6px); }
+
+  #song { padding: 4px 18px 16px; }
+  #songTop { display: flex; gap: 14px; align-items: center; }
+  #art { width: 58px; height: 58px; border-radius: 13px; }
+  #songTop div:last-child { min-width: 0; }
+  #songTop p { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  #songName { font-weight: 600; font-size: 16px; }
+  #artist { color: var(--dim); }
+  #track { height: 4px; border-radius: 2px; background: #302b28; margin: 14px 0 10px; overflow: hidden; }
+  #track i { display: block; height: 100%; width: 100%; border-radius: 2px; background: var(--ink); transform-origin: left; }
+  #keys { display: flex; justify-content: center; gap: 10px; }
+  #keys button { flex: none; width: 46px; padding: 0; display: grid; place-items: center; }
+  #keys svg { width: 20px; height: 20px; fill: currentColor; }
+
+  #timerView { padding: 2px 18px 16px; display: flex; align-items: center; gap: 14px; }
+  #big { font-size: 38px; line-height: 1.1; font-weight: 600; font-variant-numeric: tabular-nums; letter-spacing: -.02em; }
+  #timerName { color: var(--dim); }
+  #timerView div { flex: 1; min-width: 0; } #timerView button { flex: none; }
 
   #core { width: 16px; height: 16px; flex: none; border-radius: 50%; border: 3.5px solid var(--core); transition: border-width .3s, scale .1s linear; }
   [data-state=thinking] #core { border-color: var(--core) transparent var(--core) var(--core); animation: turn .8s linear infinite; }
@@ -75,12 +115,17 @@
 </style>
 </head>
 <body>
+<svg width="0" height="0" aria-hidden="true" style="position:absolute"><filter id="merge" color-interpolation-filters="sRGB"><feGaussianBlur stdDeviation="5"/><feColorMatrix values="0 0 0 0 0  0 0 0 0 0  0 0 0 0 0  0 0 0 24 -11"/></filter></svg>
+<div id="goo" aria-hidden="true"><i id="shape" class="away"></i><i id="drop" class="tucked"></i></div>
 <main id="island" class="away" data-state="idle" aria-label="Ultron">
   <div id="inner">
     <div id="bar">
       <span id="core" aria-hidden="true"></span>
+      <span id="cover" aria-hidden="true" hidden></span>
       <span id="label" role="status">Ultron</span>
       <span id="clock" hidden></span>
+      <span id="ring" class="ring" aria-hidden="true" hidden></span>
+      <span id="bars" class="bars" aria-hidden="true" hidden><i></i><i></i><i></i><i></i></span>
       <span id="halt" hidden>Esc twice stops</span>
       <span id="wave" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i></span>
     </div>
@@ -92,6 +137,16 @@
         <div id="actions"><button id="no"></button><button id="edit">Edit</button><button id="yes"></button></div>
       </section>
     </div>
+    <section id="song" hidden>
+      <div id="songTop"><div id="art"></div><div><p id="songName"></p><p id="artist"></p></div></div>
+      <div id="track"><i id="done"></i></div>
+      <div id="keys">
+        <button data-do="previous" aria-label="Previous"><svg viewBox="0 0 24 24"><path d="M6 5h2.5v14H6zM20 5v14L9.5 12z"/></svg></button>
+        <button data-do="play_pause" aria-label="Play or pause"><svg viewBox="0 0 24 24"><path id="playIcon" d="M7 4l13 8-13 8z"/></svg></button>
+        <button data-do="next" aria-label="Next"><svg viewBox="0 0 24 24"><path d="M15.500 5H18v14h-2.500zM4 5l10.500 7L4 19z"/></svg></button>
+      </div>
+    </section>
+    <section id="timerView" hidden><div><p id="big"></p><p id="timerName"></p></div><button id="stopTimer">Cancel</button></section>
     <section id="enroll" hidden>
       <p id="hint"></p>
       <p id="line"></p>
@@ -105,9 +160,10 @@
     <form id="ask" hidden><input name="q" autocomplete="off" placeholder="Ask or tell Ultron anything" aria-label="Ask Ultron"><button type="button" id="talk">Talk</button></form>
   </div>
 </main>
+<button id="bubble" class="tucked" aria-label="Show the other activity"><span id="bubbleRing" class="ring"></span><span id="bubbleBars" class="bars"><i></i><i></i><i></i></span></button>
 <script>
 const $ = (id) => document.getElementById(id);
-const el = Object.fromEntries(['island','inner','bar','label','clock','wave','body','text','card','title','draft','no','edit','yes','ask','halt','enroll','hint','line','steps','stopEnroll','phone','heardLine','hangup','talk'].map((k) => [k, $(k)]));
+const el = Object.fromEntries(['island','inner','bar','label','clock','wave','body','text','card','title','draft','no','edit','yes','ask','halt','enroll','hint','line','steps','stopEnroll','phone','heardLine','hangup','talk','shape','drop','bubble','bubbleRing','bubbleBars','cover','ring','bars','song','art','songName','artist','done','playIcon','timerView','big','timerName','stopTimer'].map((k) => [k, $(k)]));
 const box = el.ask.elements.q;
 const LABEL = { idle: 'Ultron', listening: 'Listening', thinking: 'Thinking', speaking: 'Speaking' };
 const DOING = {
@@ -116,20 +172,49 @@ const DOING = {
   set_reminder: 'Setting a reminder', set_timer: 'Starting a timer', open_app: 'Opening', open_website: 'Opening',
   look_at_screen: 'Reading your screen', look_at_picture: 'Looking at the picture', search_files: 'Searching your files', run_routine: 'Getting it ready', copy_text: 'Copying',
 };
-let s = { state: 'idle', label: '', text: '', card: null, typing: false, editing: false, timers: [], offline: false, enroll: null, voice: null, driving: '', call: null };
-let hideAt = 0, ws;
+let s = { state: 'idle', label: '', text: '', card: null, typing: false, editing: false, timers: [], offline: false, enroll: null, voice: null, driving: '', call: null, song: null, peek: false, first: 'song', flash: null };
+let hideAt = 0, ws, shownView = '', flashTimer, peekTimer;
+const whole = {}; // how long each timer was when first seen
 
 // -- drawing: the content is laid out first, then the island springs to its size --
 function draw() {
-  const timer = s.timers[0];
   const open = !!(s.text || s.card);
   const notice = s.voice?.text && !s.voice.seen;
-  const active = s.state !== 'idle' || s.label || open || s.typing || s.offline || s.enroll || notice || s.call;
+  const active = s.state !== 'idle' || s.label || open || s.typing || s.offline || s.enroll || notice || s.call || s.flash;
+  const flash = !open && !s.typing && !s.call && !s.enroll && s.state === 'idle' ? s.flash : null; // never over something you're using
+  // Things that go on by themselves: one shows in the island, the other drops off as a bubble.
+  // While Ultron needs the island, the first of them moves into the bubble.
+  const heard = s.song && (s.song.playing || s.peek || Date.now() - s.song.at < 20000); // a paused song leaves after a while
+  const going = [heard && 'song', s.timers[0] && 'timer'].filter(Boolean);
+  if (going.length > 1 && s.first === 'timer') going.reverse();
+  const live = active ? '' : going[0] || '', aside = active ? going[0] : going[1];
+  const timer = s.timers[0], showTimer = live === 'timer', showSong = live === 'song';
+  const view = s.call ? 'call' : s.enroll ? 'enroll' : open ? 'open' : s.typing ? 'typing' : s.driving ? 'driving' : flash ? 'flash' : live ? live + s.peek : s.state;
   el.island.dataset.state = s.state;
-  el.island.classList.toggle('away', !active && !timer && !!window.shell); // a browser tab has no hotkey to bring it back
-  el.label.textContent = s.offline ? 'Reconnecting' : s.call ? s.call.who : s.label || (notice && s.state === 'idle' && !open ? s.voice.text : '') || (active ? LABEL[s.state] : timer?.text || 'Ultron');
+  const away = !active && !live && !!window.shell;
+  for (const x of [el.island, el.shape]) x.classList.toggle('away', away);
+  // a browser tab has no hotkey to bring it back
+  el.label.textContent = s.offline ? 'Reconnecting' : s.call ? s.call.who : s.label || (notice && s.state === 'idle' && !open ? s.voice.text : '') || (flash ? flash.text : active ? LABEL[s.state] : showSong ? (s.peek ? 'Now playing' : s.song.title) : showTimer ? (s.peek ? 'Timer' : timer.text) : 'Ultron');
+  $('core').hidden = showSong || showTimer;
+  el.cover.hidden = !showSong || s.peek;
+  el.bars.hidden = !showSong;
+  el.ring.hidden = !showTimer;
+  el.island.classList.toggle('playing', !!s.song?.playing);
+  el.bubble.classList.toggle('playing', !!s.song?.playing);
+  for (const x of [el.bubble, el.drop]) x.classList.toggle('tucked', !aside || away);
+  if (aside) { el.bubbleRing.hidden = aside !== 'timer'; el.bubbleBars.hidden = aside !== 'song'; }
+  el.song.hidden = !showSong || !s.peek;
+  el.timerView.hidden = !showTimer || !s.peek;
+  if (s.song) {
+    const art = s.song.art ? `url("${s.song.art}")` : '';
+    el.cover.style.backgroundImage = el.art.style.backgroundImage = art;
+    el.songName.textContent = s.song.title;
+    el.artist.textContent = s.song.artist;
+    el.playIcon.setAttribute('d', s.song.playing ? 'M6 4h4v16H6zM14 4h4v16h-4z' : 'M7 4l13 8-13 8z');
+  }
+  if (timer) el.timerName.textContent = timer.text;
   el.halt.hidden = !s.driving;
-  el.clock.hidden = !timer || !!s.driving || s.state === 'listening';
+  el.clock.hidden = !(flash || (showTimer && !s.peek));
   el.body.hidden = !open;
   el.text.hidden = !s.text;
   el.text.textContent = s.text;
@@ -155,10 +240,16 @@ function draw() {
       return bar;
     }));
   }
-  const width = open || s.typing || s.enroll || s.call ? 400 : s.driving ? 320 : s.label || notice ? 250 : s.state === 'listening' ? 220 : 190;
+  const width = open || s.typing || s.enroll || s.call ? 400 : s.driving ? 320 : s.label || notice ? 250 : flash ? 210 : showSong ? (s.peek ? 340 : 240) : showTimer ? (s.peek ? 300 : 200) : s.state === 'listening' ? 220 : 190;
   el.inner.style.width = width + 'px';
   const height = el.inner.offsetHeight;
-  Object.assign(el.island.style, { width: width + 'px', height: height + 'px', borderRadius: (height > 40 ? 26 : 19) + 'px' });
+  for (const x of [el.island, el.shape]) Object.assign(x.style, { width: width + 'px', height: height + 'px', borderRadius: (height > 40 ? 26 : 19) + 'px' });
+  document.body.style.setProperty('--half', width / 2 + 'px');
+  if (view !== shownView && !matchMedia('(prefers-reduced-motion: reduce)').matches) { // new content comes into focus as the shape moves
+    el.inner.animate([{ opacity: 0, filter: 'blur(8px)', transform: 'scale(.94)' }, { opacity: 1, filter: 'blur(0)', transform: 'none' }], { duration: 340, easing: 'cubic-bezier(.2, .8, .2, 1)' });
+  }
+  shownView = view;
+  tick();
 }
 function set(patch) { s = { ...s, ...patch }; draw(); }
 const linger = (ms) => { hideAt = Date.now() + ms; };
@@ -176,8 +267,9 @@ const on = {
     if (state === 'listening') set({ state, label: '', text: '' });
     else set({ state, label: '' });
     if (state === 'idle') linger(5000);
+    if (state !== 'listening') swell(0);
   },
-  level: ({ value }) => [...el.wave.children].forEach((bar, i) => {
+  level: ({ value }) => (swell(value), [...el.wave.children]).forEach((bar, i) => {
     bar.style.scale = `1 ${Math.max(.15, Math.min(1, value * [1.2, 2, 2.6, 1.8, 1.1][i] * (.7 + Math.random() * .6)))}`;
   }),
   driving: ({ text }) => {
@@ -211,8 +303,22 @@ const on = {
     if (problem) setTimeout(() => s.voice?.text === text && set({ voice: { text, problem, seen: true } }), 12000);
   },
   alert: ({ title, text }) => { set({ label: title, text }); linger(15000); },
-  timers: ({ timers }) => { set({ timers }); tick(); },
+  timers: ({ timers }) => {
+    for (const t of timers) whole[t.id] ??= t.due - Date.now() / 1000;
+    set({ timers, ...(timers.length > s.timers.length ? { first: 'timer' } : {}) });
+  },
+  playing: ({ song }) => {
+    set({ song: song && { ...song, at: Date.now() }, ...(song?.playing && song.title !== s.song?.title ? { first: 'song' } : {}) });
+    if (song && !song.playing) setTimeout(() => set({}), 20100);
+  },
+  flash: (f) => {
+    clearTimeout(flashTimer);
+    set({ flash: f });
+    flashTimer = setTimeout(() => set({ flash: null }), 3000);
+  },
 };
+// It breathes with your voice.
+function swell(v) { el.shape.style.scale = v ? `${1 + v * .05} ${1 + v * .14}` : ''; }
 function showCard(card) {
   el.draft.value = card.body || '';
   set({ card: { ...card, until: Date.now() + card.seconds * 1000 }, editing: false });
@@ -254,8 +360,16 @@ el.ask.onsubmit = (e) => {
   set({ typing: false });
 };
 addEventListener('keydown', (e) => { if (e.key === 'Escape') close(); });
-el.island.onmouseenter = () => { if (!s.driving) window.shell?.hover(true); };
-el.island.onmouseleave = () => { window.shell?.hover(false); linger(3000); };
+function over(on) {
+  if (!on || !s.driving) window.shell?.hover(on);
+  if (!on) linger(3000);
+  clearTimeout(peekTimer);
+  peekTimer = setTimeout(() => s.peek !== on && set({ peek: on }), on ? 140 : 350);
+}
+for (const x of [el.island, el.bubble]) { x.onmouseenter = () => over(true); x.onmouseleave = () => over(false); }
+el.bubble.onclick = () => set({ first: s.first === 'song' ? 'timer' : 'song' });
+for (const b of document.querySelectorAll('[data-do]')) b.onclick = () => send({ type: 'media', action: b.dataset.do });
+el.stopTimer.onclick = () => s.timers[0] && send({ type: 'stop_timer', id: s.timers[0].id });
 function talk() {
   if (s.typing) window.shell?.typing(false);
   set({ typing: false, text: '', label: '' });
@@ -268,7 +382,16 @@ window.shell?.onSummon(summon);
 function tick() {
   const left = Math.max(0, Math.round((s.timers[0]?.due ?? 0) - Date.now() / 1000));
   const h = Math.floor(left / 3600), m = Math.floor(left / 60) % 60;
-  el.clock.textContent = (h ? h + ':' + String(m).padStart(2, '0') : m) + ':' + String(left % 60).padStart(2, '0');
+  const text = (h ? h + ':' + String(m).padStart(2, '0') : m) + ':' + String(left % 60).padStart(2, '0');
+  el.clock.textContent = s.flash ? s.flash.value + '%' : text;
+  el.big.textContent = text;
+  const t = s.timers[0];
+  if (t) for (const x of [el.ring, el.bubbleRing]) x.style.setProperty('--left', Math.min(1, left / Math.max(1, whole[t.id] || left)));
+  if (s.song) {
+    const at = s.song.position + (s.song.playing ? (Date.now() - s.song.at) / 1000 : 0);
+    el.done.style.transform = `scaleX(${s.song.length ? Math.min(1, at / s.song.length) : 0})`;
+    el.done.parentElement.hidden = !s.song.length;
+  }
 }
 setInterval(() => {
   tick();

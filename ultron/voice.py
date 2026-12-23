@@ -36,7 +36,8 @@ BLOCK = 1280  # 80 ms
 SEC = RATE / BLOCK  # blocks per second
 FOLLOW_UP = 7.0  # after an answer, this long without needing the wake word
 PRE_ROLL = 1.3  # seconds kept from before the wake word fired
-SAME = 0.38  # voices less alike than this are never the same person
+SAME = 0.6  # voices less alike than this are never the same person
+LONGER = 2.5  # after this many seconds of speech your voice is clearer, so more is asked of it
 SURE_SECONDS = 1.0  # shorter speech can't be told apart reliably
 
 # Ways the small wake model may hear "Ultron", as its word pieces. It is tuned to be
@@ -51,6 +52,8 @@ LINES = [
     "Ultron, what's on my calendar for tomorrow morning?",
     "Ultron, send my friend a message and say I'm on my way.",
     "Ultron, set a timer for ten minutes and play some music.",
+    "Ultron, what do my notes say about the project we started?",
+    "Ultron, open the browser and find a good place for dinner tonight.",
 ]
 
 
@@ -130,7 +133,7 @@ class Engine:
             encoder=str(w / "encoder.int8.onnx"), decoder=str(w / "decoder.int8.onnx"), joiner=str(w / "joiner.int8.onnx"),
             tokens=str(w / "tokens.txt"), model_type="nemo_transducer", num_threads=max(2, min(4, (os.cpu_count() or 4) // 2)))
         self.speaker = so.SpeakerEmbeddingExtractor(so.SpeakerEmbeddingExtractorConfig(
-            model=str(models.folder() / "wespeaker_en_voxceleb_resnet34_LM.onnx"), num_threads=1))
+            model=str(models.folder() / models.SPEAKER), num_threads=1))
         self.big: Any = None
         self.load_language()
         self._one = threading.Lock()  # a phone call and the room can both need this at once
@@ -235,9 +238,13 @@ class Owner:
         self.file = config.HOME / "voice.npz"
         self.print: np.ndarray | None = None
         self.limit = SAME
+        self.outdated = False
         if self.file.exists():
             with np.load(self.file) as saved:
-                self.print, self.limit = saved["print"], float(saved["limit"])
+                if str(saved.get("model", "")) == models.SPEAKER:
+                    self.print, self.limit = saved["print"], float(saved["limit"])
+                else:
+                    self.outdated = True  # measured by an older model: can't be compared, so it has to be learned again
 
     @property
     def known(self) -> bool:
@@ -245,6 +252,9 @@ class Owner:
 
     def match(self, other: np.ndarray) -> float:
         return float(other @ self.print) if self.print is not None else 1.0
+
+    def is_me(self, score: float, voiced: float) -> bool:
+        return score >= self.limit + (0.06 if voiced >= LONGER else 0)
 
     def learn(self, prints: list[np.ndarray]) -> None:
         """How strict to be depends on how much your own voice varies between lines."""
@@ -254,11 +264,12 @@ class Owner:
 
         own = np.mean([p @ mean(prints[:i] + prints[i + 1:]) for i, p in enumerate(prints)])
         self.print = mean(prints)
-        self.limit = float(np.clip(own - 0.25, SAME, 0.5))
-        np.savez(self.file, print=self.print, limit=self.limit)
+        self.limit = float(np.clip(own - 0.2, SAME, 0.68))
+        self.outdated = False
+        np.savez(self.file, print=self.print, limit=self.limit, model=models.SPEAKER)
 
     def forget(self) -> None:
-        self.print, self.limit = None, SAME
+        self.print, self.limit, self.outdated = None, SAME, False
         self.file.unlink(missing_ok=True)
 
 
@@ -461,12 +472,13 @@ class Ears:
         known = self.owner.known and not self.pressed  # whoever presses the key is at your computer
         score = self.owner.match(self.e.voiceprint(audio)) if known else None
         log.info("Heard %r (named: %s, voice match: %s, %.1f s)", text, named, score and round(score, 2), voiced)
-        if score is not None and score < self.owner.limit and voiced >= SURE_SECONDS:
+        me = score is not None and self.owner.is_me(score, voiced)
+        if score is not None and not me and voiced >= SURE_SECONDS:
             log.info("Ignored: not the owner's voice")
             if shown or named:
                 self.emit(type="missed", text="That didn't sound like you")
                 return
-        elif self.need_name and not named and (score is None or score < self.owner.limit):
+        elif self.need_name and not named and (score is None or not me):
             log.info("Ignored: that wasn't my name")
             self.emit(type="missed", text="Didn't catch that")
             return
@@ -476,7 +488,7 @@ class Ears:
                 self.emit(type="state", state="listening")
                 return
         else:
-            sure = None if score is None else score >= self.owner.limit and voiced >= SURE_SECONDS
+            sure = None if score is None else me and voiced >= SURE_SECONDS
             if not shown:
                 self.emit(type="state", state="listening")
             self.say(request, sure)
@@ -832,6 +844,10 @@ class Voice:
             mic = None
             try:
                 mic = Microphone()
+                if self.owner.outdated:
+                    self.owner.outdated = False
+                    text = "I can tell voices apart better now, but I need to learn yours again. Until then I'll answer anyone. Say: learn my voice."
+                    self._emit(type="alert", title="Voice ID", text=text, speech=text)
                 log.info("Microphone: %s at %d Hz", mic.name, mic.rate)
                 self._status("")
                 self._listen(ears, mic)

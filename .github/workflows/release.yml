@@ -1,0 +1,45 @@
+# Builds the Windows installer and publishes it when a version tag (v1.2.3) is pushed.
+name: Release
+on:
+  push:
+    tags: ["v*"]
+permissions:
+  contents: write
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v6
+      - run: uv run --frozen --extra voice --extra dev --python 3.13 python -m pytest -q
+  windows:
+    needs: test
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - uses: astral-sh/setup-uv@v6
+      - name: The tag must match the version
+        shell: bash
+        run: test "v$(node -p "require('./shell/package.json').version")" = "$GITHUB_REF_NAME"
+      - name: Pack the backend
+        run: uv run --no-project --python 3.13 shell/bundle.py
+      - name: It starts
+        shell: bash
+        run: |
+          export ULTRON_HOME="$RUNNER_TEMP/ultron-home"
+          cd shell/build/backend/python
+          ./python.exe -I -X utf8 -c "import sherpa_onnx, sounddevice, comtypes, winrt.windows.media.control, winrt.windows.storage.streams, winrt.windows.foundation"
+          ./python.exe -I -X utf8 -m ultron --no-voice &
+          for i in $(seq 40); do curl -sf http://127.0.0.1:8765/health && break; sleep 1; done
+          curl -sf http://127.0.0.1:8765/health
+          taskkill //F //IM python.exe
+      - name: Build and publish
+        working-directory: shell
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          npm ci
+          npx electron-builder --win --x64 --publish always

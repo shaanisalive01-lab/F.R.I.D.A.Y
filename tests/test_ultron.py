@@ -327,10 +327,10 @@ def test_learning_a_voice():
     engine = FakeEngine("whatever", wakes=False)
     _, events, ears = listen(engine, seconds=0)
     ears.learn()
-    for _ in range(3):
+    for _ in range(5):
         listen(engine, seconds=3, ears=ears)
     assert ears.owner.known and voice.Owner().known  # saved for next time
-    assert [e["step"] for e in events if e["type"] == "enroll"] == [1, 2, 3, 0]
+    assert [e["step"] for e in events if e["type"] == "enroll"] == [1, 2, 3, 4, 5, 0]
 
 
 def test_short_yes_from_unknown_voice_does_not_send(monkeypatch, home):
@@ -533,7 +533,7 @@ def test_settings_need_the_token_and_are_kept():
         out = c.post("/settings", json={"listening": False, "voice": "cori", "mic": 5, "junk": 1}, headers=good).json()
         assert out["listening"] is False and out["voice"] == "cori"
     assert settings.load() == {"listening": False, "mic": "", "voice": "cori", "screen": True, "calls": True,
-                               "nudges": True, "language": "en", "folders": []}
+                               "nudges": True, "language": "en", "folders": [], "learn": True, "whatsapp": True, "playing": True}
 
 
 def test_mute_by_voice(monkeypatch):

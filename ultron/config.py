@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import os
+import re
 import secrets
 from dataclasses import dataclass
 from pathlib import Path
@@ -48,6 +49,29 @@ def load_env() -> None:
         key, eq, value = line.partition("=")
         if eq and not key.lstrip().startswith("#"):
             os.environ.setdefault(key.strip(), value.strip().strip("\"'"))
+
+
+def save_key(provider: str, key: str) -> None:
+    """Put an AI key in ~/.ultron/.env and use it straight away."""
+    key = key.strip()
+    if provider not in PROVIDERS or not re.fullmatch(r"[\x21-\x7e]{16,400}", key):
+        raise ValueError("That doesn't look like a key. Copy it again, without spaces.")
+    new = {PROVIDERS[provider][1]: key, "ULTRON_PROVIDER": provider}
+    HOME.mkdir(parents=True, exist_ok=True)
+    file = HOME / ".env"
+    old = file.read_text(encoding="utf-8").splitlines() if file.exists() else []
+    gone = set()
+    if os.environ.get("ULTRON_PROVIDER", "").lower() != provider:  # a model picked by hand belongs to the provider before
+        gone = {"ULTRON_MODEL", "ULTRON_PILOT_MODEL", "ULTRON_VISION_MODEL"}
+    lines = [x for x in old if x.partition("=")[0].strip() not in {*new, *gone}] + [f"{k}={v}" for k, v in new.items()]
+    tmp = file.with_name(".env.tmp")
+    fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
+    with os.fdopen(fd, "w", encoding="utf-8") as f:
+        f.write("\n".join(lines) + "\n")
+    tmp.replace(file)
+    for name in gone:
+        os.environ.pop(name, None)
+    os.environ.update(new)
 
 
 def models(pilot: bool = False) -> list[Model]:

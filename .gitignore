@@ -4,3 +4,5 @@ node_modules/
 .pytest_cache/
 *.egg-info/
 .env
+shell/build/
+shell/dist/

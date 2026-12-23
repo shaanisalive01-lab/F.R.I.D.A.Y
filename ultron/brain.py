@@ -23,7 +23,7 @@ from uuid import uuid4
 from weakref import WeakSet
 
 from ultron import (  # noqa: F401  (importing them registers their tools)
-    apps, booking, calls, day, files, instant, languages, llm, look, pilot, routines, settings, store)
+    apps, booking, calls, day, files, instant, languages, llm, look, memory, pilot, routines, settings, store)
 from ultron.safety import redact
 from ultron.tools import PROBLEMS, TOOLS, ToolError
 
@@ -76,7 +76,7 @@ After helping, think about what the user will most likely need next. If one step
 useful, call offer_next_step once with the exact tool call prepared, using only details you
 really know. Don't also ask it in your reply. If nothing is clearly useful, offer nothing.
 
-It is {now}. What the user asked you to remember: {facts}{language}"""
+It is {now}. What you know about the user: {facts}{language}"""
 
 OFFER = {
     "type": "function",
@@ -170,7 +170,7 @@ class Brain:
                 if NO.fullmatch(text) or languages.is_no(text):
                     return await self._reply("Okay.")
             try:
-                return await self._reply(await self._answer(text))
+                return await self._reply(await self._answer(text, learn=owner is not False))
             except Exception:
                 log.exception("Request failed")
                 return await self._reply("Something went wrong on my side. Try that again?")
@@ -268,7 +268,7 @@ class Brain:
 
     async def _usual_next(self, tool: str, args: dict[str, Any], result: str) -> None:
         """Next steps that don't need a model to think of."""
-        if result.startswith(("The chat with", "Email sent")):
+        if result.startswith(("The chat with", "Sent to", "Email sent")):
             who = args["to"]
             await self._suggest(
                 f"Remind you in an hour to check {who}'s reply?",
@@ -441,7 +441,7 @@ class Brain:
         finally:
             self._stream = None
 
-    async def _answer(self, text: str) -> str:
+    async def _answer(self, text: str, learn: bool = True) -> str:
         quick = instant.match(text)
         if isinstance(quick, tuple) and quick[0] == "voice":
             return await self._voice(quick[1]["action"])
@@ -462,7 +462,9 @@ class Brain:
             return quick
 
         await self.emit({"type": "state", "state": "thinking"})
-        facts = "; ".join(f["text"] for f in store.query("SELECT text FROM facts")) or "nothing yet"
+        if learn:
+            memory.heard(text)
+        facts = memory.for_prompt(text)
         lang = languages.now()
         speak = "" if lang.english == "English" else (
             f"\nAlways answer in {lang.english}, in its own script, whatever language a tool answers in. Tool names and fixed choices stay in English.")

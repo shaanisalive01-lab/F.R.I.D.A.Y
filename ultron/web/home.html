@@ -1,0 +1,221 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width">
+<title>My Ultron</title>
+<style>
+  :root { --bg: #141110; --card: #1f1b19; --lift: #2b2623; --ink: #f5f3f1; --dim: #a8a19b; --core: #ff4b33; color-scheme: dark; }
+  * { box-sizing: border-box; margin: 0; }
+  body { background: var(--bg); color: var(--ink); font: 15px/1.5 "Segoe UI Variable Text", "Segoe UI", "SF Pro Text", system-ui, sans-serif; }
+  [hidden] { display: none !important; }
+  main { max-width: 660px; margin: 0 auto; padding: 28px 24px 60px; }
+  nav { display: flex; gap: 4px; margin-bottom: 26px; }
+  nav button { background: none; color: var(--dim); }
+  nav button[aria-selected=true] { background: var(--lift); color: var(--ink); }
+  h1 { font-size: 24px; line-height: 1.25; letter-spacing: -.01em; }
+  p.about { color: var(--dim); margin: 6px 0 20px; max-width: 56ch; }
+  button { font: inherit; font-weight: 600; min-height: 38px; padding: 0 16px; border: 0; border-radius: 19px; background: var(--lift); color: var(--ink); cursor: pointer; }
+  button:hover { background: #38312d; }
+  button.main { background: var(--ink); color: #000; }
+  button.main:hover { background: #fff; }
+  button.plain { background: none; color: var(--dim); padding: 0 10px; }
+  button.plain:hover { color: var(--ink); }
+  :focus-visible { outline: 2px solid var(--core); outline-offset: 2px; }
+  input, select { font: inherit; min-height: 40px; padding: 0 12px; border: 1px solid #3a332f; border-radius: 11px; background: var(--bg); color: var(--ink); min-width: 0; }
+  input::placeholder { color: #857d77; }
+  .card { background: var(--card); border-radius: 18px; padding: 18px; margin-bottom: 12px; }
+  .top { display: flex; align-items: center; gap: 6px; }
+  .top h2 { font-size: 17px; flex: 1; min-width: 0; overflow-wrap: anywhere; }
+  .top h2::first-letter { text-transform: uppercase; }
+  .card ol { margin: 6px 0 0; padding-left: 20px; color: var(--dim); }
+  .step { display: grid; grid-template-columns: 170px 1fr auto; gap: 8px; margin-top: 8px; align-items: center; }
+  .fields { display: flex; gap: 8px; flex-wrap: wrap; } .fields > * { flex: 1 1 90px; }
+  .x { width: 38px; padding: 0; background: none; color: var(--dim); font-size: 19px; }
+  label.name { display: block; font-weight: 600; } label.name input { width: 100%; margin-top: 6px; font-weight: 400; }
+  a { color: var(--ink); align-self: center; padding: 0 10px; }
+  .row { display: flex; gap: 8px; margin-top: 16px; flex-wrap: wrap; }
+  ul { list-style: none; padding: 0; } li.fact { display: flex; align-items: center; gap: 10px; padding: 7px 0; border-top: 1px solid var(--lift); }
+  li.fact:first-child { border: 0; } li.fact span { flex: 1; overflow-wrap: anywhere; } li.fact small { color: var(--dim); }
+  form.add { display: flex; gap: 8px; margin-bottom: 14px; } form.add input { flex: 1; }
+  label.check { display: flex; gap: 10px; align-items: center; margin-bottom: 18px; } label.check input { min-height: 0; width: 18px; height: 18px; accent-color: var(--core); }
+  #error { position: fixed; left: 50%; bottom: 20px; translate: -50% 0; background: var(--ink); color: #000; padding: 10px 18px; border-radius: 14px; max-width: calc(100% - 40px); font-weight: 600; }
+  @media (max-width: 560px) { .step { grid-template-columns: 1fr auto; } .step .fields { grid-column: 1 / -1; grid-row: 2; } }
+</style>
+</head>
+<body>
+<main>
+  <nav role="tablist">
+    <button role="tab" data-tab="modes">Modes</button><button role="tab" data-tab="memory">Memory</button><button role="tab" data-tab="ai">AI</button>
+  </nav>
+
+  <section id="modes">
+    <h1>Modes</h1>
+    <p class="about">A mode sets up your PC in one go. Say its name to Ultron, like "study mode", or pick it from the tray menu.</p>
+    <div id="editor" class="card" hidden>
+      <label class="name">Name <input id="modeName" maxlength="40" placeholder="study mode" autocomplete="off"></label>
+      <div id="steps"></div>
+      <div class="row"><button id="addStep">Add a step</button></div>
+      <div class="row"><button class="main" id="save">Save mode</button><button id="cancel" class="plain">Cancel</button></div>
+    </div>
+    <div id="modeList"></div>
+    <div class="row" id="starters"></div>
+  </section>
+
+  <section id="memory" hidden>
+    <h1>What I know about you</h1>
+    <p class="about">Used to help you better. It stays on this computer; the parts a request needs go to your AI with it. I leave out secrets, health, money, religion and politics.</p>
+    <label class="check"><input type="checkbox" id="learn"> Notice things about me from what I say</label>
+    <form class="add" id="addFact"><input id="fact" maxlength="200" placeholder="Rahul is my project partner" aria-label="Something to remember" autocomplete="off"><button>Remember</button></form>
+    <div class="card"><ul id="facts"></ul></div>
+    <button id="forget" class="plain">Forget everything</button>
+  </section>
+
+  <section id="ai" hidden>
+    <h1>Your AI</h1>
+    <p class="about" id="aiNow"></p>
+    <form class="card" id="keyForm">
+      <label class="name">Provider <br><select id="provider" style="margin-top:6px;width:100%"></select></label>
+      <label class="name" style="margin-top:14px">Key <input id="key" type="password" autocomplete="off" placeholder="Paste your key"></label>
+      <div class="row"><button class="main">Save and test</button><a id="getKey" target="_blank" rel="noopener">Get a key</a></div>
+    </form>
+    <p class="about">The key is saved only on this computer, in the .env file in your .ultron folder.</p>
+  </section>
+  <p id="error" role="status" hidden></p>
+</main>
+<script>
+const $ = (id) => document.getElementById(id);
+const [token, first] = location.hash.slice(1).split('/');
+const PLACES = ['left', 'right', 'maximize', 'top left', 'top right', 'bottom left', 'bottom right', 'center', 'other screen', 'minimize', 'side by side'];
+const text = (key, hint) => ({ key, hint });
+const pick = (key, options) => ({ key, options });
+const number = (key, hint) => ({ key, hint, number: true });
+const ACTIONS = {
+  open_app: ['Open an app', text('name', 'App name, like Notion')],
+  close_app: ['Close an app', text('app', 'App name')],
+  open_website: ['Open a website', text('url', 'youtube.com')],
+  arrange_window: ['Place a window', text('app', 'App name'), pick('place', PLACES), text('other_app', 'Next to (side by side only)')],
+  set_theme: ['Windows look', pick('look', ['dark', 'light'])],
+  set_volume: ['Set the volume', number('percent', '0 to 100')],
+  media: ['Music', pick('action', ['play_pause', 'next', 'previous', 'mute'])],
+  set_timer: ['Start a timer', number('minutes', 'Minutes')],
+  set_reminder: ['Remind me', text('text', 'What about'), number('in_minutes', 'In how many minutes')],
+};
+const STARTERS = {
+  'study mode': [['close_app', { app: 'Discord' }], ['open_app', { name: 'Notion' }], ['arrange_window', { app: 'Notion', place: 'left' }], ['set_volume', { percent: 20 }], ['set_timer', { minutes: 25 }]],
+  'gaming mode': [['close_app', { app: 'Word' }], ['set_theme', { look: 'dark' }], ['open_app', { name: 'Steam' }], ['set_volume', { percent: 70 }]],
+  'night mode': [['set_theme', { look: 'dark' }], ['set_volume', { percent: 15 }]],
+};
+let data = { modes: [], facts: [], providers: {} }, editing = null, errorTimer;
+
+function el(tag, props = {}, ...kids) {
+  const e = Object.assign(document.createElement(tag), props);
+  e.append(...kids);
+  return e;
+}
+function say(message) {
+  $('error').textContent = message;
+  $('error').hidden = !message;
+  clearTimeout(errorTimer);
+  errorTimer = setTimeout(() => { $('error').hidden = true; }, 6000);
+}
+async function talk(body, path = '/home-data') {
+  try {
+    const r = await fetch(path, { method: body ? 'POST' : 'GET', headers: { 'X-Ultron-Token': token, 'Content-Type': 'application/json' }, body: body && JSON.stringify(body) });
+    if (!r.ok) throw 0;
+    const d = await r.json();
+    if (path === '/home-data') { data = d; draw(); }
+    say(d.error || '');
+    return !d.error;
+  } catch { say("Ultron isn't answering. Start it again from the Start menu."); return false; }
+}
+
+// -- modes --
+function stepRow(action = 'open_app', args = {}) {
+  const what = el('select', { ariaLabel: 'What to do' }, ...Object.entries(ACTIONS).map(([k, v]) => el('option', { value: k, textContent: v[0] })));
+  const fields = el('div', { className: 'fields' });
+  const row = el('div', { className: 'step' }, what, fields, el('button', { className: 'x', textContent: '×', ariaLabel: 'Remove this step', onclick: () => row.remove() }));
+  const fill = (values) => fields.replaceChildren(...ACTIONS[what.value].slice(1).map((f) => {
+    const input = f.options
+      ? el('select', {}, ...f.options.map((o) => el('option', { value: o, textContent: o.replace('_', ' or ') })))
+      : el('input', { placeholder: f.hint, type: f.number ? 'number' : 'text', min: 0, step: 'any' });
+    input.dataset.key = f.key;
+    input.ariaLabel = f.hint || f.key;
+    if (values[f.key] !== undefined) input.value = values[f.key];
+    return input;
+  }));
+  what.value = action;
+  what.onchange = () => fill({});
+  fill(args);
+  row.read = () => ({ tool: what.value, args: Object.fromEntries([...fields.children].filter((i) => i.value !== '').map((i) => [i.dataset.key, i.type === 'number' ? Number(i.value) : i.value])) });
+  return row;
+}
+function edit(name, steps, old = '') {
+  editing = old;
+  $('modeName').value = name;
+  $('steps').replaceChildren(...steps.map(([a, b]) => stepRow(a, b)));
+  $('editor').hidden = false;
+  $('starters').hidden = true;
+  $('modeName').focus();
+  scrollTo({ top: 0, behavior: 'smooth' });
+}
+function closeEditor() { $('editor').hidden = true; $('starters').hidden = false; }
+$('addStep').onclick = () => { $('steps').append(stepRow()); $('steps').lastChild.querySelector('select').focus(); };
+$('cancel').onclick = closeEditor;
+$('save').onclick = async () => {
+  if (await talk({ do: 'save mode', name: $('modeName').value, old: editing, steps: [...$('steps').children].map((r) => r.read()) })) closeEditor();
+};
+const sure = (button, act) => { // a second click confirms
+  if (button.dataset.sure) return act();
+  const before = button.textContent;
+  button.dataset.sure = 1;
+  button.textContent = 'Really?';
+  setTimeout(() => { delete button.dataset.sure; button.textContent = before; }, 3000);
+};
+
+function draw() {
+  $('modeList').replaceChildren(...data.modes.map((m) => el('article', { className: 'card' },
+    el('div', { className: 'top' }, el('h2', { textContent: m.name }),
+      el('button', { textContent: 'Start', onclick: () => talk({ do: 'run mode', name: m.name }) }),
+      el('button', { className: 'plain', textContent: 'Edit', onclick: () => edit(m.name, m.steps.map((s) => [s.tool, s.args]), m.name) }),
+      el('button', { className: 'plain', textContent: 'Delete', onclick: (e) => sure(e.target, () => talk({ do: 'delete mode', name: m.name })) })),
+    el('ol', {}, ...m.words.map((w) => el('li', { textContent: w }))))));
+  const have = data.modes.map((m) => m.name.toLowerCase());
+  $('starters').replaceChildren(el('button', { className: 'main', textContent: 'New mode', onclick: () => edit('', [['open_app', {}]]) }),
+    ...Object.entries(STARTERS).filter(([n]) => !have.includes(n)).map(([n, steps]) => el('button', { textContent: `Start from ${n}`, onclick: () => edit(n, steps) })));
+  $('learn').checked = data.learn;
+  $('facts').replaceChildren(...(data.facts.length ? data.facts.map((f) => el('li', { className: 'fact' }, el('span', { textContent: f.text }), el('small', { textContent: f.learned ? 'noticed' : 'you told me' }),
+    el('button', { className: 'x', textContent: '×', ariaLabel: `Forget: ${f.text}`, onclick: () => talk({ do: 'delete fact', id: f.id }) }))) : [el('li', { textContent: 'Nothing yet. Tell me something above, or just talk to me.' })]));
+  $('forget').hidden = !data.facts.length;
+  $('aiNow').textContent = data.ai ? `Ultron thinks with ${data.ai}.` : 'No key yet. Ultron needs one to think, unless you run Ollama. NVIDIA, OpenRouter and Gemini have free ones.';
+  const chosen = $('provider').value;
+  const NAMES = { nvidia: 'NVIDIA (free)', openrouter: 'OpenRouter (free)', gemini: 'Gemini (free)', openai: 'OpenAI (paid)', claude: 'Claude (paid)' };
+  $('provider').replaceChildren(...Object.entries(data.providers).map(([k, has]) => el('option', { value: k, textContent: (NAMES[k] || k) + (has ? ', key saved' : '') })));
+  if (chosen) $('provider').value = chosen;
+  keyLink();
+}
+const KEYS = { nvidia: 'https://build.nvidia.com', openrouter: 'https://openrouter.ai/keys', gemini: 'https://aistudio.google.com/apikey', openai: 'https://platform.openai.com/api-keys', claude: 'https://platform.claude.com' };
+function keyLink() { $('getKey').href = KEYS[$('provider').value]; }
+$('provider').onchange = keyLink;
+$('learn').onchange = () => talk({ learn: $('learn').checked }, '/settings');
+$('addFact').onsubmit = async (e) => { e.preventDefault(); if (await talk({ do: 'add fact', text: $('fact').value })) $('fact').value = ''; };
+$('forget').onclick = (e) => sure(e.target, () => talk({ do: 'forget all' }));
+$('keyForm').onsubmit = async (e) => {
+  e.preventDefault();
+  say('Testing the key…');
+  if (await talk({ do: 'save key', provider: $('provider').value, key: $('key').value })) { $('key').value = ''; say('It works.'); }
+};
+
+function show(tab) {
+  for (const b of document.querySelectorAll('[data-tab]')) {
+    b.ariaSelected = b.dataset.tab === tab;
+    $(b.dataset.tab).hidden = b.dataset.tab !== tab;
+  }
+}
+for (const b of document.querySelectorAll('[data-tab]')) b.onclick = () => show(b.dataset.tab);
+show(['modes', 'memory', 'ai'].includes(first) ? first : 'modes');
+talk();
+addEventListener('focus', () => $('editor').hidden && talk());
+</script>
+</body>
+</html>

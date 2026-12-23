@@ -29,7 +29,9 @@ async def chat(messages: list[dict[str, Any]], tools: list[dict[str, Any]],
     names = {t["function"]["name"] for t in tools}
     for model in config.models(pilot):
         headers = {"Authorization": f"Bearer {model.key}"} if model.key else {}
-        body = {"model": model.name, "messages": messages, "tools": tools, "stream": True}
+        body = {"model": model.name, "messages": messages, "stream": True}
+        if tools:  # some providers refuse an empty list
+            body["tools"] = tools
         raw, calls, shown = "", {}, ""
         try:
             async with httpx.AsyncClient(timeout=httpx.Timeout(60, connect=5)) as http, http.stream(
@@ -63,6 +65,22 @@ async def chat(messages: list[dict[str, Any]], tools: list[dict[str, Any]],
         found = list(calls.values()) or written_calls(raw, names)
         return {"content": speakable(raw, names, final=True), "tool_calls": found}
     raise NoModel
+
+
+async def try_key() -> str:
+    """Ask the chosen AI for one word. Returns what's wrong, or nothing."""
+    model = config.models()[0]
+    try:
+        async with httpx.AsyncClient(timeout=30) as http:
+            r = await http.post(f"{model.base_url}/chat/completions", headers={"Authorization": f"Bearer {model.key}"},
+                                json={"model": model.name, "messages": [{"role": "user", "content": "Say ok."}]})
+    except httpx.HTTPError:
+        return f"Saved, but I couldn't reach {model.host}. Check your internet."
+    if r.status_code in (401, 403):
+        return f"{model.host} says this key isn't valid. Copy it again."
+    if r.status_code == 429:
+        return "The key works, but its free or paid limit is used up for now."
+    return "" if r.status_code < 400 else f"Saved, but {model.host} answered with error {r.status_code}."
 
 
 def _merge(calls: dict[Any, dict[str, Any]], part: dict[str, Any]) -> None:

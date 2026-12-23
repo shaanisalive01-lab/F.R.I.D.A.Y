@@ -205,7 +205,7 @@ class Desktop:
             if title and self._text(h, "GetClassNameW") not in ("Progman", "WorkerW", "Shell_TrayWnd") \
                     and not self.u.GetWindowLongW(h, -20) & 0x80:  # tool windows
                 app = self._app(h)
-                if not (app == "electron" and title == "Ultron"):
+                if not (app in ("electron", "ultron") and title == "Ultron"):
                     out.append(Window(h, title, app))
         return out
 
@@ -408,6 +408,30 @@ class Desktop:
             time.sleep(0.6)  # browsers build this only once somebody asks for it
         lines = dict.fromkeys(i.name for i in self.items(win, 1500) if i.name and not i.password)
         return "\n".join(filter(None, [found, *lines]))[:limit]
+
+    def boxes(self, win: Window) -> list[tuple[Item, str]]:
+        """Every text box in the window with what is written in it, passwords left out."""
+        uia = self._automation()
+        from comtypes.gen import UIAutomationClient as U
+
+        edits = uia.CreateAndCondition(uia.CreatePropertyCondition(30022, False), uia.CreatePropertyCondition(30003, 50004))
+        got, out = uia.ElementFromHandle(win.hwnd).FindAll(4, edits), []
+        for i in range(min(got.Length, 30) if got else 0):
+            e = got.GetElement(i)
+            if e.CurrentIsPassword:
+                continue
+            text = ""
+            for pattern, kind in ((10014, "Text"), (10002, "Value")):
+                try:
+                    raw = e.GetCurrentPattern(pattern)
+                    if raw and not text:
+                        p = raw.QueryInterface(getattr(U, f"IUIAutomation{kind}Pattern"))
+                        text = p.DocumentRange.GetText(8000) if kind == "Text" else p.CurrentValue or ""
+                except Exception:
+                    log.debug("A text box couldn't be read", exc_info=True)
+            r = e.CurrentBoundingRectangle
+            out.append((Item(0, "textbox", e.CurrentName or "", (r.left, r.top, r.right, r.bottom)), text))
+        return out
 
     def picture(self, win: Window, widest: int = 1600) -> bytes:
         """A PNG of just this window, even if another one covers part of it."""
