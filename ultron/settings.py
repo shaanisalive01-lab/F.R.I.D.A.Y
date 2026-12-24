@@ -8,7 +8,7 @@ from typing import Any
 from ultron import config
 
 DEFAULTS: dict[str, Any] = {"listening": True, "mic": "", "voice": "", "screen": True, "calls": True,
-                            "nudges": True, "language": "en", "folders": [], "learn": True, "whatsapp": True, "playing": True, "natural": False}
+                            "nudges": True, "language": "en", "folders": [], "learn": True, "whatsapp": True, "playing": True, "natural": False, "light": False}
 
 
 def load() -> dict[str, Any]:
@@ -17,6 +17,11 @@ def load() -> dict[str, Any]:
     except (OSError, ValueError):
         saved = {}
     return {k: saved[k] if isinstance(saved, dict) and type(saved.get(k)) is type(v) else v for k, v in DEFAULTS.items()}
+
+
+def pace(seconds: float) -> float:
+    """How long to wait between background checks: longer in light mode."""
+    return seconds * 4 if load()["light"] else seconds
 
 
 def save(changes: dict[str, Any]) -> dict[str, Any]:

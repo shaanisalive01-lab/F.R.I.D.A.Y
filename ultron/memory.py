@@ -106,7 +106,7 @@ async def look_back() -> list[str]:
 
 async def watch(idle: Callable[[], bool]) -> None:
     while True:
-        await asyncio.sleep(10)
+        await asyncio.sleep(settings.pace(10))
         if _heard and time.monotonic() - _last > QUIET and idle():
             try:
                 await look_back()

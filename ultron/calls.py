@@ -22,7 +22,7 @@ from concurrent.futures import Future
 from datetime import datetime
 from typing import Any
 
-from ultron import llm, screen, store, system
+from ultron import llm, screen, settings, store, system
 from ultron.safety import redact
 from ultron.tools import ToolError, spoken_time, tool
 
@@ -438,7 +438,7 @@ async def watch_ringing(brain: Any, allowed: Callable[[], bool]) -> None:
     on = lambda fn, *a: loop.run_in_executor(screen.THREAD, lambda: fn(*a))  # noqa: E731
     live: Any = None
     while True:
-        await asyncio.sleep(1)
+        await asyncio.sleep(settings.pace(1))
         try:
             if not allowed() or brain.driving:
                 continue

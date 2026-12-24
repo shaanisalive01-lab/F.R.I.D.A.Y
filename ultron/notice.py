@@ -16,7 +16,7 @@ from dataclasses import dataclass, field
 from datetime import datetime, timedelta
 from typing import Any
 
-from ultron import day, routines, store
+from ultron import day, routines, settings, store
 
 log = logging.getLogger(__name__)
 BEFORE = timedelta(minutes=15)
@@ -111,7 +111,7 @@ async def watch(brain: Any, allowed: Callable[[], bool]) -> None:
     last = -GAP
     said = Said()
     while True:
-        await asyncio.sleep(30)
+        await asyncio.sleep(settings.pace(30))
         try:
             if allowed() and brain.idle and not await asyncio.to_thread(presenting):
                 last = await once(brain, said, last)

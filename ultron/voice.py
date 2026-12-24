@@ -139,24 +139,23 @@ class Gain:
 class Engine:
     """The four listening models."""
 
+    loaded: Path | None = None
+
     def __init__(self) -> None:
         import sherpa_onnx as so
 
-        k, w = models.kws(), models.stt()
+        k = models.kws()
         kw_file = models.folder() / "keywords.txt"
         kw_file.write_text(KEYWORDS, encoding="utf-8")
         p = "epoch-12-avg-2-chunk-16-left-64"
         self.kws = so.KeywordSpotter(
             tokens=str(k / "tokens.txt"), encoder=str(k / f"encoder-{p}.int8.onnx"), decoder=str(k / f"decoder-{p}.onnx"),
             joiner=str(k / f"joiner-{p}.int8.onnx"), keywords_file=str(kw_file), num_threads=1)
-        self.stt = so.OfflineRecognizer.from_transducer(
-            encoder=str(w / "encoder.int8.onnx"), decoder=str(w / "decoder.int8.onnx"), joiner=str(w / "joiner.int8.onnx"),
-            tokens=str(w / "tokens.txt"), model_type="nemo_transducer", num_threads=max(2, min(4, (os.cpu_count() or 4) // 2)))
         self.speaker = so.SpeakerEmbeddingExtractor(so.SpeakerEmbeddingExtractorConfig(
             model=str(models.folder() / models.SPEAKER), num_threads=1))
+        self._one = threading.Lock()  # a phone call and the room can both need this at once
         self.big: Any = None
         self.load_language()
-        self._one = threading.Lock()  # a phone call and the room can both need this at once
         self._vad = self._make_vad()
         self.stream = self.kws.create_stream()
 
@@ -205,12 +204,22 @@ class Engine:
             return s.result.text.strip()
 
     def load_language(self) -> None:
-        """A second, larger speech model for languages the usual one doesn't know."""
+        """The speech model, and a second, larger one for languages the usual one doesn't know."""
+        import sherpa_onnx as so
+
+        w = models.stt()
+        if self.loaded != w:
+            if models.small():
+                new = so.OfflineRecognizer.from_nemo_ctc(model=str(w / "model.int8.onnx"), tokens=str(w / "tokens.txt"), num_threads=2)
+            else:
+                new = so.OfflineRecognizer.from_transducer(
+                    encoder=str(w / "encoder.int8.onnx"), decoder=str(w / "decoder.int8.onnx"), joiner=str(w / "joiner.int8.onnx"),
+                    tokens=str(w / "tokens.txt"), model_type="nemo_transducer", num_threads=max(2, min(4, (os.cpu_count() or 4) // 2)))
+            with self._one:
+                self.stt, self.loaded = new, w
         if not languages.now().whisper:
             self.big = None
             return
-        import sherpa_onnx as so
-
         d = models.whisper()
         # This version of the library drops letters that are split over two word pieces, which
         # is most of Hindi. Written as hexadecimal every piece is whole; `full` puts them back.
@@ -917,6 +926,9 @@ class Microphone:
         self.stream.close(ignore_errors=True)
 
 
+CHOICES = ("voice", "language", "light")  # settings that need other models
+
+
 class Voice:
     """Joins the pieces to the rest of Ultron."""
 
@@ -988,8 +1000,8 @@ class Voice:
         before = settings.load()
         now = settings.save(changes)
         self.listening = now["listening"]
-        if (now["voice"], now["language"]) != (before["voice"], before["language"]) and self.ready:
-            threading.Thread(target=self._new_voice, args=({k: before[k] for k in ("voice", "language")},), daemon=True).start()
+        if any(now[k] != before[k] for k in CHOICES) and self.ready:
+            threading.Thread(target=self._new_voice, args=({k: before[k] for k in CHOICES},), daemon=True).start()
         if now["mic"] != before["mic"] or now["listening"] != before["listening"]:
             self.changed.set()
 
@@ -1015,7 +1027,7 @@ class Voice:
             self._emit(type="voice_status", text=f"Getting my voice {pct}%", problem=False)
 
     def _run(self) -> None:
-        chosen = lambda: (models.voice_name(), languages.code())  # noqa: E731
+        chosen = lambda: (models.voice_name(), languages.code(), models.light())  # noqa: E731
         try:
             loaded = None
             while loaded != chosen():  # another voice or language may be picked while this one downloads
@@ -1032,7 +1044,7 @@ class Voice:
         self.engine = engine
         self.ready = True
         if loaded != chosen():
-            threading.Thread(target=self._new_voice, args=({"voice": "", "language": "en"},), daemon=True).start()
+            threading.Thread(target=self._new_voice, args=({"voice": "", "language": "en", "light": False},), daemon=True).start()
         while self.alive:
             self.changed.clear()
             if not self.listening:  # muted: the microphone is really closed, not just ignored

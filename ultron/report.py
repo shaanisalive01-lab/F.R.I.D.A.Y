@@ -19,7 +19,7 @@ from pathlib import Path
 from ultron import checks, config, settings
 
 HERE = Path(__file__).parent
-SWITCHES = ("listening", "screen", "calls", "nudges", "learn", "whatsapp", "playing", "language")
+SWITCHES = ("listening", "screen", "calls", "nudges", "learn", "whatsapp", "playing", "light", "language")
 
 
 class Errors(logging.Handler):

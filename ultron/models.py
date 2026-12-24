@@ -22,6 +22,8 @@ _KWS = "sherpa-onnx-kws-zipformer-gigaspeech-3.3M-2024-01-01"
 _STT = "sherpa-onnx-nemo-parakeet-tdt-0.6b-v3-int8"
 _WHISPER = "sherpa-onnx-whisper-turbo"  # only for languages the usual model doesn't know
 WHISPER = {f"{_WHISPER}.tar.bz2": ("asr-models", 563790207, "b11acbbcd660b44a8e0df33724feb5aaa709cf65668f2823d59f656312544f22")}
+_LIGHT = "sherpa-onnx-nemo-parakeet_tdt_ctc_110m-en-36000-int8"  # light mode's, for English only
+LIGHT = {f"{_LIGHT}.tar.bz2": ("asr-models", 104337827, "17f945007b52ccd8b7200ffc7c5652e9e8e961dfdf479cefcabd06cf5703630b")}
 SPEAKER = "wespeaker_en_voxceleb_resnet34_LM.onnx"  # the best of four on recordings of 77 real people
 # file: (release, bytes, sha256)
 FILES = {
@@ -58,8 +60,12 @@ MALE = {"atlas", "leo", "max", "theo", "sam", "norman", "john", "bryce", "pratha
 
 
 def voices() -> dict[str, tuple[str, int, str]]:
-    """The voices that speak the chosen language."""
-    return {n: v for n, v in VOICES.items() if v[0].startswith((languages.code(), "natural"))}
+    """The voices that speak the chosen language. The natural ones are too much work for light mode."""
+    return {n: v for n, v in VOICES.items() if v[0].startswith((languages.code(), *(() if light() else ("natural",))))}
+
+
+def light() -> bool:
+    return settings.load()["light"]
 
 
 def more_natural() -> None:
@@ -72,6 +78,8 @@ def more_natural() -> None:
 
 def voice_name() -> str:
     name = settings.load()["voice"] or os.environ.get("ULTRON_VOICE", "").strip().lower() or "atlas"
+    if name in NATURAL and light() and languages.code() == "en":
+        return "norman" if name in MALE else "kristin"  # the nearest one; yours is back when light mode is off
     if name in VOICES and name not in voices():
         return languages.now().voice  # it speaks another language
     if name not in VOICES:
@@ -88,8 +96,13 @@ def kws() -> Path:
     return folder() / _KWS
 
 
+def small() -> bool:
+    """Whether the small listening model is in use."""
+    return light() and languages.code() == "en"
+
+
 def stt() -> Path:
-    return folder() / _STT
+    return folder() / (_LIGHT if small() else _STT)
 
 
 def whisper() -> Path:
@@ -110,7 +123,8 @@ def tts(name: str = "") -> Path:
 def ensure(progress: Callable[[int], None] = lambda pct: None) -> None:
     """Fetch whatever is missing. progress gets 0-100 as it goes."""
     speak = [voice_name(), *([CALL_VOICE] if needs_call_voice() else [])]
-    wanted = {**FILES, **{f"{tts(n).name}.tar.bz2": ("tts-models", *VOICES[n][1:]) for n in speak},
+    listen = {k: v for k, v in FILES.items() if not (small() and k.startswith(_STT))}
+    wanted = {**listen, **(LIGHT if small() else {}), **{f"{tts(n).name}.tar.bz2": ("tts-models", *VOICES[n][1:]) for n in speak},
               **(WHISPER if languages.now().whisper else {})}
     root = folder()
     root.mkdir(parents=True, exist_ok=True)

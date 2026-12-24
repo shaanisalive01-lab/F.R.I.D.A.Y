@@ -10,7 +10,7 @@ import sys
 from collections.abc import Awaitable, Callable
 from typing import Any
 
-from ultron import notice
+from ultron import notice, settings
 
 log = logging.getLogger(__name__)
 BIGGEST_ART = 400_000
@@ -90,4 +90,4 @@ async def watch(emit: Callable[[dict[str, Any]], Awaitable[None]], allowed: Call
             broken += 1
             if broken == 5:
                 log.info("Can't see what's playing: %s", type(exc).__name__)
-        await asyncio.sleep(1)
+        await asyncio.sleep(settings.pace(1))

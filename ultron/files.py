@@ -192,7 +192,7 @@ def keep_fresh() -> None:
                 refresh()
         except Exception:
             log.exception("Couldn't update the file index")
-        time.sleep(600)
+        time.sleep(settings.pace(600))
 
 
 def search(question: str, limit: int = 6) -> list[dict[str, Any]]:
