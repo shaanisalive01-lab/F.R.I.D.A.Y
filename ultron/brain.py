@@ -113,6 +113,12 @@ class Card:
     made: float = field(default_factory=time.time)
 
     @property
+    def needs_click(self) -> bool:
+        """Sending, calling, deleting, closing, pressing on the screen: a voice can be imitated or misheard, so
+        saying yes isn't enough. Answering a ringing call and saving a mode do no harm."""
+        return self.kind == "confirm" and not self.take and self.tool != "save_routine"
+
+    @property
     def habit(self) -> str:
         return f"{self.after}>{self.tool}"
 
@@ -127,6 +133,7 @@ class Brain:
         Brain.everyone.add(self)
         self.history = [m for c in store.recent_chat() for m in (
             {"role": "user", "content": c["user"]}, {"role": "assistant", "content": c["answer"]})]
+        self._spoken = False  # the current request came by voice
         self._said = ""  # the part of the current reply already shown and spoken
         self._cut = False
         self._worked = False  # whether the last tool did its job
@@ -142,9 +149,10 @@ class Brain:
 
     # -- entry points ---------------------------------------------------------
 
-    async def say(self, text: str, owner: bool | None = None) -> str:
+    async def say(self, text: str, owner: bool | None = None, spoken: bool = False) -> str:
         """Something the user said or typed. owner is False when Voice ID is on but the
         words were too few to be sure who said them; None when typed or Voice ID is off."""
+        self._spoken = spoken or owner is not None
         text = text.strip()
         if not text:
             return ""
@@ -161,6 +169,9 @@ class Brain:
                     return await self._reply(await card.refuse())
                 card = None
             if card and (YES.fullmatch(text) or languages.is_yes(text)):
+                if self._spoken and card.needs_click:
+                    card.made = time.time()
+                    return await self._reply(languages.now().click)
                 if owner is False and card.kind == "confirm":  # a short "yes" could be anyone's
                     card.made = time.time()
                     return await self._reply("Say \"yes, go ahead and do it\" so I know it's you, or press the button.")
@@ -553,7 +564,8 @@ class Brain:
         return reply
 
     def _question(self) -> str:
-        return f"{self.card.view['title'].rstrip('?')}. {self.card.view.get('body', '')} {languages.now().ask}"
+        lang = languages.now()
+        return f"{self.card.view['title'].rstrip('?')}. {self.card.view.get('body', '')} {lang.click if self._spoken and self.card.needs_click else lang.ask}"
 
     async def _voice(self, action: str) -> str:
         if action == "forget_chat":

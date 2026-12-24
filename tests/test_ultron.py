@@ -333,15 +333,36 @@ def test_learning_a_voice():
     assert [e["step"] for e in events if e["type"] == "enroll"] == [1, 2, 3, 4, 5, 0]
 
 
-def test_short_yes_from_unknown_voice_does_not_send(monkeypatch, home):
+@pytest.mark.parametrize("owner", [True, False, None])
+def test_a_spoken_yes_never_sends_only_a_click_does(monkeypatch, home, owner):
     rahul()
     script(monkeypatch, {"tool_calls": [call("send_message", to="Rahul", text="a")]})
     b, _ = make()
-    go(b.say("message rahul", True))
-    go(b.say("yes", False))
+    assert "Click the button" in go(b.say("message rahul", owner, spoken=True))
+    for yes in ("yes", "Yes, go ahead and do it."):
+        assert "Click the button" in go(b.say(yes, owner, spoken=True))
     assert home == [] and b.card
-    go(b.say("Yes, go ahead and do it.", True))
+    go(b.press(b.card.id, True))
     assert len(home) == 1
+
+
+def test_what_needs_a_click():
+    def card(tool, **kw):
+        return brain_mod.Card("confirm", tool, {}, {}, **kw).needs_click
+
+    risky = [n for n, t in tools.TOOLS.items() if t.confirm and n != "save_routine"]
+    assert {"send_message", "send_email", "call_contact", "call_for_me", "close_app", "forget_everything", "delete_routine", "look_at_picture"} <= set(risky)
+    assert all(map(card, risky)) and card("control_screen") and card("set_reminder")  # the last: asked for after web text
+    assert not card("save_routine") and not card("ring", take=lambda: None)
+    assert not brain_mod.Card("suggest", "send_message", {}, {}).needs_click  # that yes only shows the real card
+
+
+def test_a_mode_can_still_be_saved_by_voice(monkeypatch):
+    script(monkeypatch, {"tool_calls": [call("save_routine", name="study mode", steps=[{"tool": "set_volume", "args": {"percent": 20}}])]})
+    b, _ = make()
+    assert "Shall I?" in go(b.say("make a study mode", True, spoken=True))
+    go(b.say("yes", True, spoken=True))
+    assert store.query("SELECT name FROM routines")
 
 
 def test_a_broken_speaker_never_leaves_the_ears_closed(monkeypatch):

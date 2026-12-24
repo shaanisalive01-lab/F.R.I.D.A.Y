@@ -19,6 +19,9 @@ class Clear:
     def clean(self, block, when):
         return block
 
+    def likeness(self):
+        return 0.1
+
 
 def over(words, saying="The lab report is due on Friday.", who=ME, known=False, seconds=2.5, **kw):
     mouth = FakeMouth()
@@ -45,6 +48,56 @@ def test_its_own_voice_and_mumbles_do_not(words):
     assert not over(words, seconds=0.6)[0].stopped
 
 
+class Doubtful(Clear):
+    """Echo that is never quite gone: speech, but nothing says whose."""
+
+    someone = False
+
+    def likeness(self):
+        return 0.42
+
+
+def talk_over(monkeypatch, person, words, seconds=8, known=False, who=ME):
+    """Ultron talks for a while. Its echo stops when it does; a person's voice doesn't."""
+    clock = [100.0]
+    monkeypatch.setattr(voice.time, "monotonic", lambda: clock[0])
+    mouth = FakeMouth()
+    mouth.speaking, mouth.saying, mouth.echo, mouth.soft_until, mouth.hush_until = True, "", Doubtful(), 0.0, 0.0
+    mouth.lately = collections.deque(["The lab report is due on Friday."])
+    owner = voice.Owner()
+    owner.forget()
+    if known:
+        owner.learn([ME] * 5)
+    ears = voice.Ears(FakeEngine(words, wakes=False, who=who), owner, lambda *_: None, lambda **_: None, mouth)
+    for _ in range(10):  # a quiet room first
+        ears.hiss = 0.001
+    silences, was = 0, 0.0
+    for _ in range(int(seconds * voice.SEC)):
+        clock[0] += voice.BLOCK / voice.RATE
+        silent = clock[0] < mouth.hush_until
+        silences += silent and not was
+        was = silent
+        ears.feed(np.full(voice.BLOCK, 0.02 if person else 0.0005 if silent else 0.1, np.float32))
+        if mouth.stopped:
+            break
+    return mouth, silences, clock[0] - 100
+
+
+def test_a_moment_of_silence_tells_a_quiet_voice_from_echo(monkeypatch):
+    mouth, silences, took = talk_over(monkeypatch, True, "open maps")
+    assert mouth.stopped and silences == 1 and took < 2
+    mouth, silences, _ = talk_over(monkeypatch, False, "open maps", seconds=20)
+    assert not mouth.stopped and silences <= 5  # and it doesn't keep stopping for nothing
+    assert not talk_over(monkeypatch, True, "mhm yeah")[0].stopped
+    assert not talk_over(monkeypatch, True, "the lab report is due")[0].stopped
+
+
+def test_someone_else_talking_neither_stops_it_nor_makes_it_stutter(monkeypatch):
+    mouth, silences, _ = talk_over(monkeypatch, True, "welcome back to the show", seconds=20, known=True, who=OTHER)
+    assert not mouth.stopped and silences <= 5
+    assert talk_over(monkeypatch, True, "open maps", known=True)[0].stopped
+
+
 def test_only_you_can_talk_over_it_once_it_knows_you():
     assert over("open the maps please", known=True)[0].stopped
     assert not over("open the maps please", known=True, who=OTHER)[0].stopped
@@ -57,7 +110,8 @@ def test_echo_is_removed_and_you_are_not():
     room[1600], room[2100], room[3000] = 0.6, 0.2, 0.1  # 100 ms late, and it rings
     mic = np.convolve(far, room)[:len(far)].astype(np.float32)
     you = np.zeros_like(mic)
-    you[16000 * 6:16000 * 7] = 0.1 * np.sin(2 * np.pi * 300 * np.arange(16000) / 16000)
+    t = np.arange(16000) / 16000
+    you[16000 * 6:16000 * 7] = 0.02 * sum(np.sin(2 * np.pi * 150 * k * t) for k in range(1, 25)) * (1 + np.sin(2 * np.pi * 4 * t))  # a buzz like a voice
     e, out, someone = echo.Echo(), [], []
     for i in range(0, len(far), voice.BLOCK):
         e.play(far[i:i + voice.BLOCK], 50 + i / 16000)

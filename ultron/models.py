@@ -22,12 +22,12 @@ _KWS = "sherpa-onnx-kws-zipformer-gigaspeech-3.3M-2024-01-01"
 _STT = "sherpa-onnx-nemo-parakeet-tdt-0.6b-v3-int8"
 _WHISPER = "sherpa-onnx-whisper-turbo"  # only for languages the usual model doesn't know
 WHISPER = {f"{_WHISPER}.tar.bz2": ("asr-models", 563790207, "b11acbbcd660b44a8e0df33724feb5aaa709cf65668f2823d59f656312544f22")}
-SPEAKER = "nemo_en_titanet_small.onnx"
+SPEAKER = "wespeaker_en_voxceleb_resnet34_LM.onnx"  # the best of four on recordings of 77 real people
 # file: (release, bytes, sha256)
 FILES = {
     "silero_vad.onnx": ("asr-models", 643854, "9e2449e1087496d8d4caba907f23e0bd3f78d91fa552479bb9c23ac09cbb1fd6"),
     f"{_KWS}.tar.bz2": ("kws-models", 17626723, "f170013b4716e41b62b9bfd809687c207cef798ef9bc6534d524e17af9b6561a"),
-    SPEAKER: ("speaker-recongition-models", 40257283, "ad4a1802485d8b34c722d2a9d04249662f2ece5d28a7a039063ca22f515a789e"),
+    SPEAKER: ("speaker-recongition-models", 26530589, "ce2c5db3fb2c438f1d58de35577c951bc27ea0d41ef74968de4a480a1a59e39b"),
     f"{_STT}.tar.bz2": ("asr-models", 488251891, "a2bc508667e1016024d4a335627c1f3d866a0b9e70a2279fed299b18e756e3d1"),
 }
 # The natural voices: one model for all of them, in every language. The number is the voice in it.
@@ -137,5 +137,5 @@ def ensure(progress: Callable[[int], None] = lambda pct: None) -> None:
             else:
                 shutil.move(file, root / name)
     shutil.rmtree(root / "sherpa-onnx-whisper-base.en", ignore_errors=True)  # used before, replaced by a better one
-    (root / "wespeaker_en_voxceleb_resnet34_LM.onnx").unlink(missing_ok=True)
+    (root / "nemo_en_titanet_small.onnx").unlink(missing_ok=True)
     progress(100)
