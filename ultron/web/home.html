@@ -79,6 +79,11 @@
       <label class="name" style="margin-top:14px">Key <input id="key" type="password" autocomplete="off" placeholder="Paste your key"></label>
       <div class="row"><button class="main">Save and test</button><a id="getKey" target="_blank" rel="noopener">Get a key</a></div>
     </form>
+    <div id="orderBox" hidden>
+      <h2>Who answers first</h2>
+      <p class="about">If the first one is busy, broken or too slow, the next one takes over. What you ask then goes to that provider.</p>
+      <ul id="order"></ul>
+    </div>
     <p class="about">The key is saved only on this computer, in the .env file in your .ultron folder.</p>
   </section>
   <p id="error" role="status" hidden></p>
@@ -188,8 +193,13 @@ function draw() {
     el('button', { className: 'x', textContent: '×', ariaLabel: `Forget: ${f.text}`, onclick: () => talk({ do: 'delete fact', id: f.id }) }))) : [el('li', { textContent: 'Nothing yet. Tell me something above, or just talk to me.' })]));
   $('forget').hidden = !data.facts.length;
   $('aiNow').textContent = data.ai ? `Ultron thinks with ${data.ai}.` : 'No key yet. Ultron needs one to think, unless you run Ollama. NVIDIA, OpenRouter and Gemini have free ones.';
-  const chosen = $('provider').value;
+  const order = data.order || [];
   const NAMES = { nvidia: 'NVIDIA (free)', openrouter: 'OpenRouter (free)', gemini: 'Gemini (free)', openai: 'OpenAI (paid)', claude: 'Claude (paid)' };
+  $('orderBox').hidden = order.length < 2;
+  const swap = (i) => talk({ do: 'order', order: order.map((p, n) => (n === i - 1 ? order[i] : n === i ? order[i - 1] : p)) });
+  $('order').replaceChildren(...order.map((p, i) => el('li', { className: 'fact' }, el('span', { textContent: `${i + 1}. ${NAMES[p] || p}` }),
+    el('button', { className: 'x', textContent: '↑', disabled: !i, ariaLabel: `Ask ${NAMES[p] || p} earlier`, onclick: () => swap(i) }))));
+  const chosen = $('provider').value;
   $('provider').replaceChildren(...Object.entries(data.providers).map(([k, has]) => el('option', { value: k, textContent: (NAMES[k] || k) + (has ? ', key saved' : '') })));
   if (chosen) $('provider').value = chosen;
   keyLink();

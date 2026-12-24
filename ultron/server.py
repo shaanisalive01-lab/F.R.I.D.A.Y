@@ -186,7 +186,8 @@ def create_app(voice: bool = False, voice_problem: str = "") -> FastAPI:
         return {"modes": [{"name": r["name"], "steps": routines.check(r["steps"]), "words": [routines.words(s) for s in routines.check(r["steps"])]}
                           for r in store.query("SELECT * FROM routines ORDER BY name")],
                 "facts": memory.facts()[::-1], "learn": settings.load()["learn"], "ai": "" if first.local else first.host,
-                "providers": {k: bool(os.environ.get(v[1])) for k, v in config.PROVIDERS.items()}}
+                "providers": {k: bool(os.environ.get(v[1])) for k, v in config.PROVIDERS.items()},
+                "order": [] if first.local else config.order()}
 
     @app.get("/home-data")
     def get_home(request: Request) -> dict[str, Any]:
@@ -220,6 +221,8 @@ def create_app(voice: bool = False, voice_problem: str = "") -> FastAPI:
                 memory.forget_all()
             elif what == "save key":
                 config.save_key(str(ask.get("provider")), str(ask.get("key", "")))
+            elif what == "order":
+                config.save_order([str(x) for x in ask.get("order") or []])
             else:
                 raise ToolError("I don't know how to do that.")
 

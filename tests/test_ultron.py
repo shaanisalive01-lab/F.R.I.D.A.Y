@@ -1078,3 +1078,119 @@ def test_a_stuck_speaker_does_not_leave_it_deaf():
 @pytest.mark.parametrize("said,minutes", [("set a timer for ten minutes", 10), ("set a timer for twenty five minutes", 25), ("forty-five minute timer", 45)])
 def test_numbers_as_words(said, minutes):
     assert instant.match(said) == ("set_timer", {"minutes": float(minutes)})
+
+
+# -- backup providers --
+
+
+@pytest.fixture
+def providers(monkeypatch):
+    """Three providers with keys. answers[host] is a list of replies, or one to give every time."""
+    import httpx
+
+    for _, env, _ in config.PROVIDERS.values():
+        monkeypatch.delenv(env, raising=False)
+    for name in ("ULTRON_MODEL", "ULTRON_PILOT_MODEL", "ULTRON_PROVIDER", "ULTRON_ORDER"):
+        monkeypatch.delenv(name, raising=False)
+    for env in ("NVIDIA_API_KEY", "OPENAI_API_KEY", "GEMINI_API_KEY"):
+        monkeypatch.setenv(env, f"secret-{env}")
+    monkeypatch.setenv("ULTRON_PROVIDER", "nvidia")
+    monkeypatch.setenv("ULTRON_ORDER", "nvidia,openai,gemini")
+    monkeypatch.setattr(llm, "_resting", {})
+    answers, asked = {}, []
+
+    async def reply(request):
+        host = request.url.host
+        asked.append((host, json.loads(request.content), request.headers.get("authorization", "")))
+        a = answers.get(host, 503)
+        a = a.pop(0) if isinstance(a, list) else a
+        if a == "slow":
+            await asyncio.sleep(30)
+        if isinstance(a, Exception):
+            raise a
+        return httpx.Response(a, text="bad key secret-NVIDIA_API_KEY") if isinstance(a, int) else httpx.Response(200, content=a)
+
+    real = httpx.AsyncClient
+    monkeypatch.setattr(httpx, "AsyncClient", lambda **k: real(transport=httpx.MockTransport(reply)))
+    return answers, asked
+
+
+NV, OA, GE = "integrate.api.nvidia.com", "api.openai.com", "generativelanguage.googleapis.com"
+
+
+async def broken_off(*deltas):
+    import httpx
+
+    yield sse(*deltas).removesuffix("data: [DONE]\n\n").encode()
+    raise httpx.ReadError("gone")
+
+
+@pytest.mark.parametrize("failure", [429, 500, 503, 401, "slow", "refused", "nonsense", "error inside"])
+def test_the_next_provider_answers_once(monkeypatch, providers, caplog, failure):
+    import httpx
+
+    answers, asked = providers
+    monkeypatch.setattr(llm, "PATIENCE", 0.05)
+    answers[NV] = {"refused": httpx.ConnectError("no"), "nonsense": "data: {oops\n\n",
+                   "error inside": 'data: {"error": "bad key secret-NVIDIA_API_KEY"}\n\n'}.get(failure, failure)
+    answers[OA] = sse({"content": "Paris is the capital."})
+    b, events = make()
+    assert go(b.say("what is the capital of France")) == "Paris is the capital."
+    assert "".join(spoken(events)).count("Paris") == 1
+    assert [a[0] for a in asked if a[0] != "127.0.0.1"] == [NV, OA]
+    assert asked[1][2] == "Bearer secret-OPENAI_API_KEY" and asked[1][1]["model"] == "gpt-6-luna"
+    assert "failed" in caplog.text and "secret" not in caplog.text
+
+
+def test_a_busy_provider_waits_at_the_back_and_comes_back(monkeypatch, providers):
+    answers, asked = providers
+    answers.update({NV: 429, OA: sse({"content": "Hi."})})
+    ask = lambda: go(llm.chat([], [], lambda _t: asyncio.sleep(0)))["content"]
+    assert ask() == ask() == "Hi." and [a[0] for a in asked] == [NV, OA, OA]
+    monkeypatch.setattr(llm, "_resting", {m: time.monotonic() - 1 for m in llm._resting})
+    assert ask() == "Hi." and asked[-2][0] == NV
+
+
+def test_an_answer_that_breaks_off_is_finished_without_repeating(monkeypatch, providers):
+    answers, asked = providers
+    answers.update({NV: broken_off({"content": "It is sunny today. Tomo"}), OA: sse({"content": "Tomorrow it rains."})})
+    b, events = make()
+    assert go(b.say("how will it be outside")) == "It is sunny today. Tomorrow it rains."
+    said = " ".join(spoken(events))
+    assert said.count("sunny") == 1 and said.count("rains") == 1
+    assert asked[1][1]["messages"][-2] == {"role": "assistant", "content": "It is sunny today."}
+
+
+def test_an_action_that_ran_is_never_run_again_by_a_backup(monkeypatch, providers):
+    answers, _ = providers
+    tea = lambda words, minutes: sse({"tool_calls": [{"index": 0, "id": "a", "function": {
+        "name": "set_reminder", "arguments": json.dumps({"text": words, "in_minutes": minutes})}}]})
+    answers[NV] = [tea("tea", 5), 429]
+    answers[OA] = [tea("Drink tea", 5.0), tea("walk", 30), sse({"content": "I'll remind you about both."})]
+    b, _ = make()
+    assert go(b.say("remind me about tea in 5 minutes and a walk in 30")) == "I'll remind you about both."
+    assert [r["text"] for r in store.query("SELECT text FROM reminders ORDER BY due")] == ["tea", "walk"]
+
+
+def test_half_a_tool_call_is_not_run(monkeypatch, providers):
+    answers, _ = providers
+    answers[NV] = broken_off({"tool_calls": [{"index": 0, "id": "a", "function": {"name": "set_timer", "arguments": '{"minutes": 5}'}}]})
+    answers[OA] = sse({"content": "What shall I do?"})
+    b, _ = make()
+    go(b.say("hmm, about that timer thing"))
+    assert not store.query("SELECT * FROM reminders")
+
+
+def test_your_order_is_used_and_kept(monkeypatch, providers):
+    from ultron.server import create_app
+
+    monkeypatch.setenv("ULTRON_MODEL", "my/own")
+    assert [m.name for m in config.models()][:2] == ["my/own", "gpt-6-luna"]
+    with TestClient(create_app()) as c:
+        good = {"x-ultron-token": config.token()}
+        out = c.post("/home-data", json={"do": "order", "order": ["gemini", "nvidia", "openai"]}, headers=good).json()
+        assert out["order"] == ["gemini", "nvidia", "openai"] and not out["error"] and "secret" not in json.dumps(out)
+        assert c.post("/home-data", json={"do": "order", "order": ["claude"]}, headers=good).json()["error"]
+    assert config.models()[0].host == GE and "ULTRON_ORDER=gemini,nvidia,openai" in (config.HOME / ".env").read_text()
+    monkeypatch.setenv("ULTRON_PROVIDER", "ollama")  # chosen to keep everything here
+    assert [m.local for m in config.models()] == [True]

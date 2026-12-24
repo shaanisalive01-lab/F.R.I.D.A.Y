@@ -481,6 +481,7 @@ class Brain:
             if self._worked:
                 tainted, last_tool = TOOLS[name].untrusted, name
         acted = False  # an action really happened, or is waiting for a yes
+        ran: list[tuple[str, str, dict[str, Any], str]] = []  # what this request already did, and which model asked for it
 
         def unproven(said: str) -> bool:
             return asked_to_act and not acted and claims_done(said)
@@ -524,7 +525,14 @@ class Brain:
                         str(a.get("question", "")), str(a.get("tool", "")), a.get("args"), last_tool, tainted)
                 else:
                     only_offers = False
+                    before = next((r for who, *r in ran if who != msg.get("model") and _same(r[0], r[1], name, args)), None)
+                    if before:  # a backup model took over and asks for it again
+                        messages.append({"role": "tool", "tool_call_id": call.get("id", name),
+                                         "content": redact(f"This was already done, so it was not done again. The result was: {before[2]}")})
+                        continue
                     result, waiting = await self._call(name, args, tainted)
+                    if name in TOOLS and TOOLS[name].effect and self._worked:
+                        ran.append((msg.get("model"), name, args, result))
                     held = held or waiting
                     last_tool = name
                     if name in TOOLS and TOOLS[name].effect:
@@ -582,6 +590,16 @@ class Brain:
 def timers() -> dict[str, Any]:
     rows = store.query("SELECT id, text, due FROM reminders WHERE done=0 AND kind='timer' ORDER BY due")
     return {"type": "timers", "timers": rows}
+
+
+def _same(tool: str, args: Any, tool2: str, args2: Any) -> bool:
+    """Whether two calls would do the same thing. Another model words a text differently, so only the rest must match."""
+    if tool != tool2 or not isinstance(args, dict) or not isinstance(args2, dict):
+        return False
+    wording = {"text", "title", "notes", "body", "subject"}
+    plain = [{k: str(float(v)) if isinstance(v, (int, float)) else str(v).strip().lower() for k, v in a.items() if k not in wording and v not in ("", None)}
+             for a in (args, args2)]
+    return plain[0] == plain[1]
 
 
 def _label(name: str, result: str) -> str:

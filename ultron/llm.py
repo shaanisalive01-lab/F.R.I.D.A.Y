@@ -5,15 +5,18 @@ Replies arrive piece by piece, so Ultron can start speaking before the model is 
 
 from __future__ import annotations
 
+import asyncio
 import json
 import logging
 import re
+import time
 from collections.abc import Awaitable, Callable
 from typing import Any
 
 import httpx
 
 from ultron import config
+from ultron.config import Model
 
 log = logging.getLogger(__name__)
 
@@ -22,49 +25,90 @@ class NoModel(Exception):
     """Every configured model failed."""
 
 
+PATIENCE = 25.0  # seconds without a first word before the next provider gets the question
+REST = 60.0  # a provider that is busy or silent goes to the back of the line this long
+_resting: dict[Model, float] = {}
+
+
+def _line(pilot: bool) -> list[Model]:
+    """Who to ask, in your order. One that just failed is asked after the others, but before Ollama."""
+    now = time.monotonic()
+    return sorted(config.models(pilot), key=lambda m: (m.local, _resting.get(m, 0) > now))
+
+
+def _why(exc: Exception) -> str:
+    """What went wrong, for the log. Never the provider's own words: they may quote your key or your question."""
+    if isinstance(exc, httpx.HTTPStatusError):
+        return f"error {exc.response.status_code}"
+    return "no answer in time" if isinstance(exc, (TimeoutError, httpx.TimeoutException)) else type(exc).__name__
+
+
 async def chat(messages: list[dict[str, Any]], tools: list[dict[str, Any]],
                on_text: Callable[[str], Awaitable[None]], pilot: bool = False) -> dict[str, Any]:
     """One model turn. on_text gets all the text so far each time it grows. Returns the
-    finished message, with content and maybe tool_calls."""
+    finished message, with content, maybe tool_calls, and which model it came from."""
     names = {t["function"]["name"] for t in tools}
-    for model in config.models(pilot):
+    line = _line(pilot)
+    start = ""  # the sentences you already heard from one that broke off
+    for i, model in enumerate(line):
         headers = {"Authorization": f"Bearer {model.key}"} if model.key else {}
-        body = {"model": model.name, "messages": messages, "stream": True}
+        ask = messages if not start else [*messages, {"role": "assistant", "content": start}, {"role": "user", "content": CARRY_ON}]
+        body = {"model": model.name, "messages": ask, "stream": True}
         if tools:  # some providers refuse an empty list
             body["tools"] = tools
-        raw, calls, shown = "", {}, ""
+        raw, calls, shown = "", {}, start
+        others = any(not m.local for m in line[i + 1:])
         try:
-            async with httpx.AsyncClient(timeout=httpx.Timeout(60, connect=5)) as http, http.stream(
+            async with asyncio.timeout(PATIENCE if others else None) as patience, httpx.AsyncClient(
+                timeout=httpx.Timeout(60, connect=5)) as http, http.stream(
                 "POST", f"{model.base_url}/chat/completions", json=body, headers=headers) as r:
                 r.raise_for_status()
-                async for line in r.aiter_lines():
-                    data = line.removeprefix("data:").strip()
-                    if not line.startswith("data:") or data == "[DONE]":
+                async for text in r.aiter_lines():
+                    data = text.removeprefix("data:").strip()
+                    if not text.startswith("data:") or data == "[DONE]":
                         continue
                     chunk = json.loads(data)
                     if chunk.get("error"):
-                        raise ValueError(str(chunk["error"])[:200])
+                        raise ValueError("error in the stream")
                     if not chunk.get("choices"):
                         continue
+                    patience.reschedule(None)  # it is answering
                     delta = chunk["choices"][0].get("delta") or {}
                     for part in delta.get("tool_calls") or []:
                         _merge(calls, part)
                     if delta.get("content"):
                         raw += delta["content"]
-                        text = speakable(raw, names)
-                        if text != shown:
-                            shown = text
+                        now = _joined(start, speakable(raw, names))
+                        if now != shown:
+                            shown = now
                             await on_text(shown)
             if not raw and not calls:
                 raise ValueError("empty reply")
-        except (httpx.HTTPError, KeyError, IndexError, TypeError, ValueError) as exc:
-            log.warning("%s failed: %s", model.name, exc)
-            if not shown:  # nothing said yet, so another model can start over unnoticed
-                continue
-            calls = {}  # half a tool call is not a tool call
+        except (httpx.HTTPError, TimeoutError, KeyError, IndexError, TypeError, AttributeError, ValueError) as exc:
+            log.warning("%s at %s failed: %s", model.name, model.host, _why(exc))
+            _resting[model] = time.monotonic() + REST
+            # Half a tool call is not a tool call: it is dropped, and was never run. Sentences you
+            # already heard stay, and the next model goes on from there.
+            heard = re.match(r"[\s\S]*[.!?।](?=\s|$)", shown)
+            start = heard[0] if heard else ""
+            continue
+        _resting.pop(model, None)
         found = list(calls.values()) or written_calls(raw, names)
-        return {"content": speakable(raw, names, final=True), "tool_calls": found}
+        return {"content": _joined(start, speakable(raw, names, final=True)), "tool_calls": found, "model": model.name}
+    if start:
+        return {"content": start, "tool_calls": [], "model": ""}
     raise NoModel
+
+
+CARRY_ON = ("(automatic) The connection broke there. The user already heard that part. Go on from exactly there "
+            "without repeating any of it. If it was already complete, answer with just: (complete)")
+
+
+def _joined(start: str, more: str) -> str:
+    if not start:
+        return more
+    more = more.replace("(complete)", "").removeprefix(start).strip()
+    return f"{start} {more}" if more and not "(complete)".startswith(more) else start
 
 
 async def try_key() -> str:

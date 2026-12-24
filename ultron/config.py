@@ -52,16 +52,35 @@ def load_env() -> None:
 
 
 def save_key(provider: str, key: str) -> None:
-    """Put an AI key in ~/.ultron/.env and use it straight away."""
+    """Put an AI key in ~/.ultron/.env and use it straight away, before the others."""
     key = key.strip()
     if provider not in PROVIDERS or not re.fullmatch(r"[\x21-\x7e]{16,400}", key):
         raise ValueError("That doesn't look like a key. Copy it again, without spaces.")
-    new = {PROVIDERS[provider][1]: key, "ULTRON_PROVIDER": provider}
+    _put({PROVIDERS[provider][1]: key}, [provider, *(p for p in order() if p != provider)])
+
+
+def save_order(names: list[str]) -> None:
+    """Which provider to ask first, and who takes over when it fails."""
+    if not names or sorted(names) != sorted(order()):
+        raise ValueError("That isn't a list of the providers you have a key for.")
+    _put({}, names)
+
+
+def order() -> list[str]:
+    """The providers you have a key for, the first choice first."""
+    have = [p for p, (_, env, _) in PROVIDERS.items() if os.environ.get(env)]
+    wanted = [os.environ.get("ULTRON_PROVIDER", "").lower(), *re.split(r"[\s,]+", os.environ.get("ULTRON_ORDER", "").lower())]
+    return list(dict.fromkeys(p for p in [*wanted, *have] if p in have))
+
+
+def _put(new: dict[str, str], names: list[str]) -> None:
+    """Change lines in ~/.ultron/.env, and what is in use now."""
+    new = {**new, "ULTRON_PROVIDER": names[0], "ULTRON_ORDER": ",".join(names)}
     HOME.mkdir(parents=True, exist_ok=True)
     file = HOME / ".env"
     old = file.read_text(encoding="utf-8").splitlines() if file.exists() else []
     gone = set()
-    if os.environ.get("ULTRON_PROVIDER", "").lower() != provider:  # a model picked by hand belongs to the provider before
+    if (order() or [""])[0] != names[0]:  # a model picked by hand belongs to the provider before
         gone = {"ULTRON_MODEL", "ULTRON_PILOT_MODEL", "ULTRON_VISION_MODEL"}
     lines = [x for x in old if x.partition("=")[0].strip() not in {*new, *gone}] + [f"{k}={v}" for k, v in new.items()]
     tmp = file.with_name(".env.tmp")
@@ -75,20 +94,19 @@ def save_key(provider: str, key: str) -> None:
 
 
 def models(pilot: bool = False) -> list[Model]:
-    """The chosen provider (or the first one with a key), then local Ollama as backup.
+    """Your providers in your order, then local Ollama as the last backup.
     Using apps takes a stronger model than chatting, so `pilot` tries that one first."""
     wanted = os.environ.get("ULTRON_PROVIDER", "").lower()
     if wanted and wanted != "ollama" and wanted not in PROVIDERS:
         raise ValueError(f"Unknown ULTRON_PROVIDER {wanted!r}. Use one of: ollama, {', '.join(PROVIDERS)}")
     out = []
-    for name, (url, env, default) in PROVIDERS.items():
-        key = os.environ.get(env, "")
-        if key and wanted in ("", name):
-            strong = os.environ.get("ULTRON_PILOT_MODEL") or PILOT_MODELS.get(name)
-            if pilot and strong:
-                out.append(Model(url, strong, key))
-            out.append(Model(url, os.environ.get("ULTRON_MODEL") or default, key))
-            break
+    for i, name in enumerate([] if wanted == "ollama" else order()):  # Ollama by choice: nothing leaves this computer
+        url, env, usual = PROVIDERS[name]
+        mine = os.environ if i == 0 else {}  # a model picked by hand is only for your first choice
+        strong = mine.get("ULTRON_PILOT_MODEL") or PILOT_MODELS.get(name)
+        if pilot and strong:
+            out.append(Model(url, strong, os.environ[env]))
+        out.append(Model(url, mine.get("ULTRON_MODEL") or usual, os.environ[env]))
     local = os.environ.get("OLLAMA_HOST", "http://127.0.0.1:11434").rstrip("/")
     out.append(Model(f"{local}/v1", os.environ.get("ULTRON_LOCAL_MODEL", "qwen3.5:2b")))
     return out
