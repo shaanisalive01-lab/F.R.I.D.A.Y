@@ -1,0 +1,228 @@
+"""Ultron's mouth: turns its answers into sound, and stops at once when you cut in."""
+
+from __future__ import annotations
+
+import collections
+import logging
+import os
+import queue
+import re
+import threading
+import time
+from collections.abc import Callable
+from pathlib import Path
+from typing import Any
+
+import numpy as np
+
+from ultron import echo, languages, models
+from ultron.listening import RATE
+
+log = logging.getLogger("ultron.voice")
+
+
+def sentences(text: str) -> list[str]:
+    return [s for s in re.split(r"(?<=[.!?।])\s+|\n+", text.strip()) if re.search(r"\w", s)]
+
+
+def clauses(sentence: str, longest: int = 160) -> list[str]:
+    """A very long sentence in parts, so it starts sooner."""
+    out = [""]
+    for part in re.split(r"(?<=[,;:])\s+", sentence):
+        if out[-1] and len(out[-1]) + len(part) > longest:
+            out.append(part)
+        else:
+            out[-1] = f"{out[-1]} {part}".strip()
+    return out
+
+
+class Mouth:
+    """Speaks sentence by sentence; stop() silences it within a tenth of a second."""
+
+    def __init__(self, emit: Callable[..., None]):
+        self.emit = emit
+        self.q: queue.Queue = queue.Queue()
+        self.turn = 0
+        self.waiting = 0
+        self.saying = ""
+        self.lately: collections.deque = collections.deque(maxlen=3)  # the last sentences, to know its own words by
+        self.echo = echo.Echo()
+        self.made: queue.Queue = queue.Queue(maxsize=1)  # the next sentence, ready before this one ends
+        self.soft_until = 0.0
+        self.hush_until = 0.0  # silent for a moment, to hear whether somebody is talking
+        self.rate = 0
+        self.out: Any = None  # the open speaker, while an answer lasts
+        self.more = False  # the brain is still writing: a pause now is not the end
+        self.on_cut: Callable[[], None] = lambda: None
+        self.tts: Any = None
+        self.person: int | None = None  # which of the natural voices
+        self.for_calls: Any = None  # phone calls stay in English, whatever you speak with it
+        self._lock = threading.Lock()
+        self._making = threading.Lock()
+        self.beat = 0.0  # when it last got anywhere
+
+    @property
+    def speaking(self) -> bool:
+        if not (self.waiting > 0 or self.more):
+            return False
+        if time.monotonic() - self.beat > 20:  # a stuck speaker must never leave it deaf
+            log.warning("The speaker seems stuck, listening anyway")
+            self.stop()
+            return False
+        return True
+
+    def load(self) -> None:
+        import sherpa_onnx as so
+
+        def voice(d: Path) -> Any:
+            if (d / "voice.bin").exists():
+                return so.OfflineTts(so.OfflineTtsConfig(model=so.OfflineTtsModelConfig(
+                    supertonic=so.OfflineTtsSupertonicModelConfig(
+                        **{k: str(d / f"{k}.int8.onnx") for k in ("duration_predictor", "text_encoder", "vector_estimator", "vocoder")},
+                        tts_json=str(d / "tts.json"), unicode_indexer=str(d / "unicode_indexer.bin"), voice_style=str(d / "voice.bin")),
+                    num_threads=max(2, min(4, (os.cpu_count() or 4) // 2)))))
+            return so.OfflineTts(so.OfflineTtsConfig(model=so.OfflineTtsModelConfig(
+                vits=so.OfflineTtsVitsModelConfig(
+                    model=str(next(d.glob("*.onnx"))), tokens=str(d / "tokens.txt"), data_dir=str(d / "espeak-ng-data")),
+                num_threads=2)))
+
+        with self._making:  # never change it halfway through a sentence
+            self.tts, self.person = voice(models.tts()), models.NATURAL.get(models.voice_name())
+        self.for_calls = voice(models.tts(models.CALL_VOICE)) if models.needs_call_voice() else None
+
+    def say(self, text: str) -> None:
+        self.beat = time.monotonic()
+        with self._lock:
+            for s in (part for whole in sentences(text) for part in clauses(whole)):
+                self.waiting += 1
+                self.q.put((self.turn, s))
+
+    def cut(self) -> None:
+        """You interrupted: stop talking, and stop writing the rest of the answer too."""
+        self.stop()
+        self.on_cut()
+
+    def stop(self) -> None:
+        with self._lock:
+            self.more = False
+            if not self.waiting:
+                return
+            self.turn += 1  # everything queued before now is skipped
+            self.waiting = 0
+            self.saying = ""
+        self.emit(type="state", state="idle")
+
+    def sound(self, text: str, plain: bool = False) -> tuple[np.ndarray, int]:
+        speed = float(os.environ.get("ULTRON_SPEED", "1.0"))
+        with self._making:
+            natural = self.person is not None and not (plain and self.for_calls)
+            if natural:
+                import sherpa_onnx as so
+
+                how = so.GenerationConfig()
+                how.sid, how.speed, how.num_steps = self.person, speed, 8
+                how.extra = {"lang": "en" if plain else languages.code()}  # phone calls stay in English
+                audio = self.tts.generate(text, how)
+            else:
+                audio = (plain and self.for_calls or self.tts).generate(text, sid=0, speed=speed)
+        x = np.array(audio.samples, dtype=np.float32)
+        if natural and len(x):  # these are recorded softly
+            x *= min(3.0, 0.8 / max(1e-3, float(np.abs(x).max())))
+        return x if plain else effect(x, audio.sample_rate, 0 if natural else 1), audio.sample_rate  # plain on the phone: easier to follow
+
+    def _make(self) -> None:
+        while True:
+            turn, text = self.q.get()
+            made: Any = None
+            try:
+                if turn == self.turn:
+                    self.beat = time.monotonic()
+                    made = self.sound(text)
+            except Exception as exc:
+                made = exc
+            self.made.put((turn, text, made))
+
+    def run(self) -> None:
+        threading.Thread(target=self._make, daemon=True, name="voice-maker").start()
+        while True:
+            try:
+                turn, text, made = self.made.get(timeout=0.5 if self.out else None)
+            except queue.Empty:  # the answer is over, or the brain is still thinking
+                self._close()
+                continue
+            try:
+                if turn == self.turn and made is not None:
+                    if isinstance(made, Exception):
+                        raise made
+                    self.saying = text
+                    self.lately.append(text)
+                    self.emit(type="state", state="speaking")
+                    self._play(*made, turn)
+            except Exception:
+                log.exception("Couldn't speak")
+                self._close(now=True)
+                self.emit(type="voice_status", text="Can't use the speaker", problem=True)
+            finally:  # whatever happens, never leave the ears closed
+                with self._lock:
+                    finished = turn == self.turn and self.waiting == 1
+                    if turn == self.turn:
+                        self.waiting -= 1
+                    if finished:
+                        self.saying = ""
+                if finished and not self.more:
+                    self.emit(type="state", state="idle")
+
+    def _play(self, audio: np.ndarray, rate: int, turn: int) -> None:
+        import sounddevice as sd
+
+        def ready() -> None:  # one stream for the whole answer: opening it again would shift the echo in time
+            if not self.out or self.rate != rate:
+                self._close()
+                self.out, self.rate = sd.OutputStream(samplerate=rate, channels=1, dtype="float32", latency="low"), rate
+                self.out.start()
+
+        step, heard, volume, failed = rate // 20, echo.to_16k(audio, rate), 1.0, 0
+        ready()
+        for i in range(0, len(audio), step):
+            if turn != self.turn:
+                self._close(now=True)
+                return
+            now = time.monotonic()
+            was, volume = volume, 0.0 if now < self.hush_until else 0.2 if now < self.soft_until else min(1.0, volume + 0.2)
+            fade = lambda x: x * np.linspace(was, volume, len(x), dtype=np.float32)  # noqa: B023,E731
+            self.echo.play(fade(heard[i * RATE // rate:(i + step) * RATE // rate]))
+            piece = fade(audio[i:i + step]).reshape(-1, 1)
+            try:
+                self.out.write(piece)
+            except sd.PortAudioError:  # a headset was switched off, for one: go on with what is there now
+                failed += 1
+                if failed > 2:
+                    raise
+                self._close(now=True)
+                ready()
+                self.out.write(piece)
+            self.beat = time.monotonic()
+
+    def _close(self, now: bool = False) -> None:
+        out, self.out = self.out, None
+        if out:
+            if now:
+                out.abort(ignore_errors=True)
+                self.echo.cut()
+            else:
+                out.stop(ignore_errors=True)  # lets the last of it play
+            out.close(ignore_errors=True)
+
+
+def effect(x: np.ndarray, rate: int, usual: float = 1) -> np.ndarray:
+    """A light metallic edge. ULTRON_FX: 0 is a plain voice, 1 a light one, 2 heavy. Natural voices have none unless asked."""
+    k = float(os.environ.get("ULTRON_FX", usual))
+    if k <= 0 or not len(x):
+        return x
+    out = x.copy()
+    for ms, amount in ((7, 0.28), (13, 0.18)):  # short echoes: a hollow, metal-body sound
+        d = int(rate * ms / 1000)
+        out[d:] += amount * k * x[:-d]
+    buzz = x * np.sin(2 * np.pi * 55 * np.arange(len(x)) / rate, dtype=np.float32)
+    out += 0.2 * k * buzz
+    return (out / max(1.0, float(np.abs(out).max()) / 0.95)).astype(np.float32)

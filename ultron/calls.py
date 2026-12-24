@@ -168,7 +168,7 @@ class Conversation:
     def run(self, wait_for_hello: bool) -> None:
         import numpy as np
 
-        from ultron.voice import BLOCK, SEC, Gain
+        from ultron.listening import BLOCK, SEC, Gain
 
         speech, gain = self.voice.engine.new_vad(), Gain()
         begun = last = time.monotonic()
@@ -236,7 +236,7 @@ class Conversation:
     def _say(self, text: str) -> None:
         self.lines.append(f"Ultron: {text}")
         self.show(text)
-        from ultron.voice import sentences
+        from ultron.speaking import sentences
 
         for s in sentences(text):
             if not self.call.ended.is_set():

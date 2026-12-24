@@ -1,0 +1,660 @@
+"""Ultron's ears: the microphone, its name, what you said, and noticing that you talk over it."""
+
+from __future__ import annotations
+
+import base64
+import collections
+import difflib
+import json
+import logging
+import os
+import queue
+import re
+import tempfile
+import threading
+import time
+from collections.abc import Callable
+from pathlib import Path
+from typing import Any
+
+import numpy as np
+
+from ultron import config, instant, languages, models, settings
+from ultron.voiceid import LINES, SAME, SURE_SECONDS, Owner
+
+log = logging.getLogger("ultron.voice")
+RATE = 16000
+BLOCK = 1280  # 80 ms
+SEC = RATE / BLOCK  # blocks per second
+FOLLOW_UP = 7.0  # after an answer, this long without needing the wake word
+PRE_ROLL = 1.3  # seconds kept from before the wake word fired
+# Words that cut in on their own; anything else needs at least two that aren't Ultron's.
+CUT_IN = {"stop", "wait", "no", "hey", "quiet", "enough", "hold", "sorry", "actually", "okay", "pause", "listen", "excuse"}
+UNLIKE = 0.45  # what is left of the echo is more alike than this; see Echo.likeness
+GAP = (0.45, 0.95)  # seconds after Ultron goes silent: its last sounds have arrived by then, even over Bluetooth
+SCRAPS = {"no", "hey", "okay"}  # but a scrap of echo often sounds like these, so they need a second look
+FILLER = {"mm", "mhm", "hmm", "uh", "um", "ah", "oh", "yeah", "the", "a", "and", "of", "to", "in", "it", "is", "i", "with"}
+
+# Ways the small wake model may hear "Ultron", as its word pieces. It is tuned to be
+# eager; the bigger speech model then decides whether you really said it.
+_NAMES = ["▁ UL T RO N", "▁A L T RO N", "▁ UL T RA N", "▁ UL T RA ▁ON", "▁O L T RO N", "▁ALL ▁T RO N",
+          "▁ UL T RI N", "▁ UL T RU N", "▁E L T RO N"]
+KEYWORDS = "\n".join([*(f"{n} :2.5 #0.1 @ULTRON" for n in _NAMES), "▁ST O P :1.5 #0.25 @STOP"])
+ULTRA_WORDS = {"sound", "sounds", "violet", "clear", "wide", "thin", "light", "high", "low", "marathon", "hd", "pro"}
+
+
+def own_names() -> set[str]:
+    """How the speech model writes "Ultron" when you say it, picked up while learning your voice."""
+    try:
+        return {languages.sound(n) for n in json.loads((config.HOME / "names.json").read_text(encoding="utf-8"))}
+    except (OSError, ValueError, TypeError):
+        return set()
+
+
+def after_name(full: str, tail: str) -> str:
+    """The wake model heard the name, but the text spells it as something else. `tail` is what
+    was said from about then on: keep the part of the full text that it confirms."""
+    a, b = full.split(), tail.split()
+    m = difflib.SequenceMatcher(None, [w.lower().strip(",.?!") for w in a], [w.lower().strip(",.?!") for w in b], autojunk=False)
+    first = next((x for x in m.get_matching_blocks() if x.size), None)
+    rest = " ".join(a[first.a:]).strip(" ,.!?") if first else ""
+    if first and first.a == 0 and not (instant.match(rest) or instant.lookup(rest)):
+        return ""  # no word stands where the name should be: more likely a false alarm
+    return rest
+
+
+def split_wake(text: str, need: float = 0.72) -> tuple[bool, str]:
+    """('Hey Ultron, play music') -> (True, 'play music'). Forgives near misses like 'Altron'
+    or 'Old Tron', but only where someone is being called: at the start of what was said, or
+    of a later sentence. A bare 'ultra' counts as the very first word only. `need` is how
+    close the match must be; the wake model agreeing is a reason to ask for less."""
+    words = [(m.start(), m.end(), languages.sound(m[0])) for m in re.finditer(r"\S+", text)]
+    starts = [0, *(i + 1 for i, w in enumerate(words[:-1]) if text[w[1] - 1] in ".!?।")]
+    best, end, mine = 0.0, 0, own_names()
+    for i in sorted({s + k for s in starts for k in range(3) if s + k < len(words)}):
+        for n in (1, 2):
+            part = words[i:i + n]
+            name = "".join(w[2] for w in part)
+            if len(part) == n and len(name) <= 9 and not (name == "ultra" and (i > 0 or words[1:] and words[1][2] in ULTRA_WORDS)):
+                score = 1.0 if i in starts and name in mine else difflib.SequenceMatcher(None, name, "ultron").ratio()
+                if score > best:
+                    best, end = score, part[-1][1]
+    rest = text[end:].strip(" ,.!?।")
+    # A poor match still counts when a plain command follows: "Aldrin, set a timer for 10 minutes".
+    if best >= need or (best >= 0.5 and rest and (instant.match(rest) or instant.lookup(rest))):
+        return True, rest
+    return False, text.strip()
+
+
+class Gain:
+    """Turns a quiet microphone up, so the models hear every microphone at a similar level."""
+
+    def __init__(self) -> None:
+        self.peak = 0.02
+
+    def __call__(self, block: np.ndarray) -> np.ndarray:
+        rms = float(np.sqrt(np.mean(block * block)))
+        self.peak = max(rms, self.peak * 0.995, 0.003)  # forgets a loud moment over ~20 s
+        return np.clip(block * min(0.07 / self.peak, 20), -1, 1)
+
+
+class Engine:
+    """The four listening models."""
+
+    loaded: Path | None = None
+
+    def __init__(self) -> None:
+        import sherpa_onnx as so
+
+        k = models.kws()
+        kw_file = models.folder() / "keywords.txt"
+        kw_file.write_text(KEYWORDS, encoding="utf-8")
+        p = "epoch-12-avg-2-chunk-16-left-64"
+        self.kws = so.KeywordSpotter(
+            tokens=str(k / "tokens.txt"), encoder=str(k / f"encoder-{p}.int8.onnx"), decoder=str(k / f"decoder-{p}.onnx"),
+            joiner=str(k / f"joiner-{p}.int8.onnx"), keywords_file=str(kw_file), num_threads=1)
+        self.speaker = so.SpeakerEmbeddingExtractor(so.SpeakerEmbeddingExtractorConfig(
+            model=str(models.folder() / models.SPEAKER), num_threads=1))
+        self._one = threading.Lock()  # a phone call and the room can both need this at once
+        self.big: Any = None
+        self.load_language()
+        self._vad = self._make_vad()
+        self.stream = self.kws.create_stream()
+
+    @staticmethod
+    def _make_vad() -> Any:
+        import sherpa_onnx as so
+
+        vad = so.VadModelConfig()
+        vad.silero_vad.model = str(models.folder() / "silero_vad.onnx")
+        vad.silero_vad.min_silence_duration = 0.1
+        vad.silero_vad.min_speech_duration = 0.1
+        vad.sample_rate = RATE
+        return so.VoiceActivityDetector(vad, buffer_size_in_seconds=60)
+
+    def new_vad(self) -> Callable[[np.ndarray], bool]:
+        """A separate "is someone talking" check, for the other end of a phone call."""
+        vad = self._make_vad()
+        return lambda block: self._speech(vad, block)
+
+    def keyword(self, block: np.ndarray) -> str:
+        self.stream.accept_waveform(RATE, block)
+        found = ""
+        while self.kws.is_ready(self.stream):
+            self.kws.decode_stream(self.stream)
+            if hit := self.kws.get_result(self.stream):
+                found = hit
+                self.kws.reset_stream(self.stream)
+        return found
+
+    def is_speech(self, block: np.ndarray) -> bool:
+        return self._speech(self._vad, block)
+
+    @staticmethod
+    def _speech(vad: Any, block: np.ndarray) -> bool:
+        vad.accept_waveform(block)
+        while not vad.empty():  # only the live answer is needed, not its recordings
+            vad.pop()
+        return vad.is_speech_detected()
+
+    def text(self, audio: np.ndarray) -> str:
+        with self._one:
+            s = self.stt.create_stream()
+            pad = np.zeros(RATE // 4, np.float32)  # it misses words that touch the very start or end
+            s.accept_waveform(RATE, np.concatenate([pad, audio, pad]))
+            self.stt.decode_stream(s)
+            return s.result.text.strip()
+
+    def load_language(self) -> None:
+        """The speech model, and a second, larger one for languages the usual one doesn't know."""
+        import sherpa_onnx as so
+
+        w = models.stt()
+        if self.loaded != w:
+            if models.small():
+                new = so.OfflineRecognizer.from_nemo_ctc(model=str(w / "model.int8.onnx"), tokens=str(w / "tokens.txt"), num_threads=2)
+            else:
+                new = so.OfflineRecognizer.from_transducer(
+                    encoder=str(w / "encoder.int8.onnx"), decoder=str(w / "decoder.int8.onnx"), joiner=str(w / "joiner.int8.onnx"),
+                    tokens=str(w / "tokens.txt"), model_type="nemo_transducer", num_threads=max(2, min(4, (os.cpu_count() or 4) // 2)))
+            with self._one:
+                self.stt, self.loaded = new, w
+        if not languages.now().whisper:
+            self.big = None
+            return
+        d = models.whisper()
+        # This version of the library drops letters that are split over two word pieces, which
+        # is most of Hindi. Written as hexadecimal every piece is whole; `full` puts them back.
+        plain = d / "tokens-hex.txt"
+        if not plain.exists():
+            self._spell_out(d / "turbo-tokens.txt", plain)
+        self.big = so.OfflineRecognizer.from_whisper(
+            encoder=str(d / "turbo-encoder.int8.onnx"), decoder=str(d / "turbo-decoder.int8.onnx"), tokens=str(plain),
+            num_threads=max(2, min(4, (os.cpu_count() or 4) // 2)), language=languages.code(), task="transcribe")
+
+    @staticmethod
+    def _spell_out(source: Path, target: Path) -> None:
+        pieces = [line.rsplit(" ", 1) for line in source.read_text(encoding="utf-8").splitlines() if " " in line]
+        fd, tmp = tempfile.mkstemp(dir=target.parent)
+        with os.fdopen(fd, "w", encoding="utf-8") as f:
+            f.write("".join(f"{base64.b64encode(base64.b64decode(t).hex().encode()).decode()} {i}\n" for t, i in pieces))
+        os.replace(tmp, target)  # in one step: another Ultron may be starting too
+
+    def full(self, audio: np.ndarray) -> str:
+        """The request in the chosen language, from the larger model when it needs one."""
+        big = self.big
+        if not big:
+            return self.text(audio)
+        audio = audio[:20 * RATE]  # it takes 30 s at most, and cuts the text short without silence after it
+        after = min(RATE + int(1.1 * len(audio)), 29 * RATE - len(audio))
+        with self._one:
+            s = big.create_stream()
+            s.accept_waveform(RATE, np.concatenate([np.zeros(3 * RATE // 10, np.float32), audio, np.zeros(after, np.float32)]))
+            big.decode_stream(s)
+            letters = re.sub(r"[^0-9a-f]", "", s.result.text)
+        return bytes.fromhex(letters[:len(letters) // 2 * 2]).decode("utf-8", "ignore").strip()
+
+    def voiceprint(self, audio: np.ndarray) -> np.ndarray:
+        s = self.speaker.create_stream()
+        s.accept_waveform(RATE, audio)
+        s.input_finished()
+        v = np.array(self.speaker.compute(s), dtype=np.float32)
+        return v / (np.linalg.norm(v) + 1e-9)
+
+
+class Ears:
+    """Turns blocks of sound into requests.
+
+    say(text, owner): owner is True when the voice matched, False when it was too short to
+    tell, None when Voice ID is off. Voices that don't match never get that far.
+    """
+
+    def __init__(self, engine: Engine, owner: Owner, say: Callable[[str, bool | None], None],
+                 emit: Callable[..., None], mouth: Any):
+        self.e, self.owner, self.say, self.emit, self.mouth = engine, owner, say, emit, mouth
+        self.gain = Gain()
+        self.recent: collections.deque = collections.deque(maxlen=int(PRE_ROLL * SEC))
+        self.speech: collections.deque = collections.deque(maxlen=int(PRE_ROLL * SEC))
+        self.take: list[np.ndarray] | None = None  # the request being recorded
+        self.voiced: list[bool] = []
+        self.levels: list[float] = []  # how loud it really was, before the automatic volume
+        self.recent_levels: collections.deque = collections.deque(maxlen=int(PRE_ROLL * SEC))
+        self.near: list[bool] = []
+        self.need_name = True
+        self.pressed = False  # you asked it to listen with a key or button
+        self.follow_until = 0.0  # in blocks heard, not clock time, so slow computers don't lose it
+        self.n = 0
+        self.was_speaking = False
+        self.quiet_until = 0.0
+        self.next_look = 0.0
+        self.was_someone = False
+        self.level, self.hiss = 0.0, 0.01
+        self.gap: list[bool] = []  # whether there was speech in the current gap
+        self.gap_from = self.next_gap = self.sure_until = 0.0
+        self.still, self.gap_wait = 0, 2.0
+        self.unlike = 0  # blocks in a row that didn't move with the echo
+        self.maybe = 0.0  # when words that weren't Ultron's were first heard over it
+        self.heard: set[str] = set()  # those words
+        self.echo = getattr(mouth, "echo", None)
+        self.lessons: list[np.ndarray] | None = None  # voiceprints while learning a voice
+
+    def feed(self, raw: np.ndarray, when: float | None = None) -> None:
+        self.n += 1
+        self.level = float(np.sqrt(np.mean(raw * raw)))
+        self.hiss = max(1e-5, min(self.level, self.hiss * 1.005))  # the quietest it gets here
+        if self.echo:
+            raw = self.echo.clean(raw, time.monotonic() if when is None else when)
+        block = self.gain(raw)
+        self.recent_levels.append(float(np.sqrt(np.mean(raw * raw))))
+        talking = self.e.is_speech(block)
+        if self.mouth.speaking:
+            self.was_speaking = True
+            self._interrupted(block, talking)
+            return
+        if self.was_speaking:  # let the room's echo die down, then listen for a follow-up
+            self.was_speaking = False
+            self.next_gap, self.gap_wait = 0.0, 2.0
+            self.recent.clear()
+            self.speech.clear()
+            self.follow_until = self.n + FOLLOW_UP * SEC
+            self.quiet_until = self.n + 0.3 * SEC
+        if self.n < self.quiet_until:
+            return
+        self.recent.append(block)
+        self.speech.append(talking)
+        if self.take is not None:
+            self._record(block, talking)
+            return
+        hit = self.e.keyword(block)
+        if self.lessons is not None:
+            if talking:
+                self._begin(need_name=False)
+        elif hit == "ULTRON":
+            self._begin(need_name=True)
+        elif talking:
+            follow_up = self.n < self.follow_until
+            self._begin(need_name=not follow_up, shown=follow_up)
+
+    def _interrupted(self, block: np.ndarray, talking: bool) -> None:
+        """Ultron is talking. Its name and "stop" cut in, and so does simply talking over it."""
+        self.recent.append(block)
+        self.speech.append(talking and (not self.echo or self.echo.someone or self.was_someone or time.monotonic() < self.sure_until))
+        self.was_someone = bool(self.echo and self.echo.someone)  # a quiet voice comes and goes
+        if self.lessons is not None:
+            return
+        hit = self.e.keyword(block)
+        now = self.mouth.saying.lower()
+        if not hit and self.echo:
+            self._talked_over(talking)
+            return
+        if not hit and not self.owner.known:
+            hit = self._named_over_speech()
+        if hit and hit.lower() not in now:
+            log.info("Interrupted by %r", hit)
+            self.mouth.cut()
+            self.was_speaking = False
+            if hit == "ULTRON":
+                self._begin(need_name=True)
+            return
+        if self.owner.known and self.n % 5 == 0 and len(self.recent) == self.recent.maxlen and sum(self.speech) > SEC:
+            if self.owner.match(self.e.voiceprint(np.concatenate(self.recent))) >= self.owner.limit:
+                log.info("Interrupted by the owner talking")
+                self.mouth.cut()
+                self.was_speaking = False
+                self._begin(need_name=False)
+
+    def _talked_over(self, talking: bool) -> None:
+        """Its own voice has been taken out of the sound, so speech that is left should be yours.
+        The words settle it: what is left of the echo says what Ultron is saying."""
+        voiced = sum(self.speech) / SEC
+        like = self.echo.likeness()
+        # A quiet voice under the echo rarely passes for speech, but what is left stops moving with the echo.
+        self.unlike = self.unlike + 1 if like < UNLIKE else 0
+        maybe = sum(list(self.speech)[-4:]) >= 3
+        someone = self._gap(talking, maybe or self.unlike >= 3)
+        if maybe:  # maybe you: speak softly until it is clear, as people do
+            self.mouth.soft_until = time.monotonic() + 1.0
+        if time.monotonic() < self.next_look or not someone and (voiced < 0.3 or sum(list(self.speech)[-5:]) < 3):
+            return
+        audio, began = np.concatenate(self.recent), time.monotonic()
+        words = re.findall(r"[^\W\d_]+", self.e.text(audio).lower())
+        self.next_look = time.monotonic() + 1.5 * (time.monotonic() - began)
+        mine = set(re.findall(r"[^\W\d_]+", " ".join(self.mouth.lately).lower()))
+        new = [w for w in words if len(w) > 1 and w not in FILLER and w not in mine and not difflib.get_close_matches(w, mine, 1, 0.7)]
+        asked = [w for w in new if self._is_name(w) or (w in CUT_IN and (w not in SCRAPS or like < 0.4 and self._twice(w)))]
+        if self.e.big:  # it can't spell your language, so go by how much more there is than echo
+            if voiced < 0.6:
+                return
+        elif not asked:
+            told = [w for w in words if w not in FILLER and len(w) > 1]
+            if someone and any(len(w) > 2 for w in new):
+                like = 0.0  # heard while Ultron was silent: these are a person's words
+            if like < 0.4 and len(new) == 1 and new[0] in SCRAPS:
+                self.maybe, self.heard = time.monotonic(), set(new)
+                self.soft_look()
+                return
+            if like > 0.5 or len(new) < (1 if someone else 2) or len(new) < 0.5 * len(told):
+                self.maybe = 0.0
+                return
+            clear = someone or like < 0.25 and len(new) >= 3 and len(new) >= 0.75 * len(told)
+            again = any(len(w) > 2 and self._twice(w) for w in new)
+            if not clear and not again:  # a word or two, or mixed with Ultron's own. Look again while it
+                # speaks softly: a scrap of echo won't be heard as the same word twice.
+                self.maybe, self.heard = time.monotonic(), set(new)
+                self.soft_look()
+                return
+        if self.owner.known and not asked:
+            if voiced < 0.8:
+                return  # too little to know a voice by; there will be more in a moment
+            if self.owner.match(self.e.voiceprint(audio)) < self.owner.limit - 0.1:  # talking over each other blurs it
+                self.next_look += 0.5
+                return
+        log.info("Interrupted: you said %r", " ".join(words))
+        self.mouth.cut()
+        self.was_speaking = False
+        self._begin(need_name=False)
+
+    @staticmethod
+    def _is_name(word: str) -> bool:
+        return len(word) <= 8 and difflib.SequenceMatcher(None, word, "ultron").ratio() >= 0.8
+
+    def _twice(self, word: str) -> bool:
+        return word in self.heard and time.monotonic() - self.maybe < 1.5
+
+    def _gap(self, talking: bool, suspicious: bool) -> bool:
+        """Under Ultron's own voice a quiet one can't be told from echo. So when in doubt it does what people
+        do: it stops for a moment and listens. Echo is gone then; a person isn't. True for a while
+        after somebody was heard in such a gap."""
+        now = time.monotonic()
+        if self.gap_from <= now < self.gap_from + GAP[1]:
+            sound = self.level > 4 * self.hiss  # the detector goes on for a moment after sound ends
+            self.still = 0 if sound else self.still + 1
+            if now >= self.gap_from + GAP[0]:
+                self.gap.append(talking and sound)
+            if self.still >= 2:  # the room went quiet, so that was only echo: go straight on
+                self.mouth.hush_until = self.gap_from = 0.0
+                self.next_gap = now + self.gap_wait
+                self.gap_wait = min(8.0, self.gap_wait * 1.5)  # don't keep stopping for nothing
+            elif len(self.gap) >= 5 and sum(self.gap) >= 4:
+                self.sure_until, self.next_look = now + 1.5, 0.0
+                for i in range(1, min(len(self.gap), len(self.speech)) + 1):
+                    self.speech[-i] = True
+                self.mouth.soft_until, self.mouth.hush_until = now + 1.5, 0.0
+                self.gap_from, self.next_gap = 0.0, now + 1.5 + self.gap_wait
+                self.gap_wait = min(8.0, self.gap_wait * 1.5)  # a TV would otherwise stop it again and again
+        elif suspicious and now >= max(self.next_gap, self.sure_until):
+            self.gap_from, self.gap, self.still = now, [], 0
+            self.mouth.hush_until = now + GAP[1]
+            self.next_gap = now + GAP[1] + self.gap_wait
+        return now < self.sure_until
+
+    def soft_look(self) -> None:
+        self.mouth.soft_until = time.monotonic() + 1.0
+        self.next_look = max(self.next_look, time.monotonic() + 0.3)
+
+    def _named_over_speech(self) -> str:
+        """The wake model struggles while Ultron's own voice is in the room; the bigger one
+        doesn't. It rests twice as long as it works, so a slow computer keeps up."""
+        if time.monotonic() < self.next_look or len(self.recent) < self.recent.maxlen or not any(self.speech):
+            return ""
+        began = time.monotonic()
+        words = re.findall(r"[a-z]+", self.e.text(np.concatenate(self.recent)).lower())
+        self.next_look = time.monotonic() + 2 * (time.monotonic() - began)
+        if any(map(self._is_name, words)):
+            return "ULTRON"
+        return "STOP" if "stop" in words else ""
+
+    def _begin(self, need_name: bool, shown: bool = True) -> None:
+        """Start recording. Not `shown`: someone is talking, maybe not to us, so the island
+        stays closed. The wake model may still open it, and _finish has the last word."""
+        self.take, self.voiced = list(self.recent), list(self.speech)
+        self.levels = (list(self.recent_levels)[-len(self.take):] if self.take else [])
+        self.near = list(self.voiced)  # like voiced, but only the main voice
+        self.need_name, self.shown = need_name, shown
+        self.started = len(self.take) if shown else 0
+        self.follow_until = 0
+        self.jumped = self.peeked = self.pressed = self.deep = False
+        if shown:
+            self.emit(type="state", state="listening")
+
+    def listen(self) -> None:
+        """Listen now, without the name."""
+        self.recent.clear()
+        self.speech.clear()
+        self.was_speaking, self.quiet_until, self.lessons = False, 0, None
+        self._begin(need_name=False)
+        self.pressed = True
+
+    def _keep_last(self, n: int) -> None:
+        self.take, self.voiced, self.near, self.levels = self.take[-n:], self.voiced[-n:], self.near[-n:], self.levels[-n:]
+
+    def _record(self, block: np.ndarray, talking: bool) -> None:
+        self.voiced.append(talking)
+        # A TV or other people never fall silent, so "finished talking" means the main
+        # voice stopped: anything far quieter than it is background.
+        loud, levels = self.recent_levels[-1], self.levels[-int(6 * SEC):]
+        # Someone close speaks up over steady background talk: start again there. (Your own
+        # pause after "Ultron" isn't that: a pause has no talk in it.)
+        steady = sum(self.voiced[-int(SEC):]) > 0.8 * SEC
+        if self.need_name and len(self.take) > SEC and loud > 2.5 * np.median(levels) and talking and not self.jumped and (steady or not self.shown):
+            self._keep_last(int((0.3 if steady else PRE_ROLL) * SEC))
+            self.jumped, self.started = True, 0
+        if levels and loud < 0.35 * np.percentile(levels, 90):
+            talking = False
+        self.take.append(block)
+        self.levels.append(loud)
+        self.near.append(talking)
+        if (self.need_name or not self.shown) and self.e.keyword(block) == "ULTRON":
+            if len(self.take) > (2.5 if self.shown else 4) * SEC:  # deep into other talk: keep only the end of it
+                self._keep_last(int(PRE_ROLL * SEC))
+                self.deep = True
+            if not self.shown:
+                self.emit(type="state", state="listening")
+            self.shown, self.started = True, len(self.take)
+        elif self.shown:
+            self.emit(type="level", value=round(min(1.0, float(np.sqrt(np.mean(block * block))) * 6), 2))
+        after = self.near[self.started:]
+        silent = next((i for i, v in enumerate(reversed(self.near)) if v), len(self.near))
+        # Just the name and then a pause: wait longer for the request itself. A short one
+        # ("open maps") looks the same by length, so read it once per pause to tell.
+        spoke = not self.shown or sum(after) > 0.8 * SEC or (not self.need_name and (any(after) or not self.pressed))
+        if talking:
+            self.peeked = False
+        elif not spoke and self.need_name and silent > 0.8 * SEC and not self.peeked:
+            self.peeked = True
+            spoke = bool(split_wake(self.e.text(np.concatenate(self.take)), 0.65)[1])
+        if silent > (0.8 if spoke else 3.5) * SEC or len(after) > (15 if self.shown else 8) * SEC:
+            audio, voiced = np.concatenate(self.take), sum(self.voiced) / SEC
+            # Where the name ended, if the wake model heard it near the start of what was said.
+            early = self.shown and self.need_name and self.started and not self.deep and sum(self.voiced[:self.started]) < 1.6 * SEC
+            self.name_at = max(0, self.started - 1) * BLOCK if early else None
+            self.take = None
+            self.recent.clear()
+            self.speech.clear()
+            self._finish(audio, voiced)
+
+    def _finish(self, audio: np.ndarray, voiced: float) -> None:
+        if self.lessons is not None:
+            self._lesson(audio, voiced)
+            return
+        shown = self.shown
+        long = not shown and len(audio) > 6 * RATE
+        text = self.e.text(audio[:4 * RATE] if long else audio)
+        # The usual model garbles a language it doesn't know, so there it only sorts out what
+        # is surely not for us, and the larger one decides.
+        if not shown and not split_wake(text, 0.45 if self.e.big else 0.72)[0]:
+            return  # people talking to each other: not logged, not shown, forgotten
+        read = ""
+        if self.e.big and not shown:
+            read = self.e.full(audio[:4 * RATE] if long else audio)
+            if not split_wake(read)[0]:
+                return
+        if long:
+            text = self.e.text(audio)
+        named, request = split_wake(text, 0.65 if shown else 0.72)
+        if self.e.big and re.search(r"\w", text):  # the usual model heard speech; now read it in your language
+            lookalike = not named and re.search(r"\bultra", text, re.I)  # "ultrasound": it does know that one
+            text = read if read and not long else self.e.full(audio)
+            again, request = split_wake(text, 0.5 if named else 0.65)
+            named = named or (again and not lookalike)
+        if shown and not named and (clear := list(re.finditer(r"\b[ua]ltr[oau]n\b[,.!?]*", text, re.I))):
+            named, request = True, text[clear[-1].end():].strip(" ,.!?")  # after somebody else's words
+        if shown and self.need_name and not named and self.name_at is not None and not self.e.big:
+            request = after_name(text, self.e.text(audio[self.name_at:]))
+            before = text[:text.rfind(request)].lower()  # stands where the name was said
+            named = len(request.split()) > 1 and len(before.split()) <= 3 and not re.search(r"\bultra", before)
+            request = request if named else text
+        known = self.owner.known and not self.pressed  # whoever presses the key is at your computer
+        score = self.owner.match(self.e.voiceprint(audio)) if known else None
+        log.info("Heard %r (named: %s, voice match: %s, %.1f s)", text, named, score and round(score, 2), voiced)
+        me = score is not None and self.owner.is_me(score, voiced)
+        if score is not None and not me and voiced >= SURE_SECONDS:
+            log.info("Ignored: not the owner's voice")
+            if shown or named:
+                self.emit(type="missed", text="That didn't sound like you")
+                return
+        elif self.need_name and not named and (score is None or not me):
+            log.info("Ignored: that wasn't my name")
+            self.emit(type="missed", text="Didn't catch that")
+            return
+        elif not re.search(r"\w", request) or re.fullmatch(r"[\[(].*[\])]", request):
+            if self.need_name:  # only the name: stay open for the request
+                self.follow_until = self.n + FOLLOW_UP * SEC
+                self.emit(type="state", state="listening")
+                return
+        else:
+            sure = None if score is None else me and voiced >= SURE_SECONDS
+            if not shown:
+                self.emit(type="state", state="listening")
+            self.say(request, sure)
+            return
+        self.emit(type="state", state="idle")
+
+    # -- learning a voice -----------------------------------------------------
+
+    def learn(self) -> None:
+        self.lessons, self.take, self.names = [], None, set()
+        self._next_line("Read this out loud so I know your voice.")
+
+    def cancel_learning(self) -> None:
+        if self.lessons is not None:
+            self.lessons = self.take = None
+            self.emit(type="enroll", step=0)
+
+    def _next_line(self, intro: str) -> None:
+        i = len(self.lessons)
+        self.emit(type="enroll", step=i + 1, total=len(LINES), line=LINES[i], hint=intro)
+
+    def _lesson(self, audio: np.ndarray, voiced: float) -> None:
+        new = self.e.voiceprint(audio)
+        self.emit(type="state", state="idle")
+        if voiced < 1.5:
+            self._next_line("That was a little short. Once more?")
+        elif self.lessons and float(new @ self.lessons[0]) < SAME:
+            self._next_line("That sounded different. Once more, just you?")
+        else:
+            self.lessons.append(new)
+            text, verb = self.e.text(audio), LINES[len(self.lessons) - 1].split()[1].lower()
+            before = re.split(rf"\b{re.escape(verb)}", text.lower().replace("\u2019", "'"), maxsplit=1)
+            name = re.sub(r"\W", "", before[0])
+            if len(before) == 2 and 4 <= len(name) <= 11:
+                self.names.add(name)
+            if len(self.lessons) < len(LINES):
+                self._next_line("Good. Now this one.")
+                return
+            self.owner.learn(self.lessons)
+            (config.HOME / "names.json").write_text(json.dumps(sorted(self.names)), encoding="utf-8")
+            self.lessons = None
+            self.emit(type="enroll", step=0)
+            self.emit(type="alert", title="Voice ID", text="Got it. I'll only answer you now.",
+                      speech="Got it. I'll only answer you now.")
+
+
+def pick_mic() -> int | None:
+    """The chosen microphone (tray menu, else ULTRON_MIC), or the system's default."""
+    want = (settings.load()["mic"] or os.environ.get("ULTRON_MIC", "")).lower()
+    if want:
+        for i, name in _mics():
+            if want in name.lower():
+                return i
+        log.warning("No microphone matches %r; using the default", want)
+    return None
+
+
+def _mics() -> list[tuple[int, str]]:
+    """Windows lists every microphone once per sound system: keep the default system's."""
+    import sounddevice as sd
+
+    try:
+        api = sd.query_hostapis(sd.default.hostapi)["name"] if sd.default.hostapi >= 0 else None
+        found = [(i, d["name"]) for i, d in enumerate(sd.query_devices())
+                 if d["max_input_channels"] > 0 and (api is None or sd.query_hostapis(d["hostapi"])["name"] == api)]
+    except Exception:
+        log.warning("Couldn't list the microphones", exc_info=True)
+        return []
+    return list({name: (i, name) for i, name in reversed(found)}.values())[::-1]
+
+
+class Microphone:
+    """Blocks of 16 kHz sound. Recording happens on its own thread, so a busy moment in
+    the speech models can't make it drop what you are saying."""
+
+    def __init__(self) -> None:
+        import sounddevice as sd
+
+        self.q: queue.Queue = queue.Queue(maxsize=int(30 * SEC))
+        self.device = pick_mic()
+        info = sd.query_devices(self.device, "input")
+        self.name = info["name"]
+        self.rest = np.zeros(0, np.float32)
+        try:
+            self.rate = RATE
+            self.stream = self._open(sd)
+        except Exception:  # some devices only record at their own rate
+            self.rate = int(info["default_samplerate"])
+            self.stream = self._open(sd)
+        self.stream.start()
+
+    def _open(self, sd: Any) -> Any:
+        return sd.InputStream(samplerate=self.rate, device=self.device, channels=1, dtype="float32",
+                              blocksize=int(self.rate * BLOCK / RATE), callback=self._heard)
+
+    def _heard(self, data: np.ndarray, _frames: int, _time: Any, _status: Any) -> None:
+        try:
+            self.q.put_nowait((data[:, 0].copy(), time.monotonic()))
+        except queue.Full:
+            pass
+
+    def read(self) -> np.ndarray:
+        while len(self.rest) < BLOCK:
+            x, self.when = self.q.get(timeout=3)  # nothing for 3 s means the device is gone
+            if self.rate != RATE:
+                n = round(len(x) * RATE / self.rate)
+                x = np.interp(np.linspace(0, len(x) - 1, n), np.arange(len(x)), x).astype(np.float32)
+            self.rest = np.concatenate([self.rest, x])
+        block, self.rest = self.rest[:BLOCK], self.rest[BLOCK:]
+        self.ended = self.when - len(self.rest) / RATE  # the moment this block ended
+        return block
+
+    def close(self) -> None:
+        self.stream.close(ignore_errors=True)
