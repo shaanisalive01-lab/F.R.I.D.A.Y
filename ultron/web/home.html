@@ -39,6 +39,7 @@
   li.check { display: grid; grid-template-columns: 1fr auto; gap: 2px 12px; padding: 12px 0; border-top: 1px solid var(--lift); } li.check:first-child { border: 0; }
   li.check em { font-style: normal; color: var(--dim); } li.check em.working { color: #7ed492; } li.check em.not-working { color: #ff8f7d; }
   li.check p { grid-column: 1 / -1; margin: 0; color: var(--dim); } li.check p.fix { color: var(--ink); }
+  pre { white-space: pre-wrap; overflow-wrap: anywhere; font: 13px/1.5 Consolas, ui-monospace, monospace; background: var(--card); border-radius: 14px; padding: 16px; max-height: 420px; overflow: auto; }
   li.fact:first-child { border: 0; } li.fact span { flex: 1; overflow-wrap: anywhere; } li.fact small { color: var(--dim); }
   form.add { display: flex; gap: 8px; margin-bottom: 14px; } form.add input { flex: 1; }
   label.check { display: flex; gap: 10px; align-items: center; margin-bottom: 18px; } label.check input { min-height: 0; width: 18px; height: 18px; accent-color: var(--core); }
@@ -49,7 +50,7 @@
 <body>
 <main>
   <nav role="tablist">
-    <button role="tab" data-tab="modes">Modes</button><button role="tab" data-tab="memory">Memory</button><button role="tab" data-tab="ai">AI</button><button role="tab" data-tab="check">Check</button>
+    <button role="tab" data-tab="modes">Modes</button><button role="tab" data-tab="memory">Memory</button><button role="tab" data-tab="ai">AI</button><button role="tab" data-tab="check">Check</button><button role="tab" data-tab="report">Report</button>
   </nav>
 
   <section id="modes">
@@ -95,6 +96,13 @@
     <p class="about">Tries every part. It plays a short tone and opens WhatsApp and Phone Link to look at them. It never sends a message or makes a call.</p>
     <div class="row"><button class="main" id="runCheck">Check now</button></div>
     <ul id="checks" aria-live="polite"></ul>
+  </section>
+
+  <section id="report" hidden>
+    <h1>Problem report</h1>
+    <p class="about">This is everything in it. It leaves out what you said, names, numbers, emails, file contents and keys. Read it, then save it to share it with someone who can help. Nothing is sent. For a fuller report, run the check first.</p>
+    <pre id="reportText" tabindex="0" aria-label="The report"></pre>
+    <div class="row"><button class="main" id="saveReport" disabled>Save the report</button><button id="freshReport">Refresh</button></div>
   </section>
   <p id="error" role="status" hidden></p>
 </main>
@@ -226,7 +234,22 @@ $('keyForm').onsubmit = async (e) => {
   if (await talk({ do: 'save key', provider: $('provider').value, key: $('key').value })) { $('key').value = ''; say('It works.'); }
 };
 
+async function makeReport() {
+  try {
+    const r = await fetch('/report', { headers: { 'X-Ultron-Token': token } });
+    if (!r.ok) throw new Error();
+    $('reportText').textContent = (await r.json()).text;
+    $('saveReport').disabled = false;
+  } catch { say('I could not make the report. Restart Ultron and try again.'); }
+}
+$('freshReport').onclick = makeReport;
+$('saveReport').onclick = () => { // exactly the text you just read
+  const url = URL.createObjectURL(new Blob([$('reportText').textContent], { type: 'text/plain' }));
+  el('a', { href: url, download: 'ultron-problem-report.txt' }).click();
+  setTimeout(() => URL.revokeObjectURL(url), 60000);
+};
 function show(tab) {
+  if (tab === 'report') makeReport();
   for (const b of document.querySelectorAll('[data-tab]')) {
     b.ariaSelected = b.dataset.tab === tab;
     $(b.dataset.tab).hidden = b.dataset.tab !== tab;
@@ -246,7 +269,7 @@ $('runCheck').onclick = async () => {
   $('runCheck').disabled = false;
   $('runCheck').textContent = 'Check again';
 };
-show(['modes', 'memory', 'ai', 'check'].includes(first) ? first : 'modes');
+show(['modes', 'memory', 'ai', 'check', 'report'].includes(first) ? first : 'modes');
 talk();
 addEventListener('focus', () => $('editor').hidden && talk());
 </script>

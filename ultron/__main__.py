@@ -29,6 +29,9 @@ def main() -> None:
         level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s: %(message)s", datefmt="%H:%M:%S",
         handlers=[logging.StreamHandler(),
                   RotatingFileHandler(config.HOME / "ultron.log", maxBytes=500_000, backupCount=1, encoding="utf-8")])
+    from ultron.report import errors
+
+    logging.getLogger().addHandler(errors)
     for name in ("httpx", "httpx2", "mcp"):
         logging.getLogger(name).setLevel(logging.WARNING)
     config.load_env()
