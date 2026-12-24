@@ -11,14 +11,19 @@ Say "Ultron", ask, and it answers. When there's an obvious next step, it has it 
   song that's playing and your timer; hover for the buttons. When both are on, one drops off as a bubble: click it to swap.
 - **Next steps.** After helping, it can offer one prepared follow-up. Say "yes" to take it.
   Turn the same kind down three times in a row and it stops offering it.
-- **Messages.** "Tell Rahul I'm running late" drafts a WhatsApp message you can edit. After your
-  yes it opens the chat in the WhatsApp app for Windows and presses send, but only once it has read your exact words
-  in the message box. Without the app it opens WhatsApp Web and you press send. Email is sent directly after your yes.
+- **Messages.** "Tell Rahul I'm running late" drafts a WhatsApp message you can edit. When you click
+  Send it opens the chat in the WhatsApp app for Windows and presses send, but only once it has read your exact words
+  in the message box. Without the app it opens WhatsApp Web and you press send. Email is sent directly after your click.
 - **Memory.** It remembers what you tell it, and notices lasting things in what you say ("I study at night").
   See, add and delete all of it under **What Ultron knows about me** in the tray.
 - **Voice, all on your computer.** Wake word, speech to text, Voice ID and speech run locally.
   Say "learn my voice" and it answers only you. Interrupt it any time with "Ultron" or "stop";
-  or just start talking: it lowers its voice, stops, and listens.
+  or just start talking. When it isn't sure somebody is talking, it goes quiet for about a third of a second to listen,
+  which you may notice when your speakers are loud.
+- **Risky actions need a click.** Sending, calling, deleting, closing an app and pressing buttons like "Pay" or "Send"
+  wait for a click on the island. A spoken yes isn't enough, because a voice can be misheard or imitated.
+- **Backup AI.** Save keys for several providers and choose their order in the **AI** tab. If one is busy, broken or too
+  slow, the next one takes over, and an action that already ran is never run again.
 - **Quick, honest replies.** It starts talking while the AI is still writing. If the AI claims it did
   something no tool did, you never hear the claim: it has to do it or admit it couldn't. Weather
   and news are looked up first, not guessed.
@@ -62,6 +67,31 @@ Ultron then has an icon on your desktop and opens when Windows starts. Untick **
 Updates download by themselves and are put in place when you quit, or at once with **Restart to update** in the tray.
 Other settings go in the settings file, which **Open the settings file** in the tray opens.
 
+## If something doesn't work
+
+**If Ultron doesn't open,** a window says why; send a picture of it. What it said while starting is in `.ultron\start.log` in your user folder.
+
+**Check Ultron** in the tray tries the microphone, speaker, AI keys, screen reading, WhatsApp, Phone Link and music. It says
+what is working, not working or not installed, and how to fix it. It never sends a message or makes a call.
+
+**Save a problem report** in the tray makes a text file that is safe to share: versions, switches, check results and errors, without
+what you said, names, numbers, emails, file contents or keys. You read it before you save it. Don't share `ultron.log`
+instead: that one holds what you said.
+
+**Light mode** in the tray is for slower laptops. It uses smaller models and looks around less often. Measured on one computer
+(two processor cores for the models):
+
+| | Normal | Light |
+|---|---|---|
+| Memory for hearing and speaking | 1160 MB | 460 MB |
+| Time to understand a short request | 0.6 s | 0.2 s |
+| Time until the first sentence is ready | 1.2 s | 0.2 s |
+| Words it gets wrong, clear recording | 2 to 3 in 100 | 3 to 4 in 100 |
+| Words it gets wrong, echo and noise | 9 to 10 in 100 | 16 to 20 in 100 |
+
+The voice in light mode is one of the older, more robotic ones. The small listening model knows only English, so in other
+languages light mode saves less. The first time, it downloads about 170 MB.
+
 ## Modes
 
 **By clicking:** tray icon → **Modes → Add or change modes…**. Start from study, gaming or night mode, or make your own.
@@ -99,7 +129,25 @@ GOOGLE_CALENDAR_ICS=
 ```
 
 Leave out lines you don't use. With no key, Ultron uses a local [Ollama](https://ollama.com) model
-(`ollama pull qwen3.5:2b`).
+(`ollama pull qwen3.5:2b`). It is also the last backup when every provider fails. With `ULTRON_PROVIDER=ollama` nothing goes to a provider at all.
+
+Then start it:
+
+```bash
+cd shell && npm start
+```
+
+The first start also puts an Ultron icon on your desktop (Windows) and opens it with Windows, so you need this only once.
+Quit the installed Ultron first if you have both; only one can run at a time.
+
+Say "Ultron", press **Ctrl+Shift+U** to talk without the name, or **Ctrl+Shift+Space** to type. The first start downloads
+the speech models (about 700 MB); the island shows how far it is.
+
+To try it in a browser without the desktop window, run this and open the link it prints:
+
+```bash
+uv run ultron --no-voice
+```
 
 **Calendar.** On a computer, open [Google Calendar](https://calendar.google.com) → Settings → your calendar
 under "Settings for my calendars" → "Integrate calendar" → copy **Secret address in iCal format** into
@@ -128,7 +176,7 @@ ULTRON_SIP_PASSWORD=
 ULTRON_SIP_NUMBER=
 ```
 
-It always starts by saying it is an AI assistant taking notes. Each call it makes waits for your yes,
+It always starts by saying it is an AI assistant taking notes. Each call it makes waits for your click,
 it can't agree to payments, and it never dials short or emergency numbers. If someone calls that
 number and you don't react for 15 seconds, it answers and takes a message; ask "who called?" later.
 To cover your mobile too, forward missed calls to it. Turn it off with "Help with my calls" in the tray.
@@ -164,21 +212,6 @@ them, make you register your own app with them first, or have no official server
 Choose one under **Language** in the tray. The natural voices speak all of them. Hindi also needs a larger
 speech model (about 560 MB, and roughly 1.5 GB more memory), and takes a few seconds longer to understand you.
 You still call it "Ultron". Buttons, and commands that skip the AI, stay in English, and so do phone calls.
-
-```bash
-cd shell && npm start
-```
-
-The first start also puts an Ultron icon on your desktop (Windows) and opens it with Windows, so you need this only once.
-
-Say "Ultron", press **Ctrl+Shift+U** to talk without the name, or **Ctrl+Shift+Space** to type. The first start downloads
-the speech models (about 700 MB); the island shows how far it is.
-
-To try it in a browser without the desktop window, run this and open the link it prints:
-
-```bash
-uv run ultron --no-voice
-```
 
 ## If it doesn't hear you
 
@@ -219,7 +252,10 @@ set `ULTRON_PILOT_MODEL` to use a stronger one just for this.
 | `ultron/brain.py` | One request in, one answer out; cards that wait for your yes |
 | `ultron/tools.py` | Everything it can do. Add a function with `@tool` to teach it more |
 | `ultron/instant.py` | Commands that skip the AI |
-| `ultron/voice.py` | Wake word, speech to text, Voice ID, speaking, interrupting |
+| `ultron/voice.py` | Joins hearing and speaking to the rest |
+| `ultron/listening.py` | Microphone, wake word, speech to text, and noticing that you talk over it |
+| `ultron/speaking.py` | Turning answers into sound |
+| `ultron/voiceid.py` | Knowing your voice |
 | `ultron/echo.py` | Taking its own voice out of the microphone, so you can talk over it |
 | `ultron/models.py` | Downloads the speech models once and checks them |
 | `ultron/screen.py` | Windows: moving windows, reading controls, mouse and keyboard |
@@ -238,6 +274,9 @@ set `ULTRON_PILOT_MODEL` to use a stronger one just for this.
 | `ultron/booking.py` | Finding a booking page or phone number |
 | `ultron/calls.py` | Your phone, Ultron's own calls, and noticing incoming ones |
 | `ultron/sip.py` | The internet phone line |
+| `ultron/llm.py` | Talking to your AI providers, and going on to the next one |
+| `ultron/checks.py` | Check Ultron |
+| `ultron/report.py` | The problem report |
 | `ultron/server.py` | Local server and WebSocket |
 | `ultron/web/island.html` | The island |
 | `ultron/web/home.html` | The window for modes, memory and your AI key |
@@ -251,25 +290,25 @@ To build one yourself: `npm run bundle && npm run dist` in `shell`.
 
 ## Privacy and safety
 
-- Audio stays on your computer. The text of a request goes to the AI model you chose.
-- Messages, emails and new contacts always wait for your yes, enforced in code and not by the AI.
-- On screen, sending, buying, deleting, installing and similar steps wait for your yes, each time. It
+- Audio stays on your computer. The text of a request goes to the AI model you chose, and to your next provider if that one fails.
+- Messages, emails and calls always wait for your click, enforced in code and not by the AI.
+- On screen, sending, buying, deleting, installing and similar steps wait for your click, each time. It
   recognises these by the names of buttons, so watch it with anything important. It never types
   passwords or card numbers, and stays out of terminals, password managers and banking windows.
 - To use an app, the names of the controls and text in that window go to your AI model. The tray menu can turn this off.
-- A picture of a window is taken only after your yes, and only of the window named on the card. With Gemini, OpenAI or
+- A picture of a window is taken only after your click, and only of the window named on the card. With Gemini, OpenAI or
   Claude it goes to them; otherwise a local Ollama model looks at it and it stays on your computer.
   `ULTRON_VISION_MODEL` picks another model from your provider.
 - The index of your files stays in `~/.ultron/files.db`. Only the few passages that match a question go to your AI model.
   Files with names like "passwords" are skipped, and so are ones that exist only in the cloud.
 - What you send through Telegram passes through Telegram's servers, like any bot chat.
-- Connected apps get what you ask them to do. Anything an app doesn't mark as read-only waits for your yes, each time.
+- Connected apps get what you ask them to do. Anything an app doesn't mark as read-only waits for your click, each time.
   Sign-ins are kept in `~/.ultron/apps`.
 - When Ultron talks on the phone, speech is turned to text on your computer; the text goes to your AI model
   and is saved in `~/.ultron/ultron.db`. No sound is recorded. Calls between you and the provider are not
   encrypted. Your name and number are given to restaurants you book.
 - Calendar entries and the start of unread emails also go to your AI model when you ask about them.
-- After a web search, an email, a file, a connected app or anything read on screen, anything that would change something also needs your yes, so a stranger's text
+- After a web search, an email, a file, a connected app or anything read on screen, anything that would change something also needs your click, so a stranger's text
   can't make Ultron act.
 - What it learns about you stays in `~/.ultron/ultron.db`; the facts are sent to your AI model along with requests. After a chat,
   your own words from it are sent there once more to look for lasting facts. It never learns from web pages, emails, files or the
@@ -280,11 +319,12 @@ To build one yourself: `npm run bundle && npm run dist` in `shell`.
 - Questions about news, scores or prices go to a web search. Ones that mention you or your
   messages are never searched automatically.
 - Keys, card numbers and one-time codes are hidden before text goes to a model.
-- Until you say "learn my voice", anyone in the room can say "yes". After that, approving something
-  by voice takes a full phrase like "yes, go ahead and do it", because a bare "yes" is too short to
-  tell voices apart. Voice ID keeps honest people out; it is not a lock, and a recording could fool it.
+- Until you say "learn my voice", anyone in the room can ask it things; risky actions still need your click. Voice ID keeps honest
+  people out; it is not a lock, and a recording could fool it. Tried on recordings of 38 people reading aloud, with the echo and
+  noise of a desk added, it turned the right person away 6 times in 100 and let a stranger in 3 times in 1000. From
+  across the room it turned the right person away about 1 time in 4. Real rooms and microphones will differ.
 - Talk that isn't for Ultron is checked for its name on your computer, then forgotten. What you say
-  *to* it is written to `~/.ultron/ultron.log` so problems can be found.
+  *to* it is written to `~/.ultron/ultron.log` on your computer so problems can be found. The problem report never copies from it.
 
 ## Credits
 
@@ -292,10 +332,11 @@ The idea and feature set were inspired by [OpenUltron](https://github.com/codeWi
 and [OpenJarvis](https://github.com/open-jarvis/OpenJarvis). The code here is written from scratch.
 
 Speech runs on [sherpa-onnx](https://github.com/k2-fsa/sherpa-onnx), with NVIDIA's Parakeet TDT 0.6B v3
-(CC BY 4.0) for speech to text, Silero VAD, the natural voices of
+and, in light mode, Parakeet TDT-CTC 110M (both CC BY 4.0) for speech to text, Silero VAD, the natural voices of
 [Supertonic 3](https://github.com/supertone-inc/supertonic) (OpenRAIL-M: its licence lists uses that aren't allowed, such as impersonating people),
 [Piper](https://github.com/rhasspy/piper) voices trained on public-domain recordings
 (the `alba` voice is by the University of Edinburgh and `siwis` from the SIWIS corpus, both CC BY 4.0), and the
-TitaNet speaker model from [NVIDIA NeMo](https://github.com/NVIDIA/NeMo).
+ResNet34 speaker model from [WeSpeaker](https://github.com/wenet-e2e/wespeaker), trained on VoxCeleb (CC BY 4.0).
+Voice ID was tuned on [LibriSpeech](https://www.openslr.org/12) (CC BY 4.0).
 Hindi uses OpenAI's Whisper large-v3-turbo (MIT). Its two voices, `pratham` and `priyamvada`, are CC BY-NC-SA 4.0:
 fine for personal use, not for anything commercial.

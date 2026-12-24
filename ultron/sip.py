@@ -132,9 +132,11 @@ def digest(challenge: str, method: str, uri: str, user: str, password: str) -> s
     a1, a2, cnonce = h(f"{user}:{f['realm']}:{password}"), h(f"{method}:{uri}"), secrets.token_hex(8)
     out = f'Digest username="{user}", realm="{f["realm"]}", nonce="{f["nonce"]}", uri="{uri}", algorithm={algorithm}'
     if "auth" in f.get("qop", "").split(","):
-        out += f', qop=auth, nc=00000001, cnonce="{cnonce}", response="{h(f"{a1}:{f["nonce"]}:00000001:{cnonce}:auth:{a2}")}"'
+        proof = h(":".join([a1, f["nonce"], "00000001", cnonce, "auth", a2]))
+        out += f', qop=auth, nc=00000001, cnonce="{cnonce}", response="{proof}"'
     else:
-        out += f', response="{h(f"{a1}:{f["nonce"]}:{a2}")}"'
+        proof = h(":".join([a1, f["nonce"], a2]))
+        out += f', response="{proof}"'
     return out + (f', opaque="{f["opaque"]}"' if "opaque" in f else "")
 
 

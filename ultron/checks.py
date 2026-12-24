@@ -152,7 +152,7 @@ def whatsapp() -> Result:
         return MISSING, "The WhatsApp app isn't on this computer.", "Get WhatsApp from the Microsoft Store and link your phone."
     now = settings.load()
     if not (now["screen"] and now["whatsapp"]):
-        return BROKEN, "Pressing send in WhatsApp is switched off.", "Right-click the tray icon and tick Press send in WhatsApp after my yes, and Let Ultron use my screen."
+        return BROKEN, "Pressing send in WhatsApp is switched off.", "Right-click the tray icon and tick Press send in WhatsApp after my click, and Let Ultron use my screen."
     state = _opened("whatsapp://", app._window, lambda desk, win: bool(desk.boxes(win)))  # its search box is there once you're signed in
     if state == "ready":
         return WORKS, "WhatsApp is open and Ultron can read it. No message was sent.", ""
