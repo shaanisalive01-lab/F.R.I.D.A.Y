@@ -18,7 +18,7 @@ Say "Ultron", ask, and it answers. When there's an obvious next step, it has it 
   See, add and delete all of it under **What Ultron knows about me** in the tray.
 - **Voice, all on your computer.** Wake word, speech to text, Voice ID and speech run locally.
   Say "learn my voice" and it answers only you. Interrupt it any time with "Ultron" or "stop";
-  once it knows your voice, just talk over it.
+  or just start talking: it lowers its voice, stops, and listens.
 - **Quick, honest replies.** It starts talking while the AI is still writing. If the AI claims it did
   something no tool did, you never hear the claim: it has to do it or admit it couldn't. Weather
   and news are looked up first, not guessed.
@@ -34,7 +34,8 @@ Say "Ultron", ask, and it answers. When there's an obvious next step, it has it 
 - **Calls.** "Call Rahul" dials from your own phone. When someone calls, it says who; answer with
   "answer" or "decline". With a phone account it can also do the talking, or take messages.
 - **What's on your screen (Windows).** "Explain this error", "summarize this page", "draft a reply to this
-  message": it reads the text in the window in front. For pictures and videos it asks before taking a
+  message", "read this paragraph and sum it up": it reads the text in the window in front, or just what you selected.
+  Scanned pages and apps like Google Docs are read by Windows' own text recognition, on your computer. For pictures and videos it asks before taking a
   picture of that one window, and tells you where the picture goes.
 - **Modes.** One phrase sets up your PC. See [Modes](#modes).
 - **Your files.** Choose folders in the tray, then "what do my biology notes say about mitosis?" It
@@ -160,7 +161,7 @@ them, make you register your own app with them first, or have no official server
 
 ## Languages
 
-Choose one under **Language** in the tray. The first time it downloads a voice (about 65 MB); Hindi also needs a larger
+Choose one under **Language** in the tray. The natural voices speak all of them. Hindi also needs a larger
 speech model (about 560 MB, and roughly 1.5 GB more memory), and takes a few seconds longer to understand you.
 You still call it "Ultron". Buttons, and commands that skip the AI, stay in English, and so do phone calls.
 
@@ -171,7 +172,7 @@ cd shell && npm start
 The first start also puts an Ultron icon on your desktop (Windows) and opens it with Windows, so you need this only once.
 
 Say "Ultron", press **Ctrl+Shift+U** to talk without the name, or **Ctrl+Shift+Space** to type. The first start downloads
-the speech models (about 600 MB); the island shows how far it is.
+the speech models (about 700 MB); the island shows how far it is.
 
 To try it in a browser without the desktop window, run this and open the link it prints:
 
@@ -195,8 +196,8 @@ Settings for `~/.ultron/.env`, all optional. The tray menu wins over these for m
 | Setting | What it does |
 |---|---|
 | `ULTRON_MIC=headset` | Use the microphone whose name contains this |
-| `ULTRON_VOICE=norman` | Male: `norman`, `john`, `bryce`. Female: `kristin`, `ljspeech` (American), `cori` (English), `alba` (Scottish) |
-| `ULTRON_FX=1` | Metallic edge: `0` is a plain voice, `2` is heavy |
+| `ULTRON_VOICE=atlas` | Natural male: `atlas`, `leo`, `max`, `theo`, `sam`. Natural female: `maya`, `zoe`, `clara`, `lily`, `ruth`. The older, more robotic voices: `norman`, `john`, `bryce`, `kristin`, `ljspeech`, `cori`, `alba` |
+| `ULTRON_FX=1` | Metallic edge: `0` is none, `2` is heavy. Natural voices have none unless you set this |
 | `ULTRON_SPEED=1.0` | How fast it talks |
 
 ## If it can't use an app
@@ -219,6 +220,7 @@ set `ULTRON_PILOT_MODEL` to use a stronger one just for this.
 | `ultron/tools.py` | Everything it can do. Add a function with `@tool` to teach it more |
 | `ultron/instant.py` | Commands that skip the AI |
 | `ultron/voice.py` | Wake word, speech to text, Voice ID, speaking, interrupting |
+| `ultron/echo.py` | Taking its own voice out of the microphone, so you can talk over it |
 | `ultron/models.py` | Downloads the speech models once and checks them |
 | `ultron/screen.py` | Windows: moving windows, reading controls, mouse and keyboard |
 | `ultron/pilot.py` | Using apps step by step, and the rules for what needs your yes |
@@ -290,7 +292,8 @@ The idea and feature set were inspired by [OpenUltron](https://github.com/codeWi
 and [OpenJarvis](https://github.com/open-jarvis/OpenJarvis). The code here is written from scratch.
 
 Speech runs on [sherpa-onnx](https://github.com/k2-fsa/sherpa-onnx), with NVIDIA's Parakeet TDT 0.6B v3
-(CC BY 4.0) for speech to text, Silero VAD,
+(CC BY 4.0) for speech to text, Silero VAD, the natural voices of
+[Supertonic 3](https://github.com/supertone-inc/supertonic) (OpenRAIL-M: its licence lists uses that aren't allowed, such as impersonating people),
 [Piper](https://github.com/rhasspy/piper) voices trained on public-domain recordings
 (the `alba` voice is by the University of Edinburgh and `siwis` from the SIWIS corpus, both CC BY 4.0), and the
 TitaNet speaker model from [NVIDIA NeMo](https://github.com/NVIDIA/NeMo).

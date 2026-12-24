@@ -3,7 +3,9 @@ a picture of it. Also the clipboard, for handing you a draft."""
 
 from __future__ import annotations
 
+import asyncio
 import base64
+import logging
 import re
 import subprocess
 import sys
@@ -12,6 +14,9 @@ import httpx
 
 from ultron import config, screen, settings
 from ultron.tools import ToolError, tool
+
+log = logging.getLogger(__name__)
+LONGEST = 20000  # letters, about seven full pages
 
 
 def _window(app: str):
@@ -26,16 +31,59 @@ def _window(app: str):
 
 
 @tool("Read the text in the window the user is looking at. Use it for 'what's on my screen', 'explain this error', "
-      "'summarise this page' or 'reply to this message'. app is only for a different window.", {"app": "string?"}, untrusted=True)
+      "'read this paragraph and sum it up', 'summarise this page' or 'reply to this message'. Text they selected comes first and is what they mean. app is only for a different window.", {"app": "string?"}, untrusted=True)
 def look_at_screen(app: str = "") -> str:
-    def work() -> str:
+    def work() -> tuple[str, str, bytes]:
         desk, win = _window(app)
-        text = desk.read(win)
-        if len(text) < 20:
-            return f"The window is {win.title}. It has no readable text; look_at_picture can see it as a picture."
-        return f"Window: {win.title}\n{text}"
+        text = desk.read(win, LONGEST)
+        shot = b""
+        if not _has_prose(text):  # a scan, an image, or an app that draws its own text, like Google Docs
+            try:
+                shot = desk.picture(win, 2600)
+            except Exception:
+                log.info("No picture of the window to read", exc_info=True)
+        return win.title, text, shot
 
-    return screen.THREAD.submit(work).result()
+    title, text, shot = screen.THREAD.submit(work).result()
+    seen = read_picture(shot) if shot else ""
+    if len(seen) > 20:
+        text = f"Read from how it looks:\n{seen}\n\nButtons and labels:\n{text[:2000]}"
+    if len(text) < 20:
+        return f"The window is {title}. It has no readable text; look_at_picture can see it as a picture."
+    return f"Window: {title}\n{text}"
+
+
+def _has_prose(text: str) -> bool:
+    """Real sentences, not just the names of buttons."""
+    return sum(len(line) for line in text.splitlines() if len(line) > 50) >= 200
+
+
+def read_picture(png: bytes) -> str:
+    """The text in a picture, by the reader that is part of Windows. The picture never leaves this computer."""
+    if sys.platform != "win32":
+        return ""
+
+    async def work() -> str:
+        from winrt.windows.graphics.imaging import BitmapDecoder
+        from winrt.windows.media.ocr import OcrEngine
+        from winrt.windows.storage.streams import DataWriter, InMemoryRandomAccessStream
+
+        engine = OcrEngine.try_create_from_user_profile_languages()
+        if not engine:
+            return ""
+        stream = InMemoryRandomAccessStream()
+        writer = DataWriter(stream.get_output_stream_at(0))
+        writer.write_bytes(png)
+        await writer.store_async()
+        decoder = await BitmapDecoder.create_async(stream)
+        found = await engine.recognize_async(await decoder.get_software_bitmap_async())
+        return "\n".join(line.text for line in found.lines)
+
+    try:
+        return asyncio.run(asyncio.wait_for(work(), 20))[:LONGEST]
+    except Exception:
+        log.info("Windows couldn't read the picture", exc_info=True)
+        return ""
 
 
 _shown: dict[tuple[str, str], screen.Window] = {}  # the windows named on cards, by what was asked

@@ -152,7 +152,7 @@ def create_app(voice: bool = False, voice_problem: str = "") -> FastAPI:
     async def set_settings(request: Request) -> dict[str, Any]:
         check(request)
         changes = await request.json()
-        if not isinstance(changes, dict) or changes.get("voice", "norman") not in models.VOICES or changes.get("language", "en") not in languages.ALL:
+        if not isinstance(changes, dict) or changes.get("voice", "atlas") not in models.VOICES or changes.get("language", "en") not in languages.ALL:
             raise HTTPException(400)
         if "folders" in changes and not (isinstance(changes["folders"], list) and all(
                 isinstance(f, str) and (f in settings.load()["folders"] or os.path.isdir(f)) for f in changes["folders"])):

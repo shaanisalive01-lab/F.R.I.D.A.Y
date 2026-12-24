@@ -8,7 +8,7 @@ from typing import Any
 from ultron import config
 
 DEFAULTS: dict[str, Any] = {"listening": True, "mic": "", "voice": "", "screen": True, "calls": True,
-                            "nudges": True, "language": "en", "folders": [], "learn": True, "whatsapp": True, "playing": True}
+                            "nudges": True, "language": "en", "folders": [], "learn": True, "whatsapp": True, "playing": True, "natural": False}
 
 
 def load() -> dict[str, Any]:

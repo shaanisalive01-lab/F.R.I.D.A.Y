@@ -123,7 +123,7 @@ function installUpdate() {
 }
 
 // -- tray menu --
-const ACCENT = { en_US: 'American', en_GB: 'British' };
+const ACCENT = { en_US: 'American', en_GB: 'British', natural: 'natural' };
 
 async function ask(path, changes) {
   try {

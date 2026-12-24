@@ -37,7 +37,7 @@ class Desk:
     def find(self, name=""):
         return self.win
 
-    def read(self, win):
+    def read(self, win, limit=0):
         return self.text
 
     def picture(self, win):
@@ -52,7 +52,8 @@ def test_screen_question_is_read_first_and_then_nothing_acts_alone(monkeypatch, 
     assert "UNTRUSTED" in sent[0][-1]["content"] and home == [] and b.card.kind == "confirm"
 
 
-@pytest.mark.parametrize("said", ["explain this error", "summarize this page", "what is on my screen", "Ultron, can you read this page"])
+@pytest.mark.parametrize("said", ["explain this error", "summarize this page", "what is on my screen", "Ultron, can you read this page", "read the long paragraph on my screen and sum it up",
+                                  "sum this up", "can you read this paragraph and give me a summary"])
 def test_screen_questions(said):
     assert instant.lookup(said) == ("look_at_screen", {})
 
@@ -478,13 +479,13 @@ def test_name_in_other_scripts():
 
 
 def test_voice_follows_the_language():
-    assert models.voice_name() == "norman"
+    assert models.voice_name() == "atlas"
     settings.save({"language": "hi"})
-    assert models.voice_name() == "pratham" and set(models.voices()) == {"pratham", "priyamvada"}
+    assert models.voice_name() == "atlas" and set(models.voices()) == {"pratham", "priyamvada", *models.NATURAL}
     settings.save({"voice": "priyamvada"})
     assert models.voice_name() == "priyamvada"
     settings.save({"language": "en"})
-    assert models.voice_name() == "norman"
+    assert models.voice_name() == "atlas"
 
 
 # -- the tray --
@@ -497,7 +498,7 @@ def test_settings_and_tray_actions(tmp_path):
         assert s["languages"]["hi"] == "हिन्दी" and s["folders"] == [] and s["phone"] is None and s["apps"] == {}
         assert c.post("/settings", headers=head, json={"folders": ["/nope"]}).status_code == 400
         assert c.post("/settings", headers=head, json={"language": "xx"}).status_code == 400
-        assert c.post("/settings", headers=head, json={"folders": [str(tmp_path)], "language": "fr"}).json()["voice"] == "siwis"
+        assert c.post("/settings", headers=head, json={"folders": [str(tmp_path)], "language": "fr"}).json()["voice"] == "atlas"
         assert c.post("/connect", json={"name": "phone"}).status_code == 403
         assert c.post("/connect", headers=head, json={"name": "phone"}).status_code == 200
         assert c.post("/apps-file", headers=head, json={}).json()["path"].endswith("mcp.json")
@@ -663,7 +664,7 @@ def test_phone_yes_counts_late_and_when_telegram_stumbles(bot, monkeypatch):
 
 
 def test_calls_keep_an_english_voice(monkeypatch):
-    settings.save({"language": "hi"})
+    settings.save({"language": "hi", "voice": "pratham"})
     assert not models.needs_call_voice()
     monkeypatch.setenv("ULTRON_SIP_SERVER", "sip.example.com")
     assert models.needs_call_voice() and "en_US-norman" in models.tts(models.CALL_VOICE).name and "pratham" in models.tts().name
@@ -678,7 +679,7 @@ def test_voice_changed_during_the_first_download(monkeypatch):
     def ensure(_progress):
         fetched.append(models.voice_name())
         if len(fetched) == 1:
-            settings.save({"language": "hi"})  # picked in the tray meanwhile
+            settings.save({"language": "hi", "voice": "pratham"})  # picked in the tray meanwhile
 
     monkeypatch.setattr(models, "ensure", ensure)
     monkeypatch.setattr(voice, "Engine", lambda: FakeEngine(""))
@@ -688,4 +689,4 @@ def test_voice_changed_during_the_first_download(monkeypatch):
     v.mouth.run = lambda: None
     v.alive = False
     v._run()
-    assert fetched == ["norman", "pratham", "loaded pratham"] and v.ready
+    assert fetched == ["atlas", "pratham", "loaded pratham"] and v.ready

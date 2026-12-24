@@ -147,7 +147,12 @@ _FILES = re.compile(r"\b(?:in|from|through|search|check) (?:all )?(?:of )?my (?:
 _LOOK = re.compile(
     r"(?:tell me )?what(?:'s| is) (?:on |in )?(?:my|the|this) (?:screen|window|page|web ?page)(?: (?:right )?now)?|"
     r"(?:tell me )?what(?:'s| is| does) this (?:error|message|page|window|screen)(?: (?:mean|say|about|saying))?|"
-    r"(?:read|look at|see|explain|describe|summari[sz]e|translate|reply to|answer) (?:what(?:'s| is) on )?(?:my|this) (?:screen|window|page|web ?page|error|article|message|email)(?: (?:to|for) me)?", re.I)
+    r"(?:read|look at|see|explain|describe|summari[sz]e|translate|reply to|answer) (?:what(?:'s| is) on )?(?:my (?:screen|window|page)|this (?:screen|window|page|web ?page|error|article|message|email))(?: (?:to|for) me)?|"
+    r"(?:read|look at|go through|explain|describe|summari[sz]e|sum up|shorten|simplify|translate|give me (?:a|the) (?:short |quick )?summary of) "
+    r"(?:my (?:screen|window|page|tab)|(?:this|that|the|these)(?: \w+){0,2} (?:paragraphs?|text|passage|article|section|chapter|essay|story|post|thread|e?mail|message|slides?|pdf|document|tab|page|web ?page|screen|window)|this|what(?:'s| is))"
+    r"(?: (?:that(?:'s| is) )?(?:open )?(?:on|in|from) (?:my|the|this) (?:screen|window|page|tab|browser))?"
+    r"(?:,? (?:and|then|and then) (?:\w+ ){0,4}(?:sum|summari[sz]e|summary|explain|shorten|simplify|tell|translate|say|give)\b.{0,60})?(?: (?:to|for) me)?|"
+    r"(?:sum|summari[sz]e) (?:this|that|it) up(?: for me)?", re.I)
 _CHANGE = re.compile(r"^(?:add|create|put|make|book|schedule|cancel|move|send|write|reply|set|delete|open)\b", re.I)
 
 

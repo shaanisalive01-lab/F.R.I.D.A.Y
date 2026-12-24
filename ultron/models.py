@@ -30,8 +30,12 @@ FILES = {
     SPEAKER: ("speaker-recongition-models", 40257283, "ad4a1802485d8b34c722d2a9d04249662f2ece5d28a7a039063ca22f515a789e"),
     f"{_STT}.tar.bz2": ("asr-models", 488251891, "a2bc508667e1016024d4a335627c1f3d866a0b9e70a2279fed299b18e756e3d1"),
 }
+# The natural voices: one model for all of them, in every language. The number is the voice in it.
+_NATURAL = "sherpa-onnx-supertonic-3-tts-int8-2026-05-11"
+NATURAL = {"atlas": 9, "leo": 5, "max": 6, "theo": 7, "sam": 8, "maya": 0, "zoe": 1, "clara": 2, "lily": 3, "ruth": 4}
 # name: (accent, bytes, sha256). Public-domain recordings, except alba (CC BY 4.0).
 VOICES = {
+    **{n: ("natural", 128774318, "82fa96f91c4ef8abaae3a14a3f4153facf88bed821d1f7331cec2700f432c427") for n in NATURAL},
     # male
     "norman": ("en_US", 67203672, "1f32065d480abe9abc7c7f91442125d0b34c1cc065d1e600466cac408eabf3b8"),
     "john": ("en_US", 67249181, "d90362cfa48e429d3096f644785184446145b6e38216f2eaf4c0601b8aad5a36"),
@@ -50,21 +54,29 @@ VOICES = {
     "faber": ("pt_BR", 67183065, "7add3f923ad6bc25ca8a192805fd1a64d1b3893e4611c4a9719545a825039a83"),
 }
 CALL_VOICE = "norman"
-MALE = {"norman", "john", "bryce", "pratham", "davefx", "thorsten", "faber"}
+MALE = {"atlas", "leo", "max", "theo", "sam", "norman", "john", "bryce", "pratham", "davefx", "thorsten", "faber"}
 
 
 def voices() -> dict[str, tuple[str, int, str]]:
     """The voices that speak the chosen language."""
-    return {n: v for n, v in VOICES.items() if v[0].startswith(languages.code())}
+    return {n: v for n, v in VOICES.items() if v[0].startswith((languages.code(), "natural"))}
+
+
+def more_natural() -> None:
+    """Once, for people who picked a voice before there were natural ones: the same gender, but human."""
+    now = settings.load()
+    if not now["natural"]:
+        old = now["voice"]
+        settings.save({"natural": True, **({"voice": "atlas" if old in MALE else "maya"} if old in VOICES and old not in NATURAL else {})})
 
 
 def voice_name() -> str:
-    name = settings.load()["voice"] or os.environ.get("ULTRON_VOICE", "").strip().lower() or "norman"
+    name = settings.load()["voice"] or os.environ.get("ULTRON_VOICE", "").strip().lower() or "atlas"
     if name in VOICES and name not in voices():
         return languages.now().voice  # it speaks another language
     if name not in VOICES:
-        log.warning("There is no voice called %r. Using norman; the others are %s", name, ", ".join(VOICES))
-        return "norman"
+        log.warning("There is no voice called %r. Using atlas; the others are %s", name, ", ".join(VOICES))
+        return "atlas"
     return name
 
 
@@ -85,11 +97,13 @@ def whisper() -> Path:
 
 
 def needs_call_voice() -> bool:
-    return languages.code() != "en" and bool(os.environ.get("ULTRON_SIP_SERVER"))
+    return languages.code() != "en" and voice_name() not in NATURAL and bool(os.environ.get("ULTRON_SIP_SERVER"))
 
 
 def tts(name: str = "") -> Path:
     name = name or voice_name()
+    if name in NATURAL:
+        return folder() / _NATURAL
     return folder() / f"vits-piper-{VOICES[name][0]}-{name}-medium"
 
 
