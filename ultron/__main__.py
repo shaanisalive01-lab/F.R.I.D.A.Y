@@ -5,6 +5,7 @@ from __future__ import annotations
 import argparse
 import importlib.util
 import logging
+import os
 from logging.handlers import RotatingFileHandler
 
 import uvicorn
@@ -46,7 +47,8 @@ def main() -> None:
     from ultron.server import create_app
 
     app = create_app(voice=voice, voice_problem=problem)
-    print(f"Island in a browser: http://127.0.0.1:{config.PORT}/island#{config.token()}", flush=True)
+    if not os.environ.get("ULTRON_VERSION"):  # the installed app keeps this output in a file, and the link holds a secret
+        print(f"Island in a browser: http://127.0.0.1:{config.PORT}/island#{config.token()}", flush=True)
     uvicorn.run(app, host="127.0.0.1", port=config.PORT, log_level="warning")
 
 

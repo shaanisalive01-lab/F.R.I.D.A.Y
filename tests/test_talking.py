@@ -73,7 +73,7 @@ def test_echo_is_removed_and_you_are_not():
 def test_ordinary_listening_is_untouched():
     x = np.ones(voice.BLOCK, np.float32)
     e = echo.Echo()
-    assert e.clean(x, 100.0) is x
+    assert e.clean(x, 100.0) is x and e.someone  # a pause while it thinks: you can still cut in
     e.play(np.ones(8000, np.float32), 100.0)
     e.cut(100.1)
     assert e.active(100.5) and not e.active(101.5)

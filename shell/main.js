@@ -13,7 +13,12 @@ const HOTKEY = 'CommandOrControl+Shift+Space';
 const TALK = 'CommandOrControl+Shift+U'; // talk without the wake word
 const SIZE = { width: 520, height: 420 };
 const DIR = __dirname;
-let win, tray, backend, token, homeWin;
+const AT_LOGIN = '--at-login'; // Windows started it, so it should stay out of the way
+const START_LOG = path.join(HOME, 'start.log'); // what the backend said while starting
+// The installed app has its own folder, and with it its own "only run once" lock. Sharing one with a copy
+// started from the code made the installed app quit without a word while that copy was running.
+if (app.isPackaged) app.setPath('userData', path.join(app.getPath('appData'), 'Ultron App'));
+let win, tray, backend, token, homeWin, splash;
 let update = ''; // the version that is downloaded and waiting for a restart
 let menuShown = '';
 
@@ -41,6 +46,7 @@ async function stopStale(h) {
     return false;
   }
   console.log('Replacing an Ultron from before the last update.');
+  if (app.isPackaged) stopOldShell(h.pid);
   try {
     process.kill(h.pid);
   } catch {}
@@ -48,20 +54,51 @@ async function stopStale(h) {
   return true;
 }
 
+// The older copy's own window must go too, or there would be two islands. It is the Electron that started that backend.
+function stopOldShell(pid) {
+  if (process.platform !== 'win32') return;
+  const find = `$p=${Number(pid)}; for($i=0; $p -and $i -lt 6; $i++) { $q=Get-CimInstance Win32_Process -Filter "ProcessId=$p"; if(!$q){break}; if($q.Name -in 'electron.exe','Ultron.exe'){$q.ProcessId; break}; $p=$q.ParentProcessId }`;
+  const found = Number(String(spawnSync('powershell.exe', ['-NoProfile', '-NonInteractive', '-Command', find], { windowsHide: true, timeout: 15000 }).stdout || '').trim());
+  if (found && found !== process.pid) spawnSync('taskkill', ['/pid', String(found), '/t', '/f'], { windowsHide: true });
+}
+
+function lastWords() {
+  try {
+    return fs.readFileSync(START_LOG, 'utf8').trim().split('\n').slice(-6).join('\n').slice(-700);
+  } catch {
+    return '';
+  }
+}
+
 async function ensureBackend() {
   const running = await healthy();
+  if (running && !app.isPackaged && running.version) {
+    console.error('The installed Ultron is running. Quit it from the tray first.');
+    return false;
+  }
   if (running && !isStale(running)) return true;
   if (running && !(await stopStale(running))) return false;
   // The installed app carries its own Python; -I keeps any other Python on the computer out of it.
   const own = path.join(process.resourcesPath, 'backend', 'python');
+  let log = 'ignore', gone = false;
+  if (app.isPackaged) {
+    fs.mkdirSync(HOME, { recursive: true });
+    log = fs.openSync(START_LOG, 'w');
+  }
   backend = app.isPackaged
     ? spawn(path.join(own, process.platform === 'win32' ? 'python.exe' : 'bin/python3'), ['-I', '-X', 'utf8', '-m', 'ultron'], {
-        cwd: own, stdio: 'ignore', windowsHide: true, env: { ...process.env, ULTRON_VERSION: app.getVersion() },
+        cwd: own, stdio: ['ignore', log, log], windowsHide: true, env: { ...process.env, ULTRON_VERSION: app.getVersion() },
       })
     : spawn('uv', ['run', '--no-sync', 'python', '-m', 'ultron'], { cwd: path.join(__dirname, '..'), stdio: 'inherit', windowsHide: true });
-  backend.on('error', (e) => console.error('Could not start the backend. Is uv installed?', e.message));
+  backend.on('error', (e) => {
+    gone = true;
+    console.error('Could not start the backend. Is uv installed?', e.message);
+    if (app.isPackaged) fs.appendFileSync(START_LOG, `Could not start the backend: ${e.message}\n`);
+  });
+  backend.on('exit', () => { gone = true; });
   for (let i = 0; i < 120; i++) { // the very first start is slow while Windows checks the new files
     if (await healthy()) return true;
+    if (gone) return false;
     await new Promise((r) => setTimeout(r, 500));
   }
   return false;
@@ -198,7 +235,7 @@ function moreMenu(s, change) {
 }
 
 // Starting this script again needs Electron's path and the script's folder as its argument.
-const LOGIN = { path: process.execPath, args: app.isPackaged ? [] : [__dirname] };
+const LOGIN = { path: process.execPath, args: [...(app.isPackaged ? [] : [__dirname]), AT_LOGIN] };
 
 // The first time only, so turning it off or deleting the icon later sticks.
 function settleIn() {
@@ -206,6 +243,7 @@ function settleIn() {
   if (process.platform !== 'win32' || fs.existsSync(mark)) return;
   try {
     app.setLoginItemSettings({ ...LOGIN, openAtLogin: true });
+    if (app.isPackaged) app.setLoginItemSettings({ openAtLogin: false, name: 'electron.app.ultron-shell' }); // the copy from the code, under its first name
     const made = app.isPackaged || // the installer makes its own icon
       shell.writeShortcutLink(path.join(app.getPath('desktop'), 'Ultron.lnk'), {
         target: process.execPath, args: `"${__dirname}"`, cwd: __dirname, icon: path.join(DIR, 'icon.ico'), iconIndex: 0, description: 'Ultron',
@@ -287,13 +325,19 @@ ipcMain.on('typing', (_e, on) => {
 if (!app.requestSingleInstanceLock()) app.quit();
 else
   app.whenReady().then(async () => {
+    const byHand = !process.argv.includes(AT_LOGIN);
+    if (byHand && app.isPackaged) {
+      splash = new BrowserWindow({ width: 340, height: 220, frame: false, resizable: false, center: true, title: 'Ultron', backgroundColor: '#141110', icon: path.join(DIR, 'icon.png') });
+      splash.loadFile('starting.html');
+    }
     if (!(await ensureBackend())) {
       console.error('The backend did not start.');
-      if (app.isPackaged) dialog.showErrorBox('Ultron could not start', `Restart your computer and try again. If it still fails, ${path.join(HOME, 'ultron.log')} says why.`);
+      if (app.isPackaged) dialog.showErrorBox('Ultron could not start', `${lastWords() || 'It did not answer within a minute. A virus scanner may still be checking it.'}\n\nOpen Ultron again. If it still fails, send a picture of this window.`);
       return app.quit();
     }
     token = fs.readFileSync(path.join(HOME, 'token'), 'utf8').trim();
     createWindow();
+    if (splash) splash.destroy();
     if (!globalShortcut.register(TALK, talk)) console.error(`${TALK} is taken by another app.`);
     if (!globalShortcut.register(HOTKEY, summon)) console.error(`${HOTKEY} is taken by another app.`);
     tray = new Tray(nativeImage.createFromPath(path.join(__dirname, 'tray.png')));
@@ -301,6 +345,7 @@ else
     settleIn();
     watchUpdates();
     if (app.isPackaged && !fs.existsSync(path.join(HOME, '.env'))) openHome('ai'); // a new computer: it needs a key first
+    else if (byHand && app.isPackaged) openHome('modes'); // you opened it, so show that it runs
     setInterval(() => refreshMenu(), 4000); // notices voice getting ready, or a mute by voice
   });
 
@@ -313,7 +358,7 @@ function stopBackend() {
 }
 
 // Closing the My Ultron window must not end the app: the island's own window stays.
-app.on('window-all-closed', () => app.quit());
+app.on('window-all-closed', () => token && app.quit());
 app.on('second-instance', () => token && openHome('modes')); // opening it again shows the window
 app.on('will-quit', () => {
   globalShortcut.unregisterAll();

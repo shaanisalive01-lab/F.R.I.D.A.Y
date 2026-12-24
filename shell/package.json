@@ -25,6 +25,7 @@
       "main.js",
       "preload.js",
       "icon.png",
+      "starting.html",
       "tray.png",
       "tray-muted.png",
       "package.json"

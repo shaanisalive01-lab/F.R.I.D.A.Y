@@ -79,7 +79,7 @@ class Echo:
         """`when` is the moment the block ended. Untouched while Ultron is silent, so ordinary listening is as before."""
         at = self._steady(when, len(block))
         if not self.active(at / RATE):
-            self.someone = False
+            self.someone = True  # nothing is playing, so any speech is a person's
             return block
         far = self._reference(at, len(block))
         out = np.concatenate([self._hop(far[i:i + self.HOP], block[i:i + self.HOP]) for i in range(0, len(block), self.HOP)])

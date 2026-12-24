@@ -290,3 +290,10 @@ def test_installer_and_backend_agree():
     packed = set(shell["build"]["files"])
     assert set(re.findall(r"path\.join\(DIR, '([^']+)'\)|require\('\./([^']+)'\)", (ROOT / "shell/main.js").read_text())) and {"main.js", "preload.js", "icon.png"} <= packed
     assert all((ROOT / "shell" / f).exists() for f in packed) and models.SPEAKER in models.FILES
+
+
+def test_the_installed_app_never_ends_without_a_word():
+    main = (ROOT / "shell/main.js").read_text(encoding="utf-8")
+    assert main.index("setPath('userData'") < main.index("requestSingleInstanceLock")  # not the lock of a copy run from the code
+    assert "stdio: ['ignore', log, log]" in main and "lastWords()" in main
+    assert set(re.findall(r"loadFile\('([^']+)'\)", main)) <= set(json.loads((ROOT / "shell/package.json").read_text())["build"]["files"])
