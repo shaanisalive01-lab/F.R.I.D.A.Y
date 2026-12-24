@@ -40,7 +40,7 @@ def microphone(seconds: float = 1.5) -> Result:
         for _ in range(int(seconds * voice.SEC)):
             peak = max(peak, float(np.abs(mic.read()).max()))
     except Exception as exc:
-        log.info("Check: microphone: %s", type(exc).__name__)
+        log.warning("Check: microphone failed: %r", exc)
         return BROKEN, "The microphone wouldn't open.", "Close other apps that use it, or pick another one in the tray menu."
     finally:
         if mic:
@@ -67,7 +67,7 @@ def speaker() -> Result:
         with sd.OutputStream(samplerate=rate, channels=1, dtype="float32") as out:
             out.write((0.2 * np.sin(2 * np.pi * 660 * t) * np.sin(np.pi * t / t[-1])).astype(np.float32).reshape(-1, 1))
     except Exception as exc:
-        log.info("Check: speaker: %s", type(exc).__name__)
+        log.warning("Check: speaker failed: %r", exc)
         return BROKEN, "The speaker wouldn't play.", f"Pick a working output in {SOUND}."
     return WORKS, f"A short tone was played. If you didn't hear it, turn the volume up or pick another output in {SOUND}.", ""
 
@@ -100,7 +100,7 @@ def screen_reading() -> Result:
         desk = screen.desktop()
         found = sum(len(desk.items(w)) for w in desk.windows()[:3])
     except Exception as exc:
-        log.info("Check: screen: %s", type(exc).__name__)
+        log.warning("Check: screen failed: %r", exc)
         found = 0
     if not found:
         return BROKEN, "Ultron can't read the windows on your screen.", "Restart Ultron. If the app in front runs as administrator, close it and check again."
@@ -187,7 +187,7 @@ async def music(player: Any = None) -> Result:
     except ImportError:
         return MISSING, "The part that sees your music isn't installed.", "Install Ultron again with Ultron-Setup.exe."
     except Exception as exc:
-        log.info("Check: music: %s", type(exc).__name__)
+        log.warning("Check: music failed: %r", exc)
         return BROKEN, "Windows won't say what is playing.", "Restart your computer, then check again."
     if not settings.load()["playing"]:
         return BROKEN, "Showing music is switched off.", "Right-click the tray icon and tick Show music on the island."
@@ -217,7 +217,7 @@ async def run() -> list[dict[str, str]]:
         try:
             state, found, fix = await asyncio.wait_for(check(), 90)
         except Exception as exc:
-            log.warning("Check: %s: %s", name, type(exc).__name__)
+            log.warning("Check: %s could not finish: %r", name, exc)
             state, found, fix = BROKEN, "The check itself failed.", "Restart Ultron and check again."
         out.append({"name": name, "state": state, "found": found, "fix": fix})
     last[:] = out

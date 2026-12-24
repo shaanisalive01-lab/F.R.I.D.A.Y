@@ -78,3 +78,14 @@ def test_our_warnings_are_fixed_wording():
     for file in (Path(__file__).parent.parent / "ultron").glob("*.py"):
         for m in re.finditer(r"\blog\.(?:debug|info|warning|error|exception|critical)\(\s*(.{0,12})", file.read_text(encoding="utf-8")):
             assert m[1][0] == '"' or file.name == "voice.py" and "if problem" in m[0], (file.name, m[0])
+
+
+def test_a_failed_check_leaves_its_kind_of_error(filled, monkeypatch):
+    def broken():
+        raise PermissionError("Rahul's screen")
+
+    monkeypatch.setattr(checks.screen, "AVAILABLE", True)
+    monkeypatch.setattr(checks.screen, "desktop", broken)
+    checks.screen_reading()
+    text = report.text()
+    assert "Check: screen failed: %r  [PermissionError]" in text and "Rahul" not in text
