@@ -200,6 +200,23 @@ function moreMenu(s, change) {
 // Starting this script again needs Electron's path and the script's folder as its argument.
 const LOGIN = { path: process.execPath, args: app.isPackaged ? [] : [__dirname] };
 
+// The first time only, so turning it off or deleting the icon later sticks.
+function settleIn() {
+  const mark = path.join(app.getPath('userData'), app.isPackaged ? 'settled-app' : 'settled-code');
+  if (process.platform !== 'win32' || fs.existsSync(mark)) return;
+  try {
+    app.setLoginItemSettings({ ...LOGIN, openAtLogin: true });
+    const made = app.isPackaged || // the installer makes its own icon
+      shell.writeShortcutLink(path.join(app.getPath('desktop'), 'Ultron.lnk'), {
+        target: process.execPath, args: `"${__dirname}"`, cwd: __dirname, icon: path.join(DIR, 'icon.ico'), iconIndex: 0, description: 'Ultron',
+      });
+    if (!made) throw new Error('Windows refused the shortcut');
+    fs.writeFileSync(mark, '');
+  } catch (e) {
+    console.error('Could not set up the desktop icon:', e.message);
+  }
+}
+
 async function refreshMenu(changes) {
   const s = await ask('/settings', changes);
   const login = process.platform === 'win32' && app.getLoginItemSettings(LOGIN).openAtLogin;
@@ -281,6 +298,7 @@ else
     if (!globalShortcut.register(HOTKEY, summon)) console.error(`${HOTKEY} is taken by another app.`);
     tray = new Tray(nativeImage.createFromPath(path.join(__dirname, 'tray.png')));
     await refreshMenu();
+    settleIn();
     watchUpdates();
     if (app.isPackaged && !fs.existsSync(path.join(HOME, '.env'))) openHome('ai'); // a new computer: it needs a key first
     setInterval(() => refreshMenu(), 4000); // notices voice getting ready, or a mute by voice

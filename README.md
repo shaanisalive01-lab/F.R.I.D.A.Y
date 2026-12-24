@@ -56,6 +56,8 @@ Download **[Ultron-Setup.exe](https://github.com/shaanisalive01-lab/F.R.I.D.A.Y/
 and open it. Windows may say "Windows protected your PC", because the app isn't signed with a paid certificate:
 choose **More info → Run anyway**. Ultron then asks for an AI key; NVIDIA, OpenRouter and Gemini have free ones.
 
+Ultron then has an icon on your desktop and opens when Windows starts. Untick **Start with Windows** in the tray to stop that.
+
 Updates download by themselves and are put in place when you quit, or at once with **Restart to update** in the tray.
 Other settings go in the settings file, which **Open the settings file** in the tray opens.
 
@@ -165,6 +167,8 @@ You still call it "Ultron". Buttons, and commands that skip the AI, stay in Engl
 ```bash
 cd shell && npm start
 ```
+
+The first start also puts an Ultron icon on your desktop (Windows) and opens it with Windows, so you need this only once.
 
 Say "Ultron", press **Ctrl+Shift+U** to talk without the name, or **Ctrl+Shift+Space** to type. The first start downloads
 the speech models (about 600 MB); the island shows how far it is.
