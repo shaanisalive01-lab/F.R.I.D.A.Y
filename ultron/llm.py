@@ -111,12 +111,12 @@ def _joined(start: str, more: str) -> str:
     return f"{start} {more}" if more and not "(complete)".startswith(more) else start
 
 
-async def try_key() -> str:
-    """Ask the chosen AI for one word. Returns what's wrong, or nothing."""
-    model = config.models()[0]
+async def try_key(model: Model | None = None) -> str:
+    """Ask the chosen AI, or this one, for one word. Returns what's wrong, or nothing."""
+    model = model or config.models()[0]
     try:
         async with httpx.AsyncClient(timeout=30) as http:
-            r = await http.post(f"{model.base_url}/chat/completions", headers={"Authorization": f"Bearer {model.key}"},
+            r = await http.post(f"{model.base_url}/chat/completions", headers={"Authorization": f"Bearer {model.key}"} if model.key else {},
                                 json={"model": model.name, "messages": [{"role": "user", "content": "Say ok."}]})
     except httpx.HTTPError:
         return f"Saved, but I couldn't reach {model.host}. Check your internet."

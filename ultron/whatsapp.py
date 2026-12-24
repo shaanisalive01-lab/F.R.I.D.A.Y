@@ -21,7 +21,11 @@ PATIENCE = 20  # seconds for the app to start and open the chat
 def ready() -> bool:
     """Whether the app is installed and Ultron may use it."""
     now = settings.load()
-    if not (screen.AVAILABLE and now["screen"] and now["whatsapp"]) or sys.platform != "win32":
+    return bool(screen.AVAILABLE and now["screen"] and now["whatsapp"]) and installed()
+
+
+def installed() -> bool:
+    if sys.platform != "win32":
         return False
     import winreg
 

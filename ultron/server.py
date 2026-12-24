@@ -17,7 +17,7 @@ from typing import Any
 from fastapi import FastAPI, HTTPException, Request, WebSocket, WebSocketDisconnect
 from fastapi.responses import FileResponse
 
-from ultron import apps, calls, config, files, languages, llm, memory, models, notice, playing, routines, screen, settings, store, system, telegram
+from ultron import apps, calls, checks, config, files, languages, llm, memory, models, notice, playing, routines, screen, settings, store, system, telegram
 from ultron.brain import Brain, timers
 from ultron.tools import PROBLEMS, ToolError
 
@@ -237,6 +237,17 @@ def create_app(voice: bool = False, voice_problem: str = "") -> FastAPI:
         except (*PROBLEMS, ValueError) as exc:
             return {**await asyncio.to_thread(home_data), "error": str(exc)}
         return {**await asyncio.to_thread(home_data), "error": note}
+
+    checking = asyncio.Lock()
+
+    @app.post("/check")
+    async def check_ultron(request: Request) -> dict[str, Any]:
+        """Check Ultron: every part in turn. Never sends or calls."""
+        check(request)
+        if checking.locked():
+            raise HTTPException(409)
+        async with checking:
+            return {"checks": await checks.run()}
 
     @app.post("/apps-file")
     def apps_file(request: Request) -> dict[str, str]:

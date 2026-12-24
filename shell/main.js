@@ -301,6 +301,7 @@ async function refreshMenu(changes) {
       ? [{ label: 'Start with Windows', type: 'checkbox', checked: login, click: () => { app.setLoginItemSettings({ ...LOGIN, openAtLogin: !login }); refreshMenu(); } }]
       : []),
     { type: 'separator' },
+    { label: 'Check Ultron', click: () => openHome('check') },
     { label: 'Open the settings file', click: openSettingsFile },
     ...(update ? [{ label: `Restart to update to ${update}`, click: installUpdate }] : []),
     { label: 'Quit', click: () => app.quit() },

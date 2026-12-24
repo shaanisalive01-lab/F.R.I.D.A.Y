@@ -36,6 +36,9 @@
   a { color: var(--ink); align-self: center; padding: 0 10px; }
   .row { display: flex; gap: 8px; margin-top: 16px; flex-wrap: wrap; }
   ul { list-style: none; padding: 0; } li.fact { display: flex; align-items: center; gap: 10px; padding: 7px 0; border-top: 1px solid var(--lift); }
+  li.check { display: grid; grid-template-columns: 1fr auto; gap: 2px 12px; padding: 12px 0; border-top: 1px solid var(--lift); } li.check:first-child { border: 0; }
+  li.check em { font-style: normal; color: var(--dim); } li.check em.working { color: #7ed492; } li.check em.not-working { color: #ff8f7d; }
+  li.check p { grid-column: 1 / -1; margin: 0; color: var(--dim); } li.check p.fix { color: var(--ink); }
   li.fact:first-child { border: 0; } li.fact span { flex: 1; overflow-wrap: anywhere; } li.fact small { color: var(--dim); }
   form.add { display: flex; gap: 8px; margin-bottom: 14px; } form.add input { flex: 1; }
   label.check { display: flex; gap: 10px; align-items: center; margin-bottom: 18px; } label.check input { min-height: 0; width: 18px; height: 18px; accent-color: var(--core); }
@@ -46,7 +49,7 @@
 <body>
 <main>
   <nav role="tablist">
-    <button role="tab" data-tab="modes">Modes</button><button role="tab" data-tab="memory">Memory</button><button role="tab" data-tab="ai">AI</button>
+    <button role="tab" data-tab="modes">Modes</button><button role="tab" data-tab="memory">Memory</button><button role="tab" data-tab="ai">AI</button><button role="tab" data-tab="check">Check</button>
   </nav>
 
   <section id="modes">
@@ -85,6 +88,13 @@
       <ul id="order"></ul>
     </div>
     <p class="about">The key is saved only on this computer, in the .env file in your .ultron folder.</p>
+  </section>
+
+  <section id="check" hidden>
+    <h1>Check Ultron</h1>
+    <p class="about">Tries every part. It plays a short tone and opens WhatsApp and Phone Link to look at them. It never sends a message or makes a call.</p>
+    <div class="row"><button class="main" id="runCheck">Check now</button></div>
+    <ul id="checks" aria-live="polite"></ul>
   </section>
   <p id="error" role="status" hidden></p>
 </main>
@@ -223,7 +233,20 @@ function show(tab) {
   }
 }
 for (const b of document.querySelectorAll('[data-tab]')) b.onclick = () => show(b.dataset.tab);
-show(['modes', 'memory', 'ai'].includes(first) ? first : 'modes');
+$('runCheck').onclick = async () => {
+  $('runCheck').disabled = true;
+  $('runCheck').textContent = 'Checking…';
+  try {
+    const r = await fetch('/check', { method: 'POST', headers: { 'X-Ultron-Token': token } });
+    if (!r.ok) throw new Error();
+    $('checks').replaceChildren(...(await r.json()).checks.map((c) => el('li', { className: 'check' },
+      el('b', { textContent: c.name }), el('em', { textContent: c.state, className: c.state.replace(' ', '-') }), el('p', { textContent: c.found }),
+      ...(c.fix ? [el('p', { textContent: `To fix it: ${c.fix}`, className: 'fix' })] : []))));
+  } catch { say('The check could not finish. Restart Ultron and try again.'); }
+  $('runCheck').disabled = false;
+  $('runCheck').textContent = 'Check again';
+};
+show(['modes', 'memory', 'ai', 'check'].includes(first) ? first : 'modes');
 talk();
 addEventListener('focus', () => $('editor').hidden && talk());
 </script>
