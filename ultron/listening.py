@@ -31,7 +31,7 @@ PRE_ROLL = 1.3  # seconds kept from before the wake word fired
 # Words that cut in on their own; anything else needs at least two that aren't Ultron's.
 CUT_IN = {"stop", "wait", "no", "hey", "quiet", "enough", "hold", "sorry", "actually", "okay", "pause", "listen", "excuse"}
 UNLIKE = 0.45  # what is left of the echo is more alike than this; see Echo.likeness
-GAP = (0.45, 0.95)  # seconds after Ultron goes silent: its last sounds have arrived by then, even over Bluetooth
+PERSON = 0.27  # and less than this is only ever a person
 SCRAPS = {"no", "hey", "okay"}  # but a scrap of echo often sounds like these, so they need a second look
 FILLER = {"mm", "mhm", "hmm", "uh", "um", "ah", "oh", "yeah", "the", "a", "and", "of", "to", "in", "it", "is", "i", "with"}
 
@@ -248,10 +248,7 @@ class Ears:
         self.quiet_until = 0.0
         self.next_look = 0.0
         self.was_someone = False
-        self.level, self.hiss = 0.0, 0.01
-        self.gap: list[bool] = []  # whether there was speech in the current gap
-        self.gap_from = self.next_gap = self.sure_until = 0.0
-        self.still, self.gap_wait = 0, 2.0
+        self.talked: collections.deque = collections.deque(maxlen=int(PRE_ROLL * SEC))  # any speech, whoever's
         self.unlike = 0  # blocks in a row that didn't move with the echo
         self.maybe = 0.0  # when words that weren't Ultron's were first heard over it
         self.heard: set[str] = set()  # those words
@@ -260,8 +257,6 @@ class Ears:
 
     def feed(self, raw: np.ndarray, when: float | None = None) -> None:
         self.n += 1
-        self.level = float(np.sqrt(np.mean(raw * raw)))
-        self.hiss = max(1e-5, min(self.level, self.hiss * 1.005))  # the quietest it gets here
         if self.echo:
             raw = self.echo.clean(raw, time.monotonic() if when is None else when)
         block = self.gain(raw)
@@ -273,7 +268,6 @@ class Ears:
             return
         if self.was_speaking:  # let the room's echo die down, then listen for a follow-up
             self.was_speaking = False
-            self.next_gap, self.gap_wait = 0.0, 2.0
             self.recent.clear()
             self.speech.clear()
             self.follow_until = self.n + FOLLOW_UP * SEC
@@ -298,7 +292,8 @@ class Ears:
     def _interrupted(self, block: np.ndarray, talking: bool) -> None:
         """Ultron is talking. Its name and "stop" cut in, and so does simply talking over it."""
         self.recent.append(block)
-        self.speech.append(talking and (not self.echo or self.echo.someone or self.was_someone or time.monotonic() < self.sure_until))
+        self.speech.append(talking and (not self.echo or self.echo.someone or self.was_someone))
+        self.talked.append(talking)
         self.was_someone = bool(self.echo and self.echo.someone)  # a quiet voice comes and goes
         if self.lessons is not None:
             return
@@ -330,41 +325,37 @@ class Ears:
         like = self.echo.likeness()
         # A quiet voice under the echo rarely passes for speech, but what is left stops moving with the echo.
         self.unlike = self.unlike + 1 if like < UNLIKE else 0
-        maybe = sum(list(self.speech)[-4:]) >= 3
-        someone = self._gap(talking, maybe or self.unlike >= 3)
-        if maybe:  # maybe you: speak softly until it is clear, as people do
-            self.mouth.soft_until = time.monotonic() + 1.0
-        if time.monotonic() < self.next_look or not someone and (voiced < 0.3 or sum(list(self.speech)[-5:]) < 3):
+        # It made out words that may be yours, and now what is left has nothing in common with the echo: you.
+        # Its voice stays steady meanwhile: turning it down to listen better was heard as a fault.
+        sure = like < PERSON and time.monotonic() - self.maybe < 1.5 and len("".join(self.heard)) >= 7
+        if not sure and (time.monotonic() < self.next_look or self.unlike < 5 and (voiced < 0.3 or sum(list(self.speech)[-5:]) < 3)):
             return
         audio, began = np.concatenate(self.recent), time.monotonic()
         words = re.findall(r"[^\W\d_]+", self.e.text(audio).lower())
-        self.next_look = time.monotonic() + 1.5 * (time.monotonic() - began)
+        self.next_look = time.monotonic() + max(0.35, 1.5 * (time.monotonic() - began))
         mine = set(re.findall(r"[^\W\d_]+", " ".join(self.mouth.lately).lower()))
         new = [w for w in words if len(w) > 1 and w not in FILLER and w not in mine and not difflib.get_close_matches(w, mine, 1, 0.7)]
         asked = [w for w in new if self._is_name(w) or (w in CUT_IN and (w not in SCRAPS or like < 0.4 and self._twice(w)))]
         if self.e.big:  # it can't spell your language, so go by how much more there is than echo
             if voiced < 0.6:
                 return
+        elif not asked and sure:
+            if not any(len(w) > 2 and w not in FILLER for w in words):
+                return  # only a noise after all
         elif not asked:
             told = [w for w in words if w not in FILLER and len(w) > 1]
-            if someone and any(len(w) > 2 for w in new):
-                like = 0.0  # heard while Ultron was silent: these are a person's words
             if like < 0.4 and len(new) == 1 and new[0] in SCRAPS:
                 self.maybe, self.heard = time.monotonic(), set(new)
-                self.soft_look()
                 return
-            if like > 0.5 or len(new) < (1 if someone else 2) or len(new) < 0.5 * len(told):
-                self.maybe = 0.0
+            if like > 0.5 or len(new) < 2 or len(new) < 0.5 * len(told):
                 return
-            clear = someone or like < 0.25 and len(new) >= 3 and len(new) >= 0.75 * len(told)
-            again = any(len(w) > 2 and self._twice(w) for w in new)
-            if not clear and not again:  # a word or two, or mixed with Ultron's own. Look again while it
-                # speaks softly: a scrap of echo won't be heard as the same word twice.
-                self.maybe, self.heard = time.monotonic(), set(new)
-                self.soft_look()
-                return
+            clear = like < PERSON and len("".join(new)) >= 7 and len(new) >= 0.75 * len(told)
+            again = sum(self.talked) >= 3 and any(len(w) > 2 and self._twice(w) for w in new)
+            self.maybe, self.heard = time.monotonic(), set(new)
+            if not clear and not again:  # a word or two, or mixed with Ultron's own. Look again:
+                return  # a scrap of echo won't be heard as the same word twice
         if self.owner.known and not asked:
-            if voiced < 0.8:
+            if (sum(self.talked) / SEC if like < PERSON else voiced) < 0.8:
                 return  # too little to know a voice by; there will be more in a moment
             if self.owner.match(self.e.voiceprint(audio)) < self.owner.limit - 0.1:  # talking over each other blurs it
                 self.next_look += 0.5
@@ -380,37 +371,6 @@ class Ears:
 
     def _twice(self, word: str) -> bool:
         return word in self.heard and time.monotonic() - self.maybe < 1.5
-
-    def _gap(self, talking: bool, suspicious: bool) -> bool:
-        """Under Ultron's own voice a quiet one can't be told from echo. So when in doubt it does what people
-        do: it stops for a moment and listens. Echo is gone then; a person isn't. True for a while
-        after somebody was heard in such a gap."""
-        now = time.monotonic()
-        if self.gap_from <= now < self.gap_from + GAP[1]:
-            sound = self.level > 4 * self.hiss  # the detector goes on for a moment after sound ends
-            self.still = 0 if sound else self.still + 1
-            if now >= self.gap_from + GAP[0]:
-                self.gap.append(talking and sound)
-            if self.still >= 2:  # the room went quiet, so that was only echo: go straight on
-                self.mouth.hush_until = self.gap_from = 0.0
-                self.next_gap = now + self.gap_wait
-                self.gap_wait = min(8.0, self.gap_wait * 1.5)  # don't keep stopping for nothing
-            elif len(self.gap) >= 5 and sum(self.gap) >= 4:
-                self.sure_until, self.next_look = now + 1.5, 0.0
-                for i in range(1, min(len(self.gap), len(self.speech)) + 1):
-                    self.speech[-i] = True
-                self.mouth.soft_until, self.mouth.hush_until = now + 1.5, 0.0
-                self.gap_from, self.next_gap = 0.0, now + 1.5 + self.gap_wait
-                self.gap_wait = min(8.0, self.gap_wait * 1.5)  # a TV would otherwise stop it again and again
-        elif suspicious and now >= max(self.next_gap, self.sure_until):
-            self.gap_from, self.gap, self.still = now, [], 0
-            self.mouth.hush_until = now + GAP[1]
-            self.next_gap = now + GAP[1] + self.gap_wait
-        return now < self.sure_until
-
-    def soft_look(self) -> None:
-        self.mouth.soft_until = time.monotonic() + 1.0
-        self.next_look = max(self.next_look, time.monotonic() + 0.3)
 
     def _named_over_speech(self) -> str:
         """The wake model struggles while Ultron's own voice is in the room; the bigger one

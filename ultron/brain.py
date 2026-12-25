@@ -611,7 +611,10 @@ def _same(tool: str, args: Any, tool2: str, args2: Any) -> bool:
     wording = {"text", "title", "notes", "body", "subject"}
     plain = [{k: str(float(v)) if isinstance(v, (int, float)) else str(v).strip().lower() for k, v in a.items() if k not in wording and v not in ("", None)}
              for a in (args, args2)]
-    return plain[0] == plain[1]
+    if plain[0] != plain[1]:
+        return False
+    said = [{w for k in wording for w in re.findall(r"\w{3,}", str(a.get(k) or "").lower())} - {"the", "and", "that", "user", "likes", "like"} for a in (args, args2)]
+    return bool(said[0] & said[1]) or not (said[0] and said[1])  # "tea" and "Drink tea", but not "call mum" and "buy milk"
 
 
 def _label(name: str, result: str) -> str:

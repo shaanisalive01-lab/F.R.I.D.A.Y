@@ -1193,6 +1193,16 @@ def test_an_action_that_ran_is_never_run_again_by_a_backup(monkeypatch, provider
     assert [r["text"] for r in store.query("SELECT text FROM reminders ORDER BY due")] == ["tea", "walk"]
 
 
+@pytest.mark.parametrize("one,two,same", [
+    ({"text": "tea", "in_minutes": 5}, {"text": "Drink tea", "in_minutes": 5.0}, True),
+    ({"text": "call mum", "in_minutes": 5}, {"text": "buy milk", "in_minutes": 5}, False),
+    ({"text": "I like tea"}, {"text": "I hate coffee"}, False),
+    ({"minutes": 5}, {"minutes": 10}, False), ({"minutes": 5}, {"minutes": 5.0}, True),
+])
+def test_which_actions_are_the_same(one, two, same):
+    assert brain_mod._same("x", one, "x", two) is same and not brain_mod._same("x", one, "y", one)
+
+
 def test_half_a_tool_call_is_not_run(monkeypatch, providers):
     answers, _ = providers
     answers[NV] = broken_off({"tool_calls": [{"index": 0, "id": "a", "function": {"name": "set_timer", "arguments": '{"minutes": 5}'}}]})

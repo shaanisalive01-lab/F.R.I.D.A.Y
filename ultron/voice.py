@@ -22,7 +22,7 @@ import numpy as np
 
 from ultron import config, languages, models, settings
 from ultron.listening import (  # noqa: F401
-    BLOCK, FILLER, GAP, RATE, SEC, Ears, Engine, Gain, Microphone, _mics, after_name, own_names, pick_mic, split_wake)
+    BLOCK, FILLER, RATE, SEC, Ears, Engine, Gain, Microphone, _mics, after_name, own_names, pick_mic, split_wake)
 from ultron.speaking import Mouth, clauses, effect, sentences  # noqa: F401
 from ultron.voiceid import LINES, SAME, Owner  # noqa: F401
 

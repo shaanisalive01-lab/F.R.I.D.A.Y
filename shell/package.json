@@ -1,6 +1,6 @@
 {
   "name": "ultron",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "private": true,
   "description": "A personal voice assistant in a dynamic island",
   "main": "main.js",

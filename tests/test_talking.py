@@ -1,8 +1,10 @@
 """Talking over Ultron, its voices, and reading pages that have no text in them."""
 
 import collections
+import sys
 import threading
 import time
+import types
 
 import numpy as np
 import pytest
@@ -25,7 +27,7 @@ class Clear:
 
 def over(words, saying="The lab report is due on Friday.", who=ME, known=False, seconds=2.5, **kw):
     mouth = FakeMouth()
-    mouth.speaking, mouth.saying, mouth.echo, mouth.soft_until = True, saying, Clear(), 0.0
+    mouth.speaking, mouth.saying, mouth.echo = True, saying, Clear()
     mouth.lately = collections.deque([saying])
     owner = voice.Owner()
     owner.forget()
@@ -39,7 +41,7 @@ def over(words, saying="The lab report is due on Friday.", who=ME, known=False, 
 
 def test_just_talking_stops_it_and_is_heard():
     mouth, asked = over("open the maps please")
-    assert mouth.stopped and mouth.soft_until and asked == ["open the maps please"]
+    assert mouth.stopped and asked == ["open the maps please"]
     assert over("wait")[0].stopped
 
 
@@ -49,53 +51,81 @@ def test_its_own_voice_and_mumbles_do_not(words):
 
 
 class Doubtful(Clear):
-    """Echo that is never quite gone: speech, but nothing says whose."""
+    """Sound under Ultron's voice that may be echo. When it is a person, it stops moving with the echo."""
 
     someone = False
 
+    def __init__(self, person):
+        self.person, self.n = person, 0
+
     def likeness(self):
-        return 0.42
+        self.n += 1
+        return 0.2 if self.person and self.n > 8 else 0.45
 
 
 def talk_over(monkeypatch, person, words, seconds=8, known=False, who=ME):
-    """Ultron talks for a while. Its echo stops when it does; a person's voice doesn't."""
+    """Ultron talks for a while, with a person or only its echo underneath."""
     clock = [100.0]
     monkeypatch.setattr(voice.time, "monotonic", lambda: clock[0])
+    heard = iter(words) if isinstance(words, list) else None
     mouth = FakeMouth()
-    mouth.speaking, mouth.saying, mouth.echo, mouth.soft_until, mouth.hush_until = True, "", Doubtful(), 0.0, 0.0
+    mouth.speaking, mouth.saying, mouth.echo = True, "", Doubtful(person)
     mouth.lately = collections.deque(["The lab report is due on Friday."])
     owner = voice.Owner()
     owner.forget()
     if known:
         owner.learn([ME] * 5)
-    ears = voice.Ears(FakeEngine(words, wakes=False, who=who), owner, lambda *_: None, lambda **_: None, mouth)
-    for _ in range(10):  # a quiet room first
-        ears.hiss = 0.001
-    silences, was = 0, 0.0
+    engine = FakeEngine(words, wakes=False, who=who)
+    if heard:
+        engine.text = lambda _audio: next(heard, "")
+    ears = voice.Ears(engine, owner, lambda *_: None, lambda **_: None, mouth)
     for _ in range(int(seconds * voice.SEC)):
         clock[0] += voice.BLOCK / voice.RATE
-        silent = clock[0] < mouth.hush_until
-        silences += silent and not was
-        was = silent
-        ears.feed(np.full(voice.BLOCK, 0.02 if person else 0.0005 if silent else 0.1, np.float32))
+        ears.feed(np.full(voice.BLOCK, 0.02, np.float32))
         if mouth.stopped:
             break
-    return mouth, silences, clock[0] - 100
+    return mouth, clock[0] - 100
 
 
-def test_a_moment_of_silence_tells_a_quiet_voice_from_echo(monkeypatch):
-    mouth, silences, took = talk_over(monkeypatch, True, "open maps")
-    assert mouth.stopped and silences == 1 and took < 2
-    mouth, silences, _ = talk_over(monkeypatch, False, "open maps", seconds=20)
-    assert not mouth.stopped and silences <= 5  # and it doesn't keep stopping for nothing
-    assert not talk_over(monkeypatch, True, "mhm yeah")[0].stopped
-    assert not talk_over(monkeypatch, True, "the lab report is due")[0].stopped
+def test_a_quiet_voice_is_told_from_echo(monkeypatch):
+    mouth, took = talk_over(monkeypatch, True, "open maps")
+    assert mouth.stopped and took < 2
+    assert talk_over(monkeypatch, True, ["open maps", "maps now", "now"])[0].stopped
+    assert not talk_over(monkeypatch, False, ["take care", "", "screen thing", "gonna green", ""], seconds=20)[0].stopped
+    for own in ("", "mhm yeah", "the lab report is due"):
+        assert not talk_over(monkeypatch, True, own)[0].stopped, own
 
 
-def test_someone_else_talking_neither_stops_it_nor_makes_it_stutter(monkeypatch):
-    mouth, silences, _ = talk_over(monkeypatch, True, "welcome back to the show", seconds=20, known=True, who=OTHER)
-    assert not mouth.stopped and silences <= 5
+def test_only_the_owners_quiet_voice_stops_it(monkeypatch):
+    assert not talk_over(monkeypatch, True, "welcome back to the show", seconds=20, known=True, who=OTHER)[0].stopped
     assert talk_over(monkeypatch, True, "open maps", known=True)[0].stopped
+
+
+def test_its_voice_never_goes_up_and_down(monkeypatch):
+    """It used to turn itself down at every sound that might be a person. What reaches the speaker is the sentence, untouched."""
+    played = []
+
+    class Out:
+        def __init__(self, **_): pass
+        def start(self): pass
+        def write(self, x): played.append(x[:, 0])
+
+    sd = types.ModuleType("sounddevice")
+    sd.OutputStream, sd.PortAudioError = Out, OSError
+    monkeypatch.setitem(sys.modules, "sounddevice", sd)
+    m = voice.Mouth(lambda **_: None)
+    x = np.sin(np.arange(24000) / 20).astype(np.float32) * 0.2
+    m._play(x, 24000, m.turn)
+    assert np.array_equal(np.concatenate(played), x)
+
+
+def test_every_sentence_is_equally_loud():
+    from ultron import speaking
+
+    t = np.arange(24000) / 24000
+    out = [speaking.level((k * np.sin(2 * np.pi * 200 * t)).astype(np.float32), 24000) for k in (0.05, 0.2, 0.9)]
+    assert np.ptp([20 * np.log10(np.sqrt(np.mean(x * x))) for x in out]) < 0.5 and max(np.abs(x).max() for x in out) < 1
+    assert not speaking.level(np.zeros(24000, np.float32), 24000).any()
 
 
 def test_only_you_can_talk_over_it_once_it_knows_you():

@@ -19,6 +19,7 @@ from ultron import echo, languages, models
 from ultron.listening import RATE
 
 log = logging.getLogger("ultron.voice")
+LOUDNESS = 0.16  # of every sentence, where 1 is the loudest a speaker can do
 
 
 def sentences(text: str) -> list[str]:
@@ -48,8 +49,6 @@ class Mouth:
         self.lately: collections.deque = collections.deque(maxlen=3)  # the last sentences, to know its own words by
         self.echo = echo.Echo()
         self.made: queue.Queue = queue.Queue(maxsize=1)  # the next sentence, ready before this one ends
-        self.soft_until = 0.0
-        self.hush_until = 0.0  # silent for a moment, to hear whether somebody is talking
         self.rate = 0
         self.out: Any = None  # the open speaker, while an answer lasts
         self.more = False  # the brain is still writing: a pause now is not the end
@@ -126,9 +125,8 @@ class Mouth:
             else:
                 audio = (plain and self.for_calls or self.tts).generate(text, sid=0, speed=speed)
         x = np.array(audio.samples, dtype=np.float32)
-        if natural and len(x):  # these are recorded softly
-            x *= min(3.0, 0.8 / max(1e-3, float(np.abs(x).max())))
-        return x if plain else effect(x, audio.sample_rate, 0 if natural else 1), audio.sample_rate  # plain on the phone: easier to follow
+        x = x if plain else effect(x, audio.sample_rate, 0 if natural else 1)  # plain on the phone: easier to follow
+        return level(x, audio.sample_rate), audio.sample_rate
 
     def _make(self) -> None:
         while True:
@@ -173,25 +171,23 @@ class Mouth:
                     self.emit(type="state", state="idle")
 
     def _play(self, audio: np.ndarray, rate: int, turn: int) -> None:
+        # Some sound is kept ready (latency), or a busy laptop makes it stutter. A stop throws that away, so it is still instant.
         import sounddevice as sd
 
         def ready() -> None:  # one stream for the whole answer: opening it again would shift the echo in time
             if not self.out or self.rate != rate:
                 self._close()
-                self.out, self.rate = sd.OutputStream(samplerate=rate, channels=1, dtype="float32", latency="low"), rate
+                self.out, self.rate = sd.OutputStream(samplerate=rate, channels=1, dtype="float32", latency=0.15), rate
                 self.out.start()
 
-        step, heard, volume, failed = rate // 20, echo.to_16k(audio, rate), 1.0, 0
+        step, heard, failed = rate // 20, echo.to_16k(audio, rate), 0
         ready()
         for i in range(0, len(audio), step):
             if turn != self.turn:
                 self._close(now=True)
                 return
-            now = time.monotonic()
-            was, volume = volume, 0.0 if now < self.hush_until else 0.2 if now < self.soft_until else min(1.0, volume + 0.2)
-            fade = lambda x: x * np.linspace(was, volume, len(x), dtype=np.float32)  # noqa: B023,E731
-            self.echo.play(fade(heard[i * RATE // rate:(i + step) * RATE // rate]))
-            piece = fade(audio[i:i + step]).reshape(-1, 1)
+            piece = audio[i:i + step].reshape(-1, 1)
+            self.echo.play(heard[i * RATE // rate:(i + step) * RATE // rate])
             try:
                 self.out.write(piece)
             except sd.PortAudioError:  # a headset was switched off, for one: go on with what is there now
@@ -212,6 +208,19 @@ class Mouth:
             else:
                 out.stop(ignore_errors=True)  # lets the last of it play
             out.close(ignore_errors=True)
+
+
+def level(x: np.ndarray, rate: int) -> np.ndarray:
+    """Every sentence equally loud. The voices make some of them, short ones above all, much softer than others."""
+    step = rate // 20
+    if len(x) < step:
+        return x
+    parts = np.sqrt(np.mean(x[:len(x) // step * step].reshape(-1, step) ** 2, axis=1))
+    loud = float(np.sqrt(np.mean(parts[parts > 0.1 * parts.max()] ** 2))) if parts.max() > 0 else 0.0
+    if loud < 1e-4:
+        return x
+    y = x * min(8.0, LOUDNESS / loud)
+    return np.where(np.abs(y) > 0.7, np.sign(y) * (0.7 + 0.28 * np.tanh((np.abs(y) - 0.7) / 0.28)), y).astype(np.float32)  # round off the peaks
 
 
 def effect(x: np.ndarray, rate: int, usual: float = 1) -> np.ndarray:
