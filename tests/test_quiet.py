@@ -132,3 +132,13 @@ def test_an_island_opened_while_asleep_knows_it():
         with c.websocket_connect(url, headers={"origin": f"http://127.0.0.1:{config.PORT}"}) as ws:
             seen = [ws.receive_json() for _ in range(2)]
     assert {"type": "asleep", "on": True} in seen
+
+
+def test_an_update_shows_its_own_pages():
+    """The window used to keep the pages of the version before."""
+    from pathlib import Path
+
+    with TestClient(create_app()) as c:
+        assert all(c.get(p).headers["cache-control"] == "no-store" for p in ("/island", "/home"))
+    main = (Path(__file__).parent.parent / "shell/main.js").read_text(encoding="utf-8")
+    assert main.index("clearCache()") < main.index("    createWindow();")

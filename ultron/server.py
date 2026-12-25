@@ -23,6 +23,7 @@ from ultron.tools import PROBLEMS, ToolError
 
 log = logging.getLogger(__name__)
 WEB = Path(__file__).parent / "web"
+FRESH = {"Cache-Control": "no-store"}  # or the window keeps showing the page of the version before an update
 
 
 class Hub:
@@ -118,7 +119,7 @@ def create_app(voice: bool = False, voice_problem: str = "") -> FastAPI:
 
     @app.get("/island")
     def island() -> FileResponse:
-        return FileResponse(WEB / "island.html")
+        return FileResponse(WEB / "island.html", headers=FRESH)
 
     @app.get("/health")
     def health() -> dict[str, Any]:
@@ -183,7 +184,7 @@ def create_app(voice: bool = False, voice_problem: str = "") -> FastAPI:
 
     @app.get("/home")
     def home() -> FileResponse:
-        return FileResponse(WEB / "home.html")
+        return FileResponse(WEB / "home.html", headers=FRESH)
 
     def home_data() -> dict[str, Any]:
         """Everything the My Ultron window shows. Keys are never sent back, only whether there is one."""

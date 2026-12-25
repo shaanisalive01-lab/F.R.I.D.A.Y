@@ -1,6 +1,6 @@
 // A transparent strip at the top centre of the screen. Clicks pass through it
 // except where the island itself is.
-const { app, BrowserWindow, globalShortcut, ipcMain, screen, Tray, Menu, nativeImage, dialog, shell } = require('electron');
+const { app, BrowserWindow, globalShortcut, ipcMain, screen, Tray, Menu, nativeImage, dialog, shell, session } = require('electron');
 const { spawn, spawnSync } = require('node:child_process');
 const fs = require('node:fs');
 const os = require('node:os');
@@ -340,6 +340,7 @@ else
       return app.quit();
     }
     token = fs.readFileSync(path.join(HOME, 'token'), 'utf8').trim();
+    await session.defaultSession.clearCache(); // it may still hold the pages of the version before
     createWindow();
     if (splash) splash.destroy();
     if (!globalShortcut.register(TALK, talk)) console.error(`${TALK} is taken by another app.`);
