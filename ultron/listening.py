@@ -27,6 +27,9 @@ RATE = 16000
 BLOCK = 1280  # 80 ms
 SEC = RATE / BLOCK  # blocks per second
 FOLLOW_UP = 7.0  # after an answer, this long without needing the wake word
+# A video, a TV or other people must not count as follow-ups, or Ultron keeps answering them.
+CHATTER = 0.3  # more talk than this in the last 15 seconds, not for Ultron, and it wants its name every time
+IN_A_ROW = 2  # follow-ups from a voice it can't check, before it wants its name again
 PRE_ROLL = 1.3  # seconds kept from before the wake word fired
 # Words that cut in on their own; anything else needs at least two that aren't Ultron's.
 CUT_IN = {"stop", "wait", "no", "hey", "quiet", "enough", "hold", "sorry", "actually", "okay", "pause", "listen", "excuse"}
@@ -245,6 +248,10 @@ class Ears:
         self.follow_until = 0.0  # in blocks heard, not clock time, so slow computers don't lose it
         self.n = 0
         self.was_speaking = False
+        self.asleep = False  # only "Ultron, wake up" counts
+        self.others = collections.deque([False] * int(15 * SEC), maxlen=int(15 * SEC))  # talk in the room that wasn't for Ultron
+        self.nameless = 0  # follow-ups in a row
+        self.called = False  # you said only its name, so the request itself comes without it
         self.quiet_until = 0.0
         self.next_look = 0.0
         self.was_someone = False
@@ -276,6 +283,8 @@ class Ears:
             return
         self.recent.append(block)
         self.speech.append(talking)
+        if self.take is None or not (self.shown and self.need_name):  # what follows its name is for Ultron
+            self.others.append(talking)
         if self.take is not None:
             self._record(block, talking)
             return
@@ -284,10 +293,15 @@ class Ears:
             if talking:
                 self._begin(need_name=False)
         elif hit == "ULTRON":
-            self._begin(need_name=True)
+            self._begin(need_name=True, shown=not self.asleep)
         elif talking:
-            follow_up = self.n < self.follow_until
+            follow_up = self.n < self.follow_until and not self.asleep and (self.called or self.owner.known or not self.chatter and self.nameless < IN_A_ROW)
             self._begin(need_name=not follow_up, shown=follow_up)
+
+    @property
+    def chatter(self) -> bool:
+        """Somebody keeps talking here, and not to Ultron."""
+        return sum(self.others) > CHATTER * len(self.others)
 
     def _interrupted(self, block: np.ndarray, talking: bool) -> None:
         """Ultron is talking. Its name and "stop" cut in, and so does simply talking over it."""
@@ -299,15 +313,16 @@ class Ears:
             return
         hit = self.e.keyword(block)
         now = self.mouth.saying.lower()
+        if not hit and not self.owner.known and (self.chatter or self.nameless >= IN_A_ROW):
+            return  # a video would cut in all the time, so here only its name and "stop" do
         if not hit and self.echo:
             self._talked_over(talking)
             return
         if not hit and not self.owner.known:
             hit = self._named_over_speech()
-        if hit and hit.lower() not in now:
+        if hit and hit.lower() not in now:  # "stop" and its name always work
             log.info("Interrupted by %r", hit)
-            self.mouth.cut()
-            self.was_speaking = False
+            self._cut()
             if hit == "ULTRON":
                 self._begin(need_name=True)
             return
@@ -317,6 +332,10 @@ class Ears:
                 self.mouth.cut()
                 self.was_speaking = False
                 self._begin(need_name=False)
+
+    def _cut(self) -> None:
+        self.mouth.cut()
+        self.was_speaking = False
 
     def _talked_over(self, talking: bool) -> None:
         """Its own voice has been taken out of the sound, so speech that is left should be yours.
@@ -397,6 +416,10 @@ class Ears:
         if shown:
             self.emit(type="state", state="listening")
 
+    def sleep(self, on: bool) -> None:
+        self.asleep, self.nameless = on, 0
+        self.others.extend([False] * len(self.others))  # start afresh
+
     def listen(self) -> None:
         """Listen now, without the name."""
         self.recent.clear()
@@ -428,9 +451,9 @@ class Ears:
             if len(self.take) > (2.5 if self.shown else 4) * SEC:  # deep into other talk: keep only the end of it
                 self._keep_last(int(PRE_ROLL * SEC))
                 self.deep = True
-            if not self.shown:
+            if not self.shown and not self.asleep:
                 self.emit(type="state", state="listening")
-            self.shown, self.started = True, len(self.take)
+            self.shown, self.started = not self.asleep, len(self.take)
         elif self.shown:
             self.emit(type="level", value=round(min(1.0, float(np.sqrt(np.mean(block * block))) * 6), 2))
         after = self.near[self.started:]
@@ -457,7 +480,8 @@ class Ears:
         if self.lessons is not None:
             self._lesson(audio, voiced)
             return
-        shown = self.shown
+        shown, endless, called = self.shown, len(audio) > 14.5 * RATE, self.called
+        self.called = False
         long = not shown and len(audio) > 6 * RATE
         text = self.e.text(audio[:4 * RATE] if long else audio)
         # The usual model garbles a language it doesn't know, so there it only sorts out what
@@ -479,15 +503,30 @@ class Ears:
             named = named or (again and not lookalike)
         if shown and not named and (clear := list(re.finditer(r"\b[ua]ltr[oau]n\b[,.!?]*", text, re.I))):
             named, request = True, text[clear[-1].end():].strip(" ,.!?")  # after somebody else's words
-        if shown and self.need_name and not named and self.name_at is not None and not self.e.big:
+        if shown and self.need_name and not named and self.name_at is not None and not self.e.big and not self.chatter:
             request = after_name(text, self.e.text(audio[self.name_at:]))
             before = text[:text.rfind(request)].lower()  # stands where the name was said
             named = len(request.split()) > 1 and len(before.split()) <= 3 and not re.search(r"\bultra", before)
             request = request if named else text
+        if self.asleep:
+            if named and instant.WAKE.search(request):
+                self.say(request, None)
+            elif named and not self.chatter:
+                self.emit(type="missed", text='Asleep. Say "Ultron, wake up"')
+            return
         known = self.owner.known and not self.pressed  # whoever presses the key is at your computer
         score = self.owner.match(self.e.voiceprint(audio)) if known else None
         log.info("Heard %r (named: %s, voice match: %s, %.1f s)", text, named, score and round(score, 2), voiced)
         me = score is not None and self.owner.is_me(score, voiced)
+        if not named and not self.need_name and not self.pressed and not me and not called and not instant.SHORT.fullmatch(request.strip()) and (
+                known and voiced < SURE_SECONDS or not known and (endless or self.chatter)):
+            log.info("Ignored: may be a video or somebody else")  # a scrap too short to know your voice by, or talk that never stops
+            self.emit(type="state", state="idle")
+            return
+        if named or called or self.pressed:
+            self.nameless = 0
+        elif not self.need_name:
+            self.nameless += 1
         if score is not None and not me and voiced >= SURE_SECONDS:
             log.info("Ignored: not the owner's voice")
             if shown or named:
@@ -499,6 +538,7 @@ class Ears:
             return
         elif not re.search(r"\w", request) or re.fullmatch(r"[\[(].*[\])]", request):
             if self.need_name:  # only the name: stay open for the request
+                self.called = True
                 self.follow_until = self.n + FOLLOW_UP * SEC
                 self.emit(type="state", state="listening")
                 return

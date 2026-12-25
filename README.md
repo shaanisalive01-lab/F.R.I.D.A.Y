@@ -19,6 +19,11 @@ Say "Ultron", ask, and it answers. When there's an obvious next step, it has it 
 - **Voice, all on your computer.** Wake word, speech to text, Voice ID and speech run locally.
   Say "learn my voice" and it answers only you. Interrupt it any time with "Ultron" or "stop";
   or just start talking.
+- **Follow-ups.** For 7 seconds after an answer you can go on without the name. While a video, a TV or other people are talking, or right after
+  it opened or played something, it wants its name again, unless it knows your voice. So say "learn my voice" once.
+- **Sleep.** "Ultron, go to sleep" makes it keep quiet and hides the island completely, until you say "Ultron, wake up", press
+  **Ctrl+Shift+U**, or untick **Asleep** in the tray. Reminders and timers still ring. The microphone stays on to hear you wake it;
+  "stop listening" really closes it.
 - **Risky actions need a click.** Sending, calling, deleting, closing an app and pressing buttons like "Pay" or "Send"
   wait for a click on the island. A spoken yes isn't enough, because a voice can be misheard or imitated.
 - **Backup AI.** Save keys for several providers and choose their order in the **AI** tab. If one is busy, broken or too

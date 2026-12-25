@@ -580,7 +580,8 @@ class Brain:
         await self.emit({"type": "voice", "action": action})
         return {"learn": "", "forget": "Done. I'll answer anyone again.", "hush": "", "cancel": "",
                 "mute": "I've stopped listening. Turn me back on from the tray, or type to me.",
-                "unmute": "I'm listening again."}[action]
+                "unmute": "I'm listening again.", "sleep": "Good night. Say: Ultron, wake up, when you need me.",
+                "wake": "I'm here."}[action]
 
     def _note(self, user: str, answer: str) -> None:
         self.history += [{"role": "user", "content": redact(user)}, {"role": "assistant", "content": redact(answer)}]

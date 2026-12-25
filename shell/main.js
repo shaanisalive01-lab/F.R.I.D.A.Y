@@ -271,6 +271,7 @@ async function refreshMenu(changes) {
     { type: 'separator' },
     ...(s?.available
       ? [
+          { label: 'Asleep (say "Ultron, wake up")', type: 'checkbox', checked: s.asleep, click: change({ asleep: !s.asleep }) },
           { label: 'Listen for "Ultron"', type: 'checkbox', checked: s.listening, click: change({ listening: !s.listening }) },
           {
             label: 'Microphone',

@@ -33,10 +33,13 @@ class Hub:
         self.listeners: list[Callable[[dict[str, Any]], None]] = []
         self.voice_status: dict[str, Any] | None = None  # shown to islands that open later
         self.song: dict[str, Any] | None = None
+        self.asleep: dict[str, Any] | None = None
 
     async def emit(self, event: dict[str, Any]) -> None:
         if event["type"] == "playing":
             self.song = event
+        if event["type"] == "asleep":
+            self.asleep = event
         if event["type"] == "voice_status":
             self.voice_status = event
         for fn in self.listeners:
@@ -79,7 +82,7 @@ def create_app(voice: bool = False, voice_problem: str = "") -> FastAPI:
         apps.apps = apps.Apps()
         jobs.append(asyncio.create_task(apps.apps.run()))
         jobs.append(asyncio.create_task(notice.watch(
-            brain, lambda: settings.load()["nudges"] and not (calls.line and calls.line.phone.call))))
+            brain, lambda: settings.load()["nudges"] and not (hub.asleep and hub.asleep["on"]) and not (calls.line and calls.line.phone.call))))
         jobs.append(asyncio.create_task(memory.watch(lambda: brain.idle)))
         jobs.append(asyncio.create_task(playing.watch(hub.emit, lambda: settings.load()["playing"] and not notice.presenting())))
         if link := telegram.from_env():
@@ -134,7 +137,7 @@ def create_app(voice: bool = False, voice_problem: str = "") -> FastAPI:
             from ultron.voice import _mics
 
             mics = [name for _, name in _mics()]
-        return {**settings.load(), "screen_available": screen.AVAILABLE, "calls_available": screen.AVAILABLE or calls.line is not None, "voice": models.voice_name(), "available": ears is not None, "status": (hub.voice_status or {}).get("text") or "Listening for \"Ultron\"",
+        return {**settings.load(), "screen_available": screen.AVAILABLE, "calls_available": screen.AVAILABLE or calls.line is not None, "voice": models.voice_name(), "available": ears is not None, "asleep": bool(ears and ears.asleep), "status": (hub.voice_status or {}).get("text") or "Listening for \"Ultron\"",
                 "mics": mics, "voices": {n: v[0] for n, v in models.voices().items()}, "male": sorted(models.MALE),
                 "languages": {k: v.name for k, v in languages.ALL.items()}, "language": languages.code(),
                 # Not while it is still counting: every change rebuilds the menu, which closes it.
@@ -158,6 +161,8 @@ def create_app(voice: bool = False, voice_problem: str = "") -> FastAPI:
                 isinstance(f, str) and (f in settings.load()["folders"] or os.path.isdir(f)) for f in changes["folders"])):
             raise HTTPException(400)
         ears = app.state.ears
+        if ears and isinstance(changes.get("asleep"), bool):
+            ears.sleep(changes["asleep"])
         await asyncio.to_thread(ears.apply if ears else settings.save, changes)
         if "folders" in changes:
             threading.Thread(target=files.refresh, daemon=True).start()
@@ -272,6 +277,8 @@ def create_app(voice: bool = False, voice_problem: str = "") -> FastAPI:
             await sock.send_json(timers())
             if hub.voice_status:
                 await sock.send_json(hub.voice_status)
+            if hub.asleep:
+                await sock.send_json(hub.asleep)
             if hub.song:
                 await sock.send_json(hub.song)
             while True:

@@ -22,11 +22,12 @@ import numpy as np
 
 from ultron import config, languages, models, settings
 from ultron.listening import (  # noqa: F401
-    BLOCK, FILLER, RATE, SEC, Ears, Engine, Gain, Microphone, _mics, after_name, own_names, pick_mic, split_wake)
+    BLOCK, FILLER, IN_A_ROW, RATE, SEC, Ears, Engine, Gain, Microphone, _mics, after_name, own_names, pick_mic, split_wake)
 from ultron.speaking import Mouth, clauses, effect, sentences  # noqa: F401
 from ultron.voiceid import LINES, SAME, Owner  # noqa: F401
 
 log = logging.getLogger(__name__)
+PLAYS = {"open_website", "open_app", "media", "run_routine", "open_file"}  # may make the computer talk
 CHOICES = ("voice", "language", "light")  # settings that need other models
 
 
@@ -39,11 +40,13 @@ class Voice:
         models.more_natural()
         self.owner = Owner()
         self.engine: Engine | None = None
+        self.ears: Ears | None = None
         self.mouth = Mouth(self._emit)
         self.orders: queue.Queue[str] = queue.Queue()
         self.listening = settings.load()["listening"]
         self.changed = threading.Event()  # microphone or mute changed: reopen it
         self.ready = False
+        self.asleep = False  # it keeps quiet, and only listens for "Ultron, wake up"
         self.changing = threading.Lock()  # one change of voice at a time
         self.quiet = False  # you cut in: say nothing more of that answer
         self.mouth.on_cut = self._cut_in
@@ -71,9 +74,14 @@ class Voice:
         elif kind == "voice" and event["action"] in ("mute", "unmute"):
             self.apply({"listening": event["action"] == "unmute"})
         elif kind == "voice" and event["action"] == "listen":
+            self.sleep(False)  # you pressed the key
             self._listen_now()
+        elif kind == "voice" and event["action"] in ("sleep", "wake"):
+            self.sleep(event["action"] == "sleep")
         elif kind == "voice" and event["action"] != "hangup":
             self.orders.put(event["action"])
+        if kind == "tool" and event["name"] in PLAYS and self.ears:
+            self.ears.nameless = IN_A_ROW  # a video may start now: the next request needs the name, or your voice
         if kind in ("partial", "reply", "alert") and self.ready:
             quiet = self.quiet and kind != "alert"
             if event.get("speech") and not quiet:
@@ -82,6 +90,13 @@ class Voice:
             self.mouth.more = kind == "partial" and not quiet
         if kind == "reply":
             self.quiet = False
+
+    def sleep(self, on: bool) -> None:
+        if on != self.asleep:
+            self.asleep = on
+            if self.ears:
+                self.ears.sleep(on)
+            self._emit(type="asleep", on=on)
 
     def _listen_now(self) -> None:
         if not self.ready:
@@ -152,7 +167,8 @@ class Voice:
                 self._status("Microphone off", problem=True)
                 self.changed.wait()
                 continue
-            ears = Ears(engine, self.owner, self._say, self._emit, self.mouth)
+            self.ears = ears = Ears(engine, self.owner, self._say, self._emit, self.mouth)
+            ears.asleep = self.asleep
             mic = None
             try:
                 mic = Microphone()

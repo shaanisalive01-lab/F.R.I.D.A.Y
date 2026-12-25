@@ -1,0 +1,134 @@
+"""Not answering videos, sleeping, and an island that is really gone."""
+
+import asyncio
+
+import numpy as np
+import pytest
+from fastapi.testclient import TestClient
+from test_ultron import ME, OTHER, FakeEngine, FakeMouth, go, home, make  # noqa: F401
+
+from ultron import config, instant, voice
+from ultron.server import create_app
+
+TALK, HUSH = np.full(voice.BLOCK, 0.1, np.float32), np.zeros(voice.BLOCK, np.float32)
+
+
+def room(words, known=False, who=ME, wakes=False):
+    owner = voice.Owner()
+    owner.forget()
+    if known:
+        owner.learn([ME] * 5)
+    asked, events = [], []
+    ears = voice.Ears(FakeEngine(words, wakes=wakes, who=who), owner, lambda t, o: asked.append(t), lambda **e: events.append(e), FakeMouth())
+    return ears, asked, events
+
+
+def play(ears, *parts):
+    for block, seconds in parts:
+        for _ in range(int(seconds * voice.SEC)):
+            ears.feed(block)
+
+
+def answered(ears):
+    """Ultron just finished talking."""
+    ears.mouth.speaking = True
+    play(ears, (HUSH, 0.5))
+    ears.mouth.speaking = False
+
+
+def test_a_video_is_not_answered_again_and_again():
+    ears, asked, _ = room("he had never been a father")
+    for _ in range(12):
+        answered(ears)
+        play(ears, (HUSH, 0.4), (TALK, 4), (HUSH, 1.2))
+    assert len(asked) <= 1 and ears.chatter
+
+
+def test_you_can_still_follow_up_in_a_quiet_room():
+    ears, asked, _ = room("and what about tomorrow")
+    answered(ears)
+    play(ears, (HUSH, 1), (TALK, 1.5), (HUSH, 12))
+    answered(ears)
+    play(ears, (HUSH, 1), (TALK, 1.5), (HUSH, 12))
+    assert len(asked) == 2
+    answered(ears)
+    play(ears, (HUSH, 1), (TALK, 1.5), (HUSH, 3))
+    assert len(asked) == 2  # a voice it can't check has to say its name now and then
+
+
+def test_only_the_owner_may_follow_up_while_others_talk():
+    for who, n in ((ME, 3), (OTHER, 0)):
+        ears, asked, _ = room("and what about tomorrow", known=True, who=who)
+        play(ears, (TALK, 12), (HUSH, 1.5))
+        for _ in range(3):
+            answered(ears)
+            play(ears, (HUSH, 0.5), (TALK, 1.5), (HUSH, 1.5))
+        assert len(asked) == n
+
+
+def test_a_scrap_too_short_to_know_the_voice_by_counts_only_as_yes_or_no():
+    for words, n in (("yes", 1), ("the way", 0)):
+        ears, asked, _ = room(words, known=True, who=OTHER)
+        answered(ears)
+        play(ears, (HUSH, 0.5), (TALK, 0.4), (HUSH, 2))
+        assert len(asked) == n
+
+
+def test_a_video_cannot_cut_it_off_but_its_name_can():
+    for wakes, stops in ((False, False), ("STOP", True), ("ULTRON", True)):
+        ears, *_ = room("completely other words here", wakes=wakes)
+        ears.others.extend([True] * len(ears.others))
+        ears.mouth.speaking = True
+        play(ears, (TALK, 3))
+        assert ears.mouth.stopped is stops
+
+
+@pytest.mark.parametrize("said", ["go to sleep", "Ultron, go to sleep.", "sleep", "goes asleep", "go back to sleep now", "stand by", "सो जाओ"])
+def test_sleep_is_understood(said):
+    assert instant.match(said) == ("voice", {"action": "sleep"})
+
+
+@pytest.mark.parametrize("said", ["put the computer to sleep mode settings", "how long should I sleep", "sleep timer 10 minutes"])
+def test_other_talk_of_sleep_is_not(said):
+    assert instant.match(said) != ("voice", {"action": "sleep"})
+
+
+def test_asleep_it_ignores_everything_but_wake_up():
+    for words, n in (("Ultron, what time is it", 0), ("open the door please", 0), ("Ultron, wake up", 1)):
+        ears, asked, events = room(words, wakes=True)
+        ears.asleep = True
+        play(ears, (HUSH, 1), (TALK, 2), (HUSH, 2))
+        assert len(asked) == n and not any(e.get("state") == "listening" for e in events)
+
+
+def test_sleeping_and_waking_reach_every_part(monkeypatch):
+    b, events = make()
+    assert "wake up" in go(b.say("go to sleep"))
+    assert {"type": "voice", "action": "sleep"} in events
+
+    class Loop:
+        def call_soon_threadsafe(self, fn, *a): fn(*a)
+
+    class Hub:
+        listeners = []
+
+    v = voice.Voice(Hub(), None, Loop())
+    sent = []
+    monkeypatch.setattr(v, "_emit", lambda **e: sent.append(e))
+    v.ears, *_ = room("")
+    v._on_event({"type": "voice", "action": "sleep"})
+    assert v.asleep and v.ears.asleep and sent == [{"type": "asleep", "on": True}]
+    v._on_event({"type": "voice", "action": "listen"})  # the key wakes it
+    assert not v.asleep and not v.ears.asleep
+    v._on_event({"type": "tool", "name": "open_website"})
+    assert v.ears.nameless == voice.IN_A_ROW
+
+
+def test_an_island_opened_while_asleep_knows_it():
+    app = create_app()
+    with TestClient(app) as c:
+        asyncio.run(app.state.hub.emit({"type": "asleep", "on": True}))
+        url = f"/ws?token={config.token()}"
+        with c.websocket_connect(url, headers={"origin": f"http://127.0.0.1:{config.PORT}"}) as ws:
+            seen = [ws.receive_json() for _ in range(2)]
+    assert {"type": "asleep", "on": True} in seen

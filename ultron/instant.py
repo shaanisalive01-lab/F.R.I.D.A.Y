@@ -58,7 +58,17 @@ def _window(place: str | None = None):
     return act
 
 
+_SLEEP = (r"(?:you can |now )?(?:go(?:es|ing)? (?:back )?(?:to (?:sleep|bed)|a ?sleep)|fall asleep|sleep|take a nap|stand ?by|go quiet|leave me alone)(?: now)?|"
+          r"सो जाओ|गो टू स्लीप|स्लीप|du[ée]rmete|vete a dormir|dors|va dormir|schlaf(?: ein)?|geh schlafen|dorme|v(?:ai|á) dormir")
+# Enough to wake it, wherever it is in the request.
+WAKE = re.compile(r"\bwake\b|\bget up\b|\bcome back\b|\byou (?:there|awake)\b|\bgood morning\b|वेक|उठो|उठ जाओ|जागो|"
+                  r"\bdespierta|\br[ée]veille|\bwach auf\b|\baufwachen\b|\bacorda", re.I)
+# Answers so short that no voice can be recognised in them, but that you do give without the name.
+SHORT = re.compile(r"(?:yes|yeah|yep|no|nope|okay|ok|sure|stop|cancel|not now|no thanks|never ?mind|quiet|thanks|thank you|answer|decline)(?: please| ultron)?[.!?]*", re.I)
+
 RULES: list[tuple[str, Any]] = [
+    (_SLEEP, _voice("sleep")),
+    (r"(?:please )?(?:wake up|wake|get up|come back|are you (?:there|awake)|you there)(?: now)?|वेक अप|उठो|उठ जाओ|जागो|despierta(?:te)?|r[ée]veille[- ]toi|wach auf|acorda", _voice("wake")),
     (r"(?:show (?:me )?(?:the |my )?desktop|minimi[sz]e (?:everything|all(?: windows)?|all my windows))",
      lambda m: ("arrange_window", {"place": "minimize", "app": "everything"})),
     (rf"(?:move|put|snap|place|send|drag|shift) {_ANY} (?:to|on|at|in|into) (?:the |my )?(?:other|next|second) (?:screen|monitor|display)", _window("other screen")),

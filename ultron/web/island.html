@@ -24,7 +24,8 @@
   }
   #shape, #drop { background: #000; }
   #island:active { scale: .97; }
-  #island.away, #island.away ~ #goo #shape { opacity: 0; }
+  #goo { transition: opacity .25s .1s; }
+  #goo.gone { opacity: 0; } /* the drop too: it waits behind the island, and would stay as a black dot */
   .away { translate: -50% -64px !important; opacity: 0; pointer-events: none; }
   #bubble, #drop {
     position: absolute; top: 10px; left: calc(50% + var(--half, 95px) + 9px); width: 38px; height: 38px; border-radius: 50%;
@@ -116,7 +117,7 @@
 </head>
 <body>
 <svg width="0" height="0" aria-hidden="true" style="position:absolute"><filter id="merge" color-interpolation-filters="sRGB"><feGaussianBlur stdDeviation="5"/><feColorMatrix values="0 0 0 0 0  0 0 0 0 0  0 0 0 0 0  0 0 0 24 -11"/></filter></svg>
-<div id="goo" aria-hidden="true"><i id="shape" class="away"></i><i id="drop" class="tucked"></i></div>
+<div id="goo" class="gone" aria-hidden="true"><i id="shape" class="away"></i><i id="drop" class="tucked"></i></div>
 <main id="island" class="away" data-state="idle" aria-label="Ultron">
   <div id="inner">
     <div id="bar">
@@ -172,7 +173,7 @@ const DOING = {
   set_reminder: 'Setting a reminder', set_timer: 'Starting a timer', open_app: 'Opening', open_website: 'Opening',
   look_at_screen: 'Reading your screen', look_at_picture: 'Looking at the picture', search_files: 'Searching your files', run_routine: 'Getting it ready', copy_text: 'Copying',
 };
-let s = { state: 'idle', label: '', text: '', card: null, typing: false, editing: false, timers: [], offline: false, enroll: null, voice: null, driving: '', call: null, song: null, peek: false, first: 'song', flash: null };
+let s = { state: 'idle', label: '', text: '', card: null, typing: false, editing: false, timers: [], offline: false, enroll: null, voice: null, driving: '', call: null, song: null, peek: false, asleep: false, first: 'song', flash: null };
 let hideAt = 0, ws, shownView = '', flashTimer, peekTimer;
 const whole = {}; // how long each timer was when first seen
 
@@ -185,7 +186,7 @@ function draw() {
   // Things that go on by themselves: one shows in the island, the other drops off as a bubble.
   // While Ultron needs the island, the first of them moves into the bubble.
   const heard = s.song && (s.song.playing || s.peek || Date.now() - s.song.at < 20000); // a paused song leaves after a while
-  const going = [heard && 'song', s.timers[0] && 'timer'].filter(Boolean);
+  const going = s.asleep && !s.peek ? [] : [heard && 'song', s.timers[0] && 'timer'].filter(Boolean);
   if (going.length > 1 && s.first === 'timer') going.reverse();
   const live = active ? '' : going[0] || '', aside = active ? going[0] : going[1];
   const timer = s.timers[0], showTimer = live === 'timer', showSong = live === 'song';
@@ -193,6 +194,7 @@ function draw() {
   el.island.dataset.state = s.state;
   const away = !active && !live && !!window.shell;
   for (const x of [el.island, el.shape]) x.classList.toggle('away', away);
+  $('goo').classList.toggle('gone', away);
   // a browser tab has no hotkey to bring it back
   el.label.textContent = s.offline ? 'Reconnecting' : s.call ? s.call.who : s.label || (notice && s.state === 'idle' && !open ? s.voice.text : '') || (flash ? flash.text : active ? LABEL[s.state] : showSong ? (s.peek ? 'Now playing' : s.song.title) : showTimer ? (s.peek ? 'Timer' : timer.text) : 'Ultron');
   $('core').hidden = showSong || showTimer;
@@ -302,6 +304,7 @@ const on = {
     // Problems stay long enough to read, then make room.
     if (problem) setTimeout(() => s.voice?.text === text && set({ voice: { text, problem, seen: true } }), 12000);
   },
+  asleep: ({ on: asleep }) => set({ asleep }),
   alert: ({ title, text }) => { set({ label: title, text }); linger(15000); },
   timers: ({ timers }) => {
     for (const t of timers) whole[t.id] ??= t.due - Date.now() / 1000;
