@@ -69,6 +69,7 @@ choose **More info → Run anyway**. Ultron then asks for an AI key; NVIDIA, Ope
 Ultron then has an icon on your desktop and opens when Windows starts. Untick **Start with Windows** in the tray to stop that.
 
 Updates download by themselves and are put in place when you quit, or at once with **Restart to update** in the tray.
+The **Version** line in the tray shows which one you have and how the update is going; click it to look again.
 Other settings go in the settings file, which **Open the settings file** in the tray opens.
 
 ## If something doesn't work
@@ -289,7 +290,7 @@ set `ULTRON_PILOT_MODEL` to use a stronger one just for this.
 | `shell/bundle.py` | Packs Python and the backend for the installer |
 
 **A new version.** Set the same version in `shell/package.json` and `pyproject.toml`, run `uv lock`, commit, then
-[publish a release](https://github.com/shaanisalive01-lab/F.R.I.D.A.Y/releases/new) with a new tag such as `v1.0.3`. GitHub tests it, builds the installer and publishes it, and every installed Ultron updates itself.
+[publish a release](https://github.com/shaanisalive01-lab/F.R.I.D.A.Y/releases/new) with a new tag such as `v1.0.4`. GitHub tests it, builds the installer and publishes it, and every installed Ultron updates itself.
 To build one yourself: `npm run bundle && npm run dist` in `shell`.
 
 ## Privacy and safety

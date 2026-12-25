@@ -145,15 +145,32 @@ function openHome(tab) {
 }
 
 // -- updates: fetched quietly, put in place when you quit or restart --
+let updating = ''; // what the tray says about it
 function watchUpdates() {
   if (!app.isPackaged || process.platform !== 'win32') return;
   const { autoUpdater } = require('electron-updater');
-  autoUpdater.on('error', (e) => console.error('Update check failed:', e.message));
-  autoUpdater.on('update-downloaded', (u) => { update = u.version; menuShown = ''; refreshMenu(); });
-  const look = () => autoUpdater.checkForUpdates().catch(() => {});
+  const show = (text) => { if (text !== updating) { updating = text; menuShown = ''; refreshMenu(); } };
+  let timer;
+  const look = () => {
+    clearTimeout(timer);
+    timer = setTimeout(look, 3600 * 1000);
+    if (!update) autoUpdater.checkForUpdates().catch(() => {}); // 'error' below hears about it
+  };
+  autoUpdater.on('checking-for-update', () => show('looking for updates…'));
+  autoUpdater.on('update-not-available', () => show('up to date'));
+  autoUpdater.on('update-available', (u) => show(`downloading ${u.version}…`));
+  autoUpdater.on('download-progress', (p) => show(`downloading the update, ${Math.floor(p.percent / 25) * 25}%`));
+  autoUpdater.on('error', (e) => {
+    console.error('Update check failed:', e.message);
+    show('could not update, trying again soon');
+    clearTimeout(timer);
+    timer = setTimeout(look, 10 * 60 * 1000); // a new release has no files for its first minutes
+  });
+  autoUpdater.on('update-downloaded', (u) => { update = u.version; show(`${u.version} is ready`); });
+  lookForUpdates = look;
   look();
-  setInterval(look, 6 * 3600 * 1000);
 }
+let lookForUpdates = () => {};
 function installUpdate() {
   stopBackend(); // its files are about to be replaced
   require('electron-updater').autoUpdater.quitAndInstall(true, true);
@@ -307,6 +324,7 @@ async function refreshMenu(changes) {
     { label: 'Save a problem report', click: () => openHome('report') },
     { label: 'Open the settings file', click: openSettingsFile },
     ...(update ? [{ label: `Restart to update to ${update}`, click: installUpdate }] : []),
+    ...(app.isPackaged ? [{ label: `Version ${app.getVersion()}${updating ? `: ${updating}` : ''}`, enabled: !update, click: () => lookForUpdates() }] : []),
     { label: 'Quit', click: () => app.quit() },
   ];
   tray.setContextMenu(Menu.buildFromTemplate(template));
