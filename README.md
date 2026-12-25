@@ -18,7 +18,7 @@ Say "Ultron", ask, and it answers. When there's an obvious next step, it has it 
   See, add and delete all of it under **What Ultron knows about me** in the tray.
 - **Voice, all on your computer.** Wake word, speech to text, Voice ID and speech run locally.
   Say "learn my voice" and it answers only you. Interrupt it any time with "Ultron" or "stop";
-  or just start talking.
+  or just start talking. If it doesn't understand "learn my voice", use **Teach Ultron my voice** in the tray.
 - **Follow-ups.** For 7 seconds after an answer you can go on without the name. While a video, a TV or other people are talking, or right after
   it opened or played something, it wants its name again, unless it knows your voice. So say "learn my voice" once.
 - **Sleep.** "Ultron, go to sleep" makes it keep quiet and hides the island completely, until you say "Ultron, wake up", press
@@ -290,7 +290,7 @@ set `ULTRON_PILOT_MODEL` to use a stronger one just for this.
 | `shell/bundle.py` | Packs Python and the backend for the installer |
 
 **A new version.** Set the same version in `shell/package.json` and `pyproject.toml`, run `uv lock`, commit, then
-[publish a release](https://github.com/shaanisalive01-lab/F.R.I.D.A.Y/releases/new) with a new tag such as `v1.0.4`. GitHub tests it, builds the installer and publishes it, and every installed Ultron updates itself.
+[publish a release](https://github.com/shaanisalive01-lab/F.R.I.D.A.Y/releases/new) with a new tag such as `v1.0.5`. GitHub tests it, builds the installer and publishes it, and every installed Ultron updates itself.
 To build one yourself: `npm run bundle && npm run dist` in `shell`.
 
 ## Privacy and safety

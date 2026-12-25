@@ -142,3 +142,27 @@ def test_an_update_shows_its_own_pages():
         assert all(c.get(p).headers["cache-control"] == "no-store" for p in ("/island", "/home"))
     main = (Path(__file__).parent.parent / "shell/main.js").read_text(encoding="utf-8")
     assert main.index("clearCache()") < main.index("    createWindow();")
+
+
+@pytest.mark.parametrize("said,action", [
+    ("Ultron, I want you to learn my voice.", "learn"), ("learned my voice", "learn"), ("Ultron, learn my voice now, please.", "learn"), ("start learning by voice", "learn"),
+    ("can you learn my voice now please", "learn"), ("learn to recognize my voice", "learn"),
+    ("I want you to go to sleep", "sleep"), ("you can go to sleep now", "sleep"), ("fell to sleep", "sleep"), ("please stop listening to me", "mute"),
+    ("remind me to go to sleep at 11", None), ("how do I go to sleep faster", None), ("did you learn my voice", None),
+    ("play music until I go to sleep", None), ("how does learning my voice work", None), ("don't go to sleep", None), ("I can't sleep", None),
+])
+def test_commands_said_the_way_people_say_them(said, action):
+    found = instant.match(said)
+    assert (found[1].get("action") if isinstance(found, tuple) else None) == action
+
+
+def test_the_tray_can_start_the_voice_lesson():
+    app = create_app()
+    seen, slept = [], []
+    with TestClient(app) as c:
+        app.state.hub.listeners.append(seen.append)
+        app.state.ears = type("E", (), {"sleep": lambda _s, on: slept.append(on), "listening": False, "asleep": False, "ready": False,
+                                        "apply": lambda _s, changes: seen.append(changes)})()
+        c.post("/settings", json={"learn_voice": True}, headers={"x-ultron-token": config.token()})
+        app.state.ears = None
+    assert {"type": "voice", "action": "learn"} in seen and slept == [False] and any(e.get("listening") is True for e in seen)

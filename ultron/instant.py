@@ -60,6 +60,14 @@ def _window(place: str | None = None):
 
 _SLEEP = (r"(?:you can |now )?(?:go(?:es|ing)? (?:back )?(?:to (?:sleep|bed)|a ?sleep)|fall asleep|sleep|take a nap|stand ?by|go quiet|leave me alone)(?: now)?|"
           r"सो जाओ|गो टू स्लीप|स्लीप|du[ée]rmete|vete a dormir|dors|va dormir|schlaf(?: ein)?|geh schlafen|dorme|v(?:ai|á) dormir")
+# The same commands the way people really say them, and the way they get misheard ("learned my voice").
+_LEAD = (r"(?:(?:i(?:'d| would) like|i want|i need|i'd like) (?:you )?to |you (?:can|could|should|may|need to|have to) |(?:can|could|will|would) (?:you )?|"
+         r"(?:now|just|please|okay|ok|hey|so|and|then|start|begin|try to|time to|let's|seem to|tend to) )*")
+_TAIL = r"(?:,? (?:now|right now|please|for me|again|then|down|properly|ultron|okay|instead|first))*"
+_LEARN = re.compile(rf"{_LEAD}(?:learn(?:ed|s|t|ing)?|train(?:ing)?|teach(?:ing)? you|recogni[sz]e|memori[sz]e|register|remember|save|set ?up|enrol+)(?: to)?"
+                    rf"(?: recogni[sz]e| know)? (?:my|by|the|your) (?:voice|voices|voice id){_TAIL}", re.I)
+_ASLEEP = re.compile(rf"{_LEAD}(?:go(?:es|ing)?|get|fell|fall) (?:back )?(?:to )?(?:a ?)?sleep{_TAIL}", re.I)
+_DEAF = re.compile(rf"{_LEAD}stop(?:ped|s)? listening(?: to me)?{_TAIL}", re.I)
 # Enough to wake it, wherever it is in the request.
 WAKE = re.compile(r"\bwake\b|\bget up\b|\bcome back\b|\byou (?:there|awake)\b|\bgood morning\b|वेक|उठो|उठ जाओ|जागो|"
                   r"\bdespierta|\br[ée]veille|\bwach auf\b|\baufwachen\b|\bacorda", re.I)
@@ -126,6 +134,9 @@ def match(said: str) -> str | tuple[str, dict[str, Any]] | None:
         text = _digits(text)
     if saved := _routine(text):
         return saved
+    for pattern, action in ((_LEARN, "learn"), (_ASLEEP, "sleep"), (_DEAF, "mute")):
+        if pattern.fullmatch(text.strip(" ,")):
+            return "voice", {"action": action}
     for pattern, act in _RULES:
         if m := pattern.fullmatch(text):
             if (out := act(m)) is not None:

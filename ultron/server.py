@@ -164,6 +164,11 @@ def create_app(voice: bool = False, voice_problem: str = "") -> FastAPI:
         ears = app.state.ears
         if ears and isinstance(changes.get("asleep"), bool):
             ears.sleep(changes["asleep"])
+        if ears and changes.get("learn_voice") is True:  # the tray's button, for when saying it isn't understood
+            ears.sleep(False)
+            if not ears.listening:
+                changes["listening"] = True
+            await hub.emit({"type": "voice", "action": "learn"})
         await asyncio.to_thread(ears.apply if ears else settings.save, changes)
         if "folders" in changes:
             threading.Thread(target=files.refresh, daemon=True).start()
