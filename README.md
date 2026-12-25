@@ -44,8 +44,9 @@ Say "Ultron", ask, and it answers. When there's an obvious next step, it has it 
   "answer" or "decline". With a phone account it can also do the talking, or take messages.
 - **What's on your screen (Windows).** "Explain this error", "summarize this page", "draft a reply to this
   message", "read this paragraph and sum it up": it reads the text in the window in front, or just what you selected.
-  Scanned pages and apps like Google Docs are read by Windows' own text recognition, on your computer. For pictures and videos it asks before taking a
-  picture of that one window, and tells you where the picture goes.
+  Scanned pages and apps like Google Docs are read by Windows' own text recognition, on your computer. For what a picture or video shows it asks before
+  taking a picture of that one window, and tells you where the picture goes. That needs a Gemini (free), OpenAI or Claude key, or
+  Ollama with a model that can see; without one it still reads the words in the picture.
 - **Modes.** One phrase sets up your PC. See [Modes](#modes).
 - **Your files.** Choose folders in the tray, then "what do my biology notes say about mitosis?" It
   answers and says which file, and page, it came from. Reads PDF, Word, PowerPoint, text, web pages and CSV.
@@ -68,7 +69,7 @@ choose **More info → Run anyway**. Ultron then asks for an AI key; NVIDIA, Ope
 
 Ultron then has an icon on your desktop and opens when Windows starts. Untick **Start with Windows** in the tray to stop that.
 
-Updates download by themselves and are put in place when you quit, or at once with **Restart to update** in the tray.
+Updates download by themselves. **Restart to update** in the tray installs one: a small window shows it working, and Ultron opens again when it is done.
 The **Version** line in the tray shows which one you have and how the update is going; click it to look again.
 Other settings go in the settings file, which **Open the settings file** in the tray opens.
 
@@ -154,9 +155,8 @@ To try it in a browser without the desktop window, run this and open the link it
 uv run ultron --no-voice
 ```
 
-**Calendar.** On a computer, open [Google Calendar](https://calendar.google.com) → Settings → your calendar
-under "Settings for my calendars" → "Integrate calendar" → copy **Secret address in iCal format** into
-`GOOGLE_CALENDAR_ICS`. Anyone with that link can read your calendar, so keep it private.
+**Calendar.** Choose **Connect my calendar…** in the tray and paste your Google calendar's secret address; the window shows where
+to find it. Anyone with that address can read your calendar, so keep it private. (In the settings file it is `GOOGLE_CALENDAR_ICS`.)
 
 **Gmail.** Turn on 2-Step Verification, then make an [app password](https://myaccount.google.com/apppasswords)
 for `GMAIL_APP_PASSWORD`. Your normal password won't work.
@@ -290,7 +290,7 @@ set `ULTRON_PILOT_MODEL` to use a stronger one just for this.
 | `shell/bundle.py` | Packs Python and the backend for the installer |
 
 **A new version.** Set the same version in `shell/package.json` and `pyproject.toml`, run `uv lock`, commit, then
-[publish a release](https://github.com/shaanisalive01-lab/F.R.I.D.A.Y/releases/new) with a new tag such as `v1.0.5`. GitHub tests it, builds the installer and publishes it, and every installed Ultron updates itself.
+[publish a release](https://github.com/shaanisalive01-lab/F.R.I.D.A.Y/releases/new) with a new tag such as `v1.0.6`. GitHub tests it, builds the installer and publishes it, and every installed Ultron updates itself.
 To build one yourself: `npm run bundle && npm run dist` in `shell`.
 
 ## Privacy and safety
@@ -301,8 +301,8 @@ To build one yourself: `npm run bundle && npm run dist` in `shell`.
   recognises these by the names of buttons, so watch it with anything important. It never types
   passwords or card numbers, and stays out of terminals, password managers and banking windows.
 - To use an app, the names of the controls and text in that window go to your AI model. The tray menu can turn this off.
-- A picture of a window is taken only after your click, and only of the window named on the card. With Gemini, OpenAI or
-  Claude it goes to them; otherwise a local Ollama model looks at it and it stays on your computer.
+- A picture of a window is taken only after your click, and only of the window named on the card. If you saved a key for Gemini, OpenAI or
+  Claude it goes to the first of them; otherwise a local Ollama model looks at it and it stays on your computer.
   `ULTRON_VISION_MODEL` picks another model from your provider.
 - The index of your files stays in `~/.ultron/files.db`. Only the few passages that match a question go to your AI model.
   Files with names like "passwords" are skipped, and so are ones that exist only in the cloud.

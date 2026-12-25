@@ -76,12 +76,17 @@ def order() -> list[str]:
 def _put(new: dict[str, str], names: list[str]) -> None:
     """Change lines in ~/.ultron/.env, and what is in use now."""
     new = {**new, "ULTRON_PROVIDER": names[0], "ULTRON_ORDER": ",".join(names)}
-    HOME.mkdir(parents=True, exist_ok=True)
-    file = HOME / ".env"
-    old = file.read_text(encoding="utf-8").splitlines() if file.exists() else []
     gone = set()
     if (order() or [""])[0] != names[0]:  # a model picked by hand belongs to the provider before
         gone = {"ULTRON_MODEL", "ULTRON_PILOT_MODEL", "ULTRON_VISION_MODEL"}
+    write_env(new, gone)
+
+
+def write_env(new: dict[str, str], gone: set[str] | frozenset[str] = frozenset()) -> None:
+    """Change these lines in ~/.ultron/.env and leave the rest as they are."""
+    HOME.mkdir(parents=True, exist_ok=True)
+    file = HOME / ".env"
+    old = file.read_text(encoding="utf-8").splitlines() if file.exists() else []
     lines = [x for x in old if x.partition("=")[0].strip() not in {*new, *gone}] + [f"{k}={v}" for k, v in new.items()]
     tmp = file.with_name(".env.tmp")
     fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
@@ -113,13 +118,13 @@ def models(pilot: bool = False) -> list[Model]:
 
 
 def vision() -> Model:
-    """Who looks at pictures of your screen. Unless your provider's model can, or you name one
-    that does, that is the local Ollama model, and the picture never leaves this computer."""
+    """Who looks at pictures of your screen: the model you name for it, or the first of your providers whose
+    model can. Otherwise the local Ollama model, and the picture never leaves this computer."""
     first, local = models()[0], models()[-1]
     named = os.environ.get("ULTRON_VISION_MODEL", "").strip()
     if named:
         return Model(first.base_url, named, first.key)
-    return first if any(first.base_url == PROVIDERS[p][0] for p in SEES) else local
+    return next((m for m in models() if any(m.base_url == PROVIDERS[p][0] for p in SEES)), local)
 
 
 def token() -> str:

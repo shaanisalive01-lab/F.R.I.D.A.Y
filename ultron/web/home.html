@@ -40,6 +40,7 @@
   li.check em { font-style: normal; color: var(--dim); } li.check em.working { color: #7ed492; } li.check em.not-working { color: #ff8f7d; }
   li.check p { grid-column: 1 / -1; margin: 0; color: var(--dim); } li.check p.fix { color: var(--ink); }
   pre { white-space: pre-wrap; overflow-wrap: anywhere; font: 13px/1.5 Consolas, ui-monospace, monospace; background: var(--card); border-radius: 14px; padding: 16px; max-height: 420px; overflow: auto; }
+  ol.about { padding-left: 20px; color: var(--dim); margin: 14px 0; } ol.about b { color: var(--ink); }
   li.fact:first-child { border: 0; } li.fact span { flex: 1; overflow-wrap: anywhere; } li.fact small { color: var(--dim); }
   form.add { display: flex; gap: 8px; margin-bottom: 14px; } form.add input { flex: 1; }
   label.check { display: flex; gap: 10px; align-items: center; margin-bottom: 18px; } label.check input { min-height: 0; width: 18px; height: 18px; accent-color: var(--core); }
@@ -50,7 +51,7 @@
 <body>
 <main>
   <nav role="tablist">
-    <button role="tab" data-tab="modes">Modes</button><button role="tab" data-tab="memory">Memory</button><button role="tab" data-tab="ai">AI</button><button role="tab" data-tab="check">Check</button><button role="tab" data-tab="report">Report</button>
+    <button role="tab" data-tab="modes">Modes</button><button role="tab" data-tab="memory">Memory</button><button role="tab" data-tab="ai">AI</button><button role="tab" data-tab="calendar">Calendar</button><button role="tab" data-tab="check">Check</button><button role="tab" data-tab="report">Report</button>
   </nav>
 
   <section id="modes">
@@ -89,6 +90,22 @@
       <ul id="order"></ul>
     </div>
     <p class="about">The key is saved only on this computer, in the .env file in your .ultron folder.</p>
+  </section>
+
+  <section id="calendar" hidden>
+    <h1>Your calendar</h1>
+    <p class="about" id="calendarNow"></p>
+    <form class="card" id="calendarForm">
+      <label class="name">Secret address <input id="calendarLink" type="password" autocomplete="off" placeholder="https://calendar.google.com/calendar/ical/…/basic.ics"></label>
+      <div class="row"><button class="main">Connect</button><button type="button" id="calendarOff" hidden>Disconnect</button><a href="https://calendar.google.com/calendar/u/0/r/settings" target="_blank" rel="noopener">Open Google Calendar settings</a></div>
+    </form>
+    <ol class="about">
+      <li>Open the settings with the link above and sign in.</li>
+      <li>On the left, under <b>Settings for my calendars</b>, click your calendar's name.</li>
+      <li>Scroll down to <b>Integrate calendar</b> and copy <b>Secret address in iCal format</b>.</li>
+      <li>Paste it here and click Connect.</li>
+    </ol>
+    <p class="about">Anyone with that address can read your calendar, so don't share it. It is saved only on this computer. Ultron can read your calendar with it. New events open in Google Calendar, where you press Save. Google can take some hours to pass on changes.</p>
   </section>
 
   <section id="check" hidden>
@@ -213,6 +230,8 @@ function draw() {
   $('aiNow').textContent = data.ai ? `Ultron thinks with ${data.ai}.` : 'No key yet. Ultron needs one to think, unless you run Ollama. NVIDIA, OpenRouter and Gemini have free ones.';
   const order = data.order || [];
   const NAMES = { nvidia: 'NVIDIA (free)', openrouter: 'OpenRouter (free)', gemini: 'Gemini (free)', openai: 'OpenAI (paid)', claude: 'Claude (paid)' };
+  $('calendarNow').textContent = data.calendar ? 'Connected. Ask "what\'s on my calendar today?"' : 'Not connected yet.';
+  $('calendarOff').hidden = !data.calendar;
   $('orderBox').hidden = order.length < 2;
   const swap = (i) => talk({ do: 'order', order: order.map((p, n) => (n === i - 1 ? order[i] : n === i ? order[i - 1] : p)) });
   $('order').replaceChildren(...order.map((p, i) => el('li', { className: 'fact' }, el('span', { textContent: `${i + 1}. ${NAMES[p] || p}` }),
@@ -228,6 +247,12 @@ $('provider').onchange = keyLink;
 $('learn').onchange = () => talk({ learn: $('learn').checked }, '/settings');
 $('addFact').onsubmit = async (e) => { e.preventDefault(); if (await talk({ do: 'add fact', text: $('fact').value })) $('fact').value = ''; };
 $('forget').onclick = (e) => sure(e.target, () => talk({ do: 'forget all' }));
+$('calendarForm').onsubmit = async (e) => {
+  e.preventDefault();
+  say('Trying the address…');
+  if (await talk({ do: 'connect calendar', link: $('calendarLink').value })) { $('calendarLink').value = ''; say(data.note); }
+};
+$('calendarOff').onclick = (e) => sure(e.target, () => talk({ do: 'disconnect calendar' }));
 $('keyForm').onsubmit = async (e) => {
   e.preventDefault();
   say('Testing the key…');
@@ -269,7 +294,7 @@ $('runCheck').onclick = async () => {
   $('runCheck').disabled = false;
   $('runCheck').textContent = 'Check again';
 };
-show(['modes', 'memory', 'ai', 'check', 'report'].includes(first) ? first : 'modes');
+show(['modes', 'memory', 'ai', 'calendar', 'check', 'report'].includes(first) ? first : 'modes');
 talk();
 addEventListener('focus', () => $('editor').hidden && talk());
 </script>

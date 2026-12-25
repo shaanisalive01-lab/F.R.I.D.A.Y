@@ -149,6 +149,7 @@ let updating = ''; // what the tray says about it
 function watchUpdates() {
   if (!app.isPackaged || process.platform !== 'win32') return;
   const { autoUpdater } = require('electron-updater');
+  autoUpdater.autoInstallOnAppQuit = false; // it did that unseen, and opening Ultron again meanwhile left half an installation
   const show = (text) => { if (text !== updating) { updating = text; menuShown = ''; refreshMenu(); } };
   let timer;
   const look = () => {
@@ -173,7 +174,7 @@ function watchUpdates() {
 let lookForUpdates = () => {};
 function installUpdate() {
   stopBackend(); // its files are about to be replaced
-  require('electron-updater').autoUpdater.quitAndInstall(true, true);
+  require('electron-updater').autoUpdater.quitAndInstall(false, true); // not silent: you see it working, and it opens Ultron when it's done
 }
 
 // -- tray menu --
@@ -222,6 +223,7 @@ function moreMenu(s, change) {
     },
     { label: 'What Ultron knows about me…', click: () => openHome('memory') },
     { label: 'AI key…', click: () => openHome('ai') },
+    { label: 'Connect my calendar…', click: () => openHome('calendar') },
     {
       label: 'Language',
       submenu: Object.entries(s.languages).map(([k, name]) => ({ label: name, type: 'radio', checked: k === s.language, click: change({ language: k }) })),
@@ -352,6 +354,12 @@ else
     if (byHand && app.isPackaged) {
       splash = new BrowserWindow({ width: 340, height: 220, frame: false, resizable: false, center: true, title: 'Ultron', backgroundColor: '#141110', icon: path.join(DIR, 'icon.png') });
       splash.loadFile('starting.html');
+    }
+    if (app.isPackaged && process.platform === 'win32' && !fs.existsSync(path.join(process.resourcesPath, 'backend', 'python', 'Lib', 'site-packages', 'ultron', '__main__.py'))) {
+      const again = dialog.showMessageBoxSync({ type: 'warning', title: 'Ultron', message: 'Ultron is not completely installed',
+        detail: 'An update may still be running: wait two minutes and open Ultron again. If you see this a second time, download the installer and open it. Your settings and memory stay.', buttons: ['Close', 'Download the installer'] });
+      if (again === 1) await shell.openExternal('https://github.com/shaanisalive01-lab/F.R.I.D.A.Y/releases/latest/download/Ultron-Setup.exe');
+      return app.quit();
     }
     if (!(await ensureBackend())) {
       console.error('The backend did not start.');

@@ -166,6 +166,10 @@ _FILES = re.compile(r"\b(?:in|from|through|search|check) (?:all )?(?:of )?my (?:
                     r"\b(?:do|does|did) my (?:[\w'-]+ ){0,4}(?:files?|notes?|documents?|docs|pdfs?|papers|slides) say\b", re.I)
 # Only what is clearly about the screen: "what is the window function in SQL" isn't, and the answer goes to the AI.
 _LOOK = re.compile(
+    r"(?:take|get|grab|capture|make|have) (?:a |an |another )?(?:quick )?(?:picture|photo|photograph|screen ?shot|shot|snapshot|snap|pic|look)(?: of| at)? (?:my|the|this) (?:\w+ )?(?:screen|window|page|desktop|display)"
+    r"(?:,? (?:and|then|and then|to) (?:read|tell|explain|say|sum|summari[sz]e|describe|translate|see|check|look|give|help)\b.{0,80})?|"
+    r"(?:take|get|grab) (?:a |an )?(?:screen ?shot|snapshot)(?:,? (?:and|then|and then|to) (?:read|tell|explain|say|sum|summari[sz]e|describe|translate)\b.{0,80})?|"
+    r"(?:can you )?(?:see|read) (?:what(?:'s| is) )?(?:on |in )?(?:my|the) screen(?: and .{1,60})?|"
     r"(?:tell me )?what(?:'s| is) (?:on |in )?(?:my|the|this) (?:screen|window|page|web ?page)(?: (?:right )?now)?|"
     r"(?:tell me )?what(?:'s| is| does) this (?:error|message|page|window|screen)(?: (?:mean|say|about|saying))?|"
     r"(?:read|look at|see|explain|describe|summari[sz]e|translate|reply to|answer) (?:what(?:'s| is) on )?(?:my (?:screen|window|page)|this (?:screen|window|page|web ?page|error|article|message|email))(?: (?:to|for) me)?|"

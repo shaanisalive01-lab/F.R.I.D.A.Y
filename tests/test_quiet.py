@@ -166,3 +166,11 @@ def test_the_tray_can_start_the_voice_lesson():
         c.post("/settings", json={"learn_voice": True}, headers={"x-ultron-token": config.token()})
         app.state.ears = None
     assert {"type": "voice", "action": "learn"} in seen and slept == [False] and any(e.get("listening") is True for e in seen)
+
+
+def test_an_update_never_installs_itself_unseen():
+    from pathlib import Path
+
+    main = (Path(__file__).parent.parent / "shell/main.js").read_text(encoding="utf-8")
+    assert "autoInstallOnAppQuit = false" in main and "quitAndInstall(false, true)" in main
+    assert main.index("not completely installed") < main.index("if (!(await ensureBackend()))")

@@ -6,6 +6,7 @@ import email
 import email.policy
 import html
 import imaplib
+import logging
 import os
 import re
 import threading
@@ -17,7 +18,10 @@ from urllib.parse import quote, urlsplit
 
 import httpx
 
+from ultron import config
 from ultron.tools import ToolError, spoken_time, tool, webbrowser
+
+log = logging.getLogger(__name__)
 
 _cache: dict[str, Any] = {"at": 0.0, "url": "", "calendar": None}
 _lock = threading.Lock()
@@ -28,14 +32,49 @@ def _calendar() -> Any:
 
     url = os.environ.get("GOOGLE_CALENDAR_ICS", "").strip()
     if not url:
-        raise ToolError("Your calendar isn't connected. Add GOOGLE_CALENDAR_ICS to the .env file; the README shows where to find it.")
+        raise ToolError("Your calendar isn't connected yet. Right-click my tray icon and choose Connect my calendar.")
     with _lock:
         if _cache["url"] != url or time.time() - _cache["at"] > 300:
             r = httpx.get(url, timeout=20, follow_redirects=True)
             if r.status_code != 200:
-                raise ToolError("Google didn't accept the calendar link. Copy the secret iCal address again.")
-            _cache.update(at=time.time(), url=url, calendar=Calendar.from_ical(r.content))
+                raise ToolError("Google didn't accept the calendar link. Copy the secret address again.")
+            try:
+                calendar = Calendar.from_ical(r.content)
+            except ValueError:
+                raise ToolError("That link doesn't lead to a calendar. Copy the one called Secret address in iCal format.") from None
+            _cache.update(at=time.time(), url=url, calendar=calendar)
         return _cache["calendar"]
+
+
+def connect_calendar(link: str) -> str:
+    """Try the link, and keep it only when it works. Returns how much is coming up."""
+    link = re.sub(r"^webcal://", "https://", link.strip())
+    if not re.fullmatch(r"https://[^\s\"'<>]{10,500}", link):
+        raise ToolError("That doesn't look like a calendar link. It starts with https:// and ends with .ics")
+    if "calendar.google.com" in link and "/ical/" not in link:
+        raise ToolError("That's another link of your calendar. Copy the one called Secret address in iCal format.")
+    if "/public/" in link:
+        raise ToolError("That's the public address, which only works for public calendars. Copy the Secret address below it.")
+    before = os.environ.get("GOOGLE_CALENDAR_ICS")
+    os.environ["GOOGLE_CALENDAR_ICS"] = link
+    try:
+        now = datetime.now().astimezone()
+        found = events(now, now + timedelta(7))
+    except Exception as exc:
+        if before is None:
+            os.environ.pop("GOOGLE_CALENDAR_ICS", None)
+        else:
+            os.environ["GOOGLE_CALENDAR_ICS"] = before
+        if isinstance(exc, ToolError):
+            raise
+        log.warning("Connecting the calendar: %s", type(exc).__name__)  # not its words: they may hold the address
+        raise ToolError("I couldn't open that link. Check your internet and copy it again.") from None
+    config.write_env({"GOOGLE_CALENDAR_ICS": link})
+    return f"Connected. {len(found) or 'No'} event{'' if len(found) == 1 else 's'} in the next 7 days."
+
+
+def disconnect_calendar() -> None:
+    config.write_env({}, {"GOOGLE_CALENDAR_ICS"})
 
 
 def _day(text: str) -> date:

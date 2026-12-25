@@ -6,6 +6,7 @@ from __future__ import annotations
 
 import asyncio
 import logging
+import os
 import re
 import sys
 import time
@@ -194,6 +195,22 @@ async def music(player: Any = None) -> Result:
     return WORKS, "Ultron can see the song that is playing." if song else "Ready, but nothing is playing. Play a song and check again to be sure.", ""
 
 
+def calendar() -> Result:
+    from datetime import datetime, timedelta
+
+    from ultron import day
+
+    if not os.environ.get("GOOGLE_CALENDAR_ICS"):
+        return MISSING, "No calendar is connected.", "Open the Calendar tab and paste your calendar's secret address."
+    try:
+        now = datetime.now().astimezone()
+        found = day.events(now, now + timedelta(7))
+    except Exception as exc:
+        log.warning("Check: calendar failed: %s", type(exc).__name__)  # not its words: they may hold the address
+        return BROKEN, "The calendar didn't open.", "Check your internet. If that's fine, open the Calendar tab and paste the secret address again."
+    return WORKS, f"Your calendar opens. {len(found)} coming up in the next 7 days.", ""
+
+
 def _on_screen(fn: Callable[[], Result]) -> Callable[[], Any]:
     return lambda: asyncio.wrap_future(screen.THREAD.submit(fn))
 
@@ -202,6 +219,7 @@ CHECKS: dict[str, Callable[[], Any]] = {
     "Microphone": lambda: asyncio.to_thread(microphone),
     "Speaker": lambda: asyncio.to_thread(speaker),
     "AI": lambda: ai(),
+    "Calendar": lambda: asyncio.to_thread(calendar),
     "Screen reading": _on_screen(lambda: screen_reading()),
     "WhatsApp": _on_screen(lambda: whatsapp()),
     "Phone Link": _on_screen(lambda: phone_link()),

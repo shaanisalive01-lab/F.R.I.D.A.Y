@@ -17,7 +17,7 @@ from typing import Any
 from fastapi import FastAPI, HTTPException, Request, WebSocket, WebSocketDisconnect
 from fastapi.responses import FileResponse
 
-from ultron import apps, calls, checks, config, files, languages, llm, memory, models, notice, playing, report, routines, screen, settings, store, system, telegram
+from ultron import apps, calls, checks, config, day, files, languages, llm, memory, models, notice, playing, report, routines, screen, settings, store, system, telegram
 from ultron.brain import Brain, timers
 from ultron.tools import PROBLEMS, ToolError
 
@@ -198,6 +198,7 @@ def create_app(voice: bool = False, voice_problem: str = "") -> FastAPI:
                           for r in store.query("SELECT * FROM routines ORDER BY name")],
                 "facts": memory.facts()[::-1], "learn": settings.load()["learn"], "ai": "" if first.local else first.host,
                 "providers": {k: bool(os.environ.get(v[1])) for k, v in config.PROVIDERS.items()},
+                "calendar": bool(os.environ.get("GOOGLE_CALENDAR_ICS")),
                 "order": [] if first.local else config.order()}
 
     @app.get("/home-data")
@@ -209,7 +210,7 @@ def create_app(voice: bool = False, voice_problem: str = "") -> FastAPI:
     async def change_home(request: Request) -> dict[str, Any]:
         check(request)
         ask = await request.json()
-        what = ask.get("do")
+        what, said = ask.get("do"), []
 
         def act() -> None:
             if what == "save mode":
@@ -232,6 +233,10 @@ def create_app(voice: bool = False, voice_problem: str = "") -> FastAPI:
                 memory.forget_all()
             elif what == "save key":
                 config.save_key(str(ask.get("provider")), str(ask.get("key", "")))
+            elif what == "connect calendar":
+                said.append(day.connect_calendar(str(ask.get("link", ""))))
+            elif what == "disconnect calendar":
+                day.disconnect_calendar()
             elif what == "order":
                 config.save_order([str(x) for x in ask.get("order") or []])
             else:
@@ -247,7 +252,7 @@ def create_app(voice: bool = False, voice_problem: str = "") -> FastAPI:
             note = await llm.try_key() if what == "save key" else ""
         except (*PROBLEMS, ValueError) as exc:
             return {**await asyncio.to_thread(home_data), "error": str(exc)}
-        return {**await asyncio.to_thread(home_data), "error": note}
+        return {**await asyncio.to_thread(home_data), "error": note, "note": "".join(said)}
 
     @app.get("/report")
     def get_report(request: Request) -> dict[str, str]:
