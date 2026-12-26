@@ -17,7 +17,7 @@ from typing import Any
 from fastapi import FastAPI, HTTPException, Request, WebSocket, WebSocketDisconnect
 from fastapi.responses import FileResponse
 
-from ultron import apps, calls, checks, config, day, files, languages, llm, memory, models, notice, playing, report, routines, screen, settings, store, system, telegram
+from ultron import apps, calls, checks, config, day, files, ideas, languages, llm, memory, models, notice, playing, report, routines, screen, settings, store, system, telegram
 from ultron.brain import Brain, timers
 from ultron.tools import PROBLEMS, ToolError
 
@@ -84,6 +84,9 @@ def create_app(voice: bool = False, voice_problem: str = "") -> FastAPI:
         jobs.append(asyncio.create_task(apps.apps.run()))
         jobs.append(asyncio.create_task(notice.watch(
             brain, lambda: settings.load()["nudges"] and not (hub.asleep and hub.asleep["on"]) and not (calls.line and calls.line.phone.call))))
+        jobs.append(asyncio.create_task(ideas.watch(
+            brain, lambda: not (hub.asleep and hub.asleep["on"]) and not (calls.line and calls.line.phone.call))))
+        jobs.append(asyncio.create_task(asyncio.to_thread(system.warm_up)))
         jobs.append(asyncio.create_task(memory.watch(lambda: brain.idle)))
         jobs.append(asyncio.create_task(playing.watch(hub.emit, lambda: settings.load()["playing"] and not notice.presenting())))
         if link := telegram.from_env():

@@ -21,7 +21,7 @@ from ultron.tools import ToolError, tool
 log = logging.getLogger(__name__)
 API = "https://api.telegram.org"
 # Things you must be at the computer for: to watch, stop or speak into.
-AT_THE_COMPUTER = {"control_screen", "call_contact", "book_table", "send_message", "copy_text", "connect_phone", "connect_app"}
+AT_THE_COMPUTER = {"control_screen", "point_at", "call_contact", "book_table", "send_message", "copy_text", "connect_phone", "connect_app"}
 link: Link | None = None
 
 

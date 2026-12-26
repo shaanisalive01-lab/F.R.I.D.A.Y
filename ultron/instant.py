@@ -86,12 +86,20 @@ RULES: list[tuple[str, Any]] = [
     (rf"maximi[sz]e {_ANY}|make {_ANY} (?:full ?screen|bigger|big)", lambda m: ("arrange_window", {"place": "maximize", "app": _app(m[1] or m[2])})),
     (rf"minimi[sz]e {_ANY}", _window("minimize")),
     (rf"(?:cent(?:er|re)) {_ANY}", _window("center")),
+    (r"(?:where(?:'s| is| are)|show me|show me where|find|point (?:to|at)|locate) (?:the |my )?(.{1,40}?)(?: is| are)?(?: on| in) (?:my|the|this) (?:screen|window|page)",
+     lambda m: ("point_at", {"what": m[1]})),
+    (r"(?:where(?:'s| is)|show me|show me where|find|point (?:to|at)|locate) (?:the |this )(.{1,40}? (?:button|link|icon|tab|checkbox|menu))(?: is)?",
+     lambda m: ("point_at", {"what": m[1]})),
     (rf"(?:switch to|bring up|go to the|show me the) {_ANY}(?: window)?", _window("front")),
     (r"(?:learn|train|remember|set ?up|teach you) my voice|learn (?:how )?i sound", _voice("learn")),
     (r"(?:forget|delete|remove) my voice", _voice("forget")),
     (r"(?:forget|delete|clear) (?:our|this|the|my) (?:chat|chats|conversations?|chat history|history)", _voice("forget_chat")),
     (r"stop listening|mute (?:yourself|the mic(?:rophone)?|my mic(?:rophone)?)|(?:turn|switch) (?:off )?(?:the |your )?mic(?:rophone)?(?: off)?", _voice("mute")),
     (r"(?:start|resume) listening|unmute (?:yourself|the mic(?:rophone)?|my mic(?:rophone)?)|(?:turn|switch) (?:on )?(?:the |your )?mic(?:rophone)?(?: on)?", _voice("unmute")),
+    (r"(?:have|use|get) (?:a mind of your own|your own mind|your own ideas)|think for yourself|(?:tell me|share|start having|turn on) your (?:own )?ideas", _voice("ideas")),
+    (r"stop (?:thinking for yourself|having (?:your own )?ideas|(?:telling me|sharing) your (?:own )?ideas)|(?:turn off|keep) your (?:own )?ideas(?: to yourself)?", _voice("no_ideas")),
+    (r"((?:double[- ]?|right[- ]?)?click (?:on )?.{1,60})", lambda m: ("control_screen", {"task": m[1]})),
+    (r"(?:press|tap|hit) ((?:the |this |that )?.{1,40}? (?:button|link|icon|tab))", lambda m: ("control_screen", {"task": f"click {m[1]}"})),
     (r"hang up|(?:end|stop) (?:the|this|that) call|hang up (?:the|this) (?:call|phone)", _voice("hangup")),
     (r"(?:call|phone|ring|dial) ([\w' .-]{2,40})", _call),
     (r"stop|quiet|be quiet|shut up|enough|never ?mind", _voice("hush")),
@@ -111,6 +119,8 @@ RULES: list[tuple[str, Any]] = [
     (r"play|pause|resume|(?:play|pause|resume) (?:the )?(?:music|song|video)", _media("play_pause")),
     (r"(?:next|skip)(?: (?:the )?(?:song|track))?", _media("next")),
     (r"previous(?: (?:song|track))?", _media("previous")),
+    (r"(?:open|launch|start) (?:the |my )?([\w.+/ -]{2,40}?) (?:app|application|program)", lambda m: ("open_app", {"name": m[1]})),
+    (r"(?:open|launch|start) the ((?:microsoft |windows |ms |app )?store)", lambda m: ("open_app", {"name": m[1]})),
     (r"(?:open|launch|start) ((?!the\b|my\b|a\b)[\w.+/-]+(?: [\w.+-]+){0,2})", _open),
 ]
 _RULES = [(re.compile(p, re.I), act) for p, act in RULES]
@@ -169,6 +179,8 @@ _LOOK = re.compile(
     r"(?:take|get|grab|capture|make|have) (?:a |an |another )?(?:quick )?(?:picture|photo|photograph|screen ?shot|shot|snapshot|snap|pic|look)(?: of| at)? (?:my|the|this) (?:\w+ )?(?:screen|window|page|desktop|display)"
     r"(?:,? (?:and|then|and then|to) (?:read|tell|explain|say|sum|summari[sz]e|describe|translate|see|check|look|give|help)\b.{0,80})?|"
     r"(?:take|get|grab) (?:a |an )?(?:screen ?shot|snapshot)(?:,? (?:and|then|and then|to) (?:read|tell|explain|say|sum|summari[sz]e|describe|translate)\b.{0,80})?|"
+    r"what(?:'s| is| am i)?(?: (?:this|that|it))?(?: button| icon| thing)? ?(?:pointing (?:at|to)|under (?:my|the) (?:mouse|cursor|pointer))|"
+    r"what (?:does|is) this (?:button|icon|link)(?: do| for)?|"
     r"(?:can you )?(?:see|read) (?:what(?:'s| is) )?(?:on |in )?(?:my|the) screen(?: and .{1,60})?|"
     r"(?:tell me )?what(?:'s| is) (?:on |in )?(?:my|the|this) (?:screen|window|page|web ?page)(?: (?:right )?now)?|"
     r"(?:tell me )?what(?:'s| is| does) this (?:error|message|page|window|screen)(?: (?:mean|say|about|saying))?|"

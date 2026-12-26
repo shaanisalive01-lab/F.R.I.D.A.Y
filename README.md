@@ -37,6 +37,12 @@ Say "Ultron", ask, and it answers. When there's an obvious next step, it has it 
   to the other monitor" and "minimize everything" are instant. For more, just ask: "drag the invoice
   into the Work folder", "turn on dark mode in Settings". It reads the window, does one step, and
   looks again before going on. **Press Esc twice, say "stop", or grab the mouse to take over.**
+- **Point and click (Windows).** "Click Export", "press the Next button" and "where is the export button on my screen?" need no AI when
+  the name is clear: the mouse goes there, and circles it if you only asked where. "This" means what your mouse is on, so
+  "what does this button do?" works too. Words in apps that don't describe their buttons are read from how they look, on your computer.
+- **A mind of its own.** It has opinions and tells you when it sees a better way, and you decide. Say "Ultron, think for yourself" (or
+  tick **Let Ultron have its own ideas** in the tray) and now and then it looks at the window you are working in and tells you if
+  it has a useful idea. Off until you ask for it. Whatever it wants to do waits for your yes.
 - **Table booking.** "Book a table for four at Olive Bistro on Saturday at 8." It fills in the form on
   known booking sites (OpenTable, Zomato, EazyDiner and others) and asks before the final button. If
   there is no such page, it offers to phone the place. Afterwards it offers a calendar entry.
@@ -56,6 +62,7 @@ Say "Ultron", ask, and it answers. When there's an obvious next step, it has it 
 - **Connected apps.** Notion, Linear and anything else with an MCP server.
 - **Six languages.** English, Hindi, Spanish, French, German and Portuguese.
 - **Your day.** Google Calendar and unread Gmail.
+- **Any app.** It opens whatever the Start menu lists, Microsoft Store apps included, and says which names come closest if it can't find one.
 - **Instant commands.** Time, timers, sound and opening apps or sites need no AI.
 - **Everyday tools.** Reminders, memory, contacts, weather and web search.
 
@@ -238,6 +245,10 @@ Settings for `~/.ultron/.env`, all optional. The tray menu wins over these for m
 | `ULTRON_FX=1` | Metallic edge: `0` is none, `2` is heavy. Natural voices have none unless you set this |
 | `ULTRON_SPEED=1.0` | How fast it talks |
 
+## If links open in a small window in Zen
+
+That is Zen's own "Little Zen". Turn off opening links from other apps in it in Zen's settings, under **Links**.
+
 ## If it can't use an app
 
 Run this, click the app within 5 seconds, and it lists what Ultron can read there:
@@ -246,7 +257,8 @@ Run this, click the app within 5 seconds, and it lists what Ultron can read ther
 uv run --no-sync ultron --screen-test
 ```
 
-A short or empty list means the app doesn't describe its controls (many games and drawing apps don't).
+A short or empty list means the app doesn't describe its controls (many games and drawing apps don't). Ultron then reads the words
+in a picture of the window, which stays on your computer, and can click those. Buttons with only a picture on them stay hidden to it.
 Apps running as administrator can't be controlled at all. Using apps takes a capable AI model;
 set `ULTRON_PILOT_MODEL` to use a stronger one just for this.
 
@@ -272,6 +284,7 @@ set `ULTRON_PILOT_MODEL` to use a stronger one just for this.
 | `ultron/playing.py` | Music and charging for the island |
 | `ultron/files.py` | The index of your documents |
 | `ultron/notice.py` | Speaking up by itself |
+| `ultron/ideas.py` | Its own ideas, its principles, and what it may never offer |
 | `ultron/telegram.py` | Your phone |
 | `ultron/apps.py` | Connected apps (MCP) |
 | `ultron/languages.py` | What each language needs |
@@ -301,7 +314,11 @@ To build one yourself: `npm run bundle && npm run dist` in `shell`.
   recognises these by the names of buttons, so watch it with anything important. It never types
   passwords or card numbers, and stays out of terminals, password managers and banking windows.
 - To use an app, the names of the controls and text in that window go to your AI model. The tray menu can turn this off.
-- A picture of a window is taken only after your click, and only of the window named on the card. If you saved a key for Gemini, OpenAI or
+- With "its own ideas" on, the text of the window in front goes to your AI model at most every 15 minutes, and only when you stay in it and
+  its text changed. Chats, mail, banking, sign-in and private browsing windows are skipped, by the app and the window's title. It can't offer to
+  message, call, buy or delete.
+- When an app doesn't describe its controls, a picture of its window is read on your computer and thrown away. Only the words go to your AI model.
+- A picture of a window is sent anywhere only after your click, and only of the window named on the card. If you saved a key for Gemini, OpenAI or
   Claude it goes to the first of them; otherwise a local Ollama model looks at it and it stays on your computer.
   `ULTRON_VISION_MODEL` picks another model from your provider.
 - The index of your files stays in `~/.ultron/files.db`. Only the few passages that match a question go to your AI model.

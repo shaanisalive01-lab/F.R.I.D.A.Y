@@ -32,6 +32,7 @@ jobs:
           export ULTRON_HOME="$RUNNER_TEMP/ultron-home"
           cd shell/build/backend/python
           ./python.exe -I -X utf8 -c "import sherpa_onnx, sounddevice, comtypes, winrt.windows.media.control, winrt.windows.storage.streams, winrt.windows.foundation, winrt.windows.media.ocr, winrt.windows.graphics.imaging"
+          ./python.exe -I -X utf8 -c "from ultron import system as s; a = s.installed(); print(len(a), 'apps,', sum(v.startswith('shell:') for v in a.values()), 'from the Start list'); assert a and s.pick('file explorer', [*s._BUILT_IN, *a])[0]"
           ./python.exe -I -X utf8 -m ultron --no-voice &
           for i in $(seq 40); do curl -sf http://127.0.0.1:8765/health && break; sleep 1; done
           curl -sf http://127.0.0.1:8765/health

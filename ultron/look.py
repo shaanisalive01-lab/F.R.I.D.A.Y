@@ -7,12 +7,15 @@ import asyncio
 import base64
 import logging
 import re
+import struct
 import subprocess
 import sys
+from concurrent.futures import ThreadPoolExecutor
 
 import httpx
 
 from ultron import config, screen, settings
+from ultron.system import CantDo
 from ultron.tools import ToolError, tool
 
 log = logging.getLogger(__name__)
@@ -33,24 +36,24 @@ def _window(app: str):
 @tool("Read the text in the window the user is looking at. Use it for 'what's on my screen', 'explain this error', "
       "'read this paragraph and sum it up', 'summarise this page' or 'reply to this message'. Text they selected comes first and is what they mean. app is only for a different window.", {"app": "string?"}, untrusted=True)
 def look_at_screen(app: str = "") -> str:
-    def work() -> tuple[str, str, bytes]:
+    def work() -> tuple[str, str, bytes, str]:
         desk, win = _window(app)
-        text = desk.read(win, LONGEST)
+        text, mouse = desk.read(win, LONGEST), "" if app else _under_mouse(desk, win)
         shot = b""
         if not _has_prose(text):  # a scan, an image, or an app that draws its own text, like Google Docs
             try:
                 shot = desk.picture(win, 2600)
             except Exception:
                 log.info("No picture of the window to read", exc_info=True)
-        return win.title, text, shot
+        return win.title, text, shot, mouse
 
-    title, text, shot = screen.THREAD.submit(work).result()
+    title, text, shot, mouse = screen.THREAD.submit(work).result()
     seen = read_picture(shot) if shot else ""
     if len(seen) > 20:
         text = f"Read from how it looks:\n{seen}\n\nButtons and labels:\n{text[:2000]}"
     if len(text) < 20:
-        return f"The window is {title}. It has no readable text; look_at_picture can see it as a picture."
-    return f"Window: {title}\n{text}"
+        return f"The window is {title}. {mouse}It has no readable text; look_at_picture can see it as a picture."
+    return f"Window: {title}\n{mouse}{text}"
 
 
 def _has_prose(text: str) -> bool:
@@ -58,12 +61,15 @@ def _has_prose(text: str) -> bool:
     return sum(len(line) for line in text.splitlines() if len(line) > 50) >= 200
 
 
-def read_picture(png: bytes) -> str:
-    """The text in a picture, by the reader that is part of Windows. The picture never leaves this computer."""
-    if sys.platform != "win32":
-        return ""
+Word = tuple[str, float, float, float, float]  # the word; left, top, width, height in the picture
 
-    async def work() -> str:
+
+def _words(png: bytes) -> list[list[Word]]:
+    """The lines in a picture, by the reader that is part of Windows. The picture never leaves this computer."""
+    if sys.platform != "win32":
+        return []
+
+    async def work() -> list[list[Word]]:
         from winrt.windows.graphics.imaging import BitmapDecoder
         from winrt.windows.media.ocr import OcrEngine
         from winrt.windows.storage.streams import DataWriter, InMemoryRandomAccessStream
@@ -73,20 +79,105 @@ def read_picture(png: bytes) -> str:
             engine = next((e for lang in OcrEngine.available_recognizer_languages if (e := OcrEngine.try_create_from_language(lang))), None)
         if not engine:
             log.warning("Windows has no text recognition installed")
-            return ""
+            return []
         stream = InMemoryRandomAccessStream()
         writer = DataWriter(stream.get_output_stream_at(0))
         writer.write_bytes(png)
         await writer.store_async()
         decoder = await BitmapDecoder.create_async(stream)
         found = await engine.recognize_async(await decoder.get_software_bitmap_async())
-        return "\n".join(line.text for line in found.lines)
+        return [[(w.text, (r := w.bounding_rect).x, r.y, r.width, r.height) for w in line.words] for line in found.lines]
 
     try:
-        return asyncio.run(asyncio.wait_for(work(), 20))[:LONGEST]
+        return asyncio.run(asyncio.wait_for(work(), 20))
     except Exception:
         log.info("Windows couldn't read the picture", exc_info=True)
+        return []
+
+
+def read_picture(png: bytes) -> str:
+    return "\n".join(" ".join(w[0] for w in line) for line in _words(png))[:LONGEST]
+
+
+def labels(lines: list[list[Word]], window: screen.Rect, scale: float) -> list[screen.Item]:
+    """Words in a picture as things on the screen. A wide gap starts a new one: "File   Edit   View" is three."""
+    out = []
+    for line in lines:
+        groups: list[list[Word]] = []
+        for word in line:
+            if groups and word[1] - (groups[-1][-1][1] + groups[-1][-1][3]) < 0.9 * word[4]:
+                groups[-1].append(word)
+            else:
+                groups.append([word])
+        for g in groups:
+            l, t = min(w[1] for w in g), min(w[2] for w in g)
+            r, b = max(w[1] + w[3] for w in g), max(w[2] + w[4] for w in g)
+            out.append(screen.Item(0, screen.SEEN, " ".join(w[0] for w in g)[:90], (
+                round(window[0] + l * scale), round(window[1] + t * scale), round(window[0] + r * scale), round(window[1] + b * scale))))
+    return out
+
+
+FEW = 5  # fewer usable controls than this, and the app probably draws its own
+
+
+def add_seen(desk, win: screen.Window, items: list[screen.Item], always: bool = False) -> list[screen.Item]:
+    """Games, drawing apps and the like don't say what is in their window. Read the words in it instead, with their places."""
+    if not always and sum(i.kind not in ("text", "image") for i in items) >= FEW:
+        return items
+    try:
+        shot = desk.picture(win, 2600)
+        window = desk.rect(win.hwnd)
+        scale = (window[2] - window[0]) / struct.unpack(">I", shot[16:20])[0]
+        # A thread of its own: the one for the screen already has Windows set up in another way.
+        with ThreadPoolExecutor(1) as other:
+            seen = labels(other.submit(_words, shot).result(), window, scale)
+    except Exception:
+        log.info("Couldn't read the window from a picture", exc_info=True)
+        return items
+    known = {i.name.lower() for i in items}
+    out = [*items, *(i for i in seen if i.name.lower() not in known)]
+    out = out if always else out[:screen.MOST]
+    for n, i in enumerate(out, 1):
+        i.id = n
+    return out
+
+
+def _under_mouse(desk, win: screen.Window) -> str:
+    try:
+        hit = screen.under([i for i in desk.items(win) if not i.password], desk.pointer())
+    except Exception:
+        log.info("Couldn't tell what is under the mouse", exc_info=True)
         return ""
+    return f"The user's mouse is on: {hit.kind} \"{hit.name}\"\n" if hit else ""
+
+
+@tool("Show the user where something is on their screen: the mouse moves to it and circles it, and nothing is pressed. For 'where is the export button', "
+      "'show me where to click'. what is the words on it as they appear on the screen, such as Export, or 'this' for what the mouse is on.",
+      {"what": "string"}, untrusted=True)
+def point_at(what: str) -> str:
+    def work() -> str:
+        from ultron.pilot import allowed_window
+
+        desk, front = _window("")
+        for n, win in enumerate([front, *[w for w in desk.windows() if w.hwnd != front.hwnd][:4]]):
+            try:
+                allowed_window(win)
+            except CantDo:
+                continue
+            items = desk.items(win)
+            hits = screen.pinpoint(items, what, desk.pointer())
+            if not hits and not n:
+                hits = screen.pinpoint(add_seen(desk, win, items, always=True), what)
+            if hits:
+                if n:
+                    desk.focus(win)  # it was behind another window
+                hit = hits[0]
+                desk.circle(hit.middle)
+                more = f" There are {len(hits)} like that; this is the first." if len(hits) > 1 else ""
+                return f'Here: "{hit.name}", in {win.title[:60]}.{more}'
+        raise ToolError(f"I can't see {what} on your screen.")
+
+    return screen.THREAD.submit(work).result()
 
 
 _shown: dict[tuple[str, str], screen.Window] = {}  # the windows named on cards, by what was asked

@@ -111,6 +111,16 @@ def screen_reading() -> Result:
     return WORKS, "Text in windows and in pictures can be read.", ""
 
 
+def finding_apps() -> Result:
+    if sys.platform != "win32":
+        return WINDOWS_ONLY
+    found = system.installed(fresh=True)
+    store_apps = sum("!" in start for start in found.values())  # their address has a ! in it
+    if not store_apps:
+        return BROKEN, f"I can see {len(found)} apps, but none from the Microsoft Store.", "Restart Ultron. If it stays like this, PowerShell may be blocked on this computer."
+    return WORKS, f"I can open {len(found)} apps, {store_apps} of them Windows or Microsoft Store apps.", ""
+
+
 def phone_link_installed() -> bool:
     """Whether Windows knows the app, by the kind of link it opens or by its package."""
     if sys.platform != "win32":
@@ -221,6 +231,7 @@ CHECKS: dict[str, Callable[[], Any]] = {
     "AI": lambda: ai(),
     "Calendar": lambda: asyncio.to_thread(calendar),
     "Screen reading": _on_screen(lambda: screen_reading()),
+    "Finding apps": lambda: asyncio.to_thread(finding_apps),
     "WhatsApp": _on_screen(lambda: whatsapp()),
     "Phone Link": _on_screen(lambda: phone_link()),
     "Music": lambda: music(),

@@ -557,7 +557,7 @@ def test_settings_need_the_token_and_are_kept():
         out = c.post("/settings", json={"listening": False, "voice": "cori", "mic": 5, "junk": 1}, headers=good).json()
         assert out["listening"] is False and out["voice"] == "cori"
     assert settings.load() == {"listening": False, "mic": "", "voice": "cori", "screen": True, "calls": True,
-                               "nudges": True, "language": "en", "folders": [], "learn": True, "whatsapp": True, "playing": True, "natural": False, "light": False}
+                               "nudges": True, "ideas": False, "language": "en", "folders": [], "learn": True, "whatsapp": True, "playing": True, "natural": False, "light": False}
 
 
 def test_mute_by_voice(monkeypatch):

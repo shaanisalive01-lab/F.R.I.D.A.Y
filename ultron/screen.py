@@ -10,6 +10,7 @@ from __future__ import annotations
 import ctypes
 import difflib
 import logging
+import math
 import re
 import struct
 import sys
@@ -20,7 +21,7 @@ from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass
 from typing import Any
 
-from ultron.system import CantDo
+from ultron.system import CantDo, likeness
 
 log = logging.getLogger(__name__)
 AVAILABLE = sys.platform == "win32"
@@ -56,7 +57,9 @@ KINDS = {
     50000: "button", 50002: "checkbox", 50003: "dropdown", 50004: "textbox", 50005: "link", 50007: "item",
     50011: "menu item", 50013: "option", 50015: "slider", 50019: "tab", 50024: "tree item", 50029: "row",
     50030: "document", 50031: "button", 50035: "column header", 50020: "text", 50006: "image"}
+MOST = 130  # things in one look: more only confuses the AI
 TEXT_KINDS = {"textbox", "document", "dropdown"}
+SEEN = "seen text"  # read from a picture of the window, because the app doesn't describe it
 
 # How people say it -> the program's own name
 ALIASES = {
@@ -97,6 +100,29 @@ def best_window(windows: list[Window], name: str) -> Window | None:
 
     top = max(windows, key=score, default=None)
     return top if top and score(top) >= 0.65 else None
+
+
+THIS = re.compile(r"(?:this|that|it|here|this one|that one)", re.I)
+_KIND_WORDS = r"button|link|icon|tab|box|field|menu|option|item|checkbox|key"
+
+
+def under(items: list[Item], at: tuple[int, int]) -> Item | None:
+    """What the mouse is on: the smallest thing there."""
+    on = [i for i in items if i.name and i.rect[0] <= at[0] <= i.rect[2] and i.rect[1] <= at[1] <= i.rect[3]]
+    return min(on, key=lambda i: (i.rect[2] - i.rect[0]) * (i.rect[3] - i.rect[1]), default=None)
+
+
+def pinpoint(items: list[Item], what: str, at: tuple[int, int] | None = None, sure: float = 0.6) -> list[Item]:
+    """The things that fit a name best. More than one means the name isn't enough to choose.
+    sure is how well they must fit: before clicking, more is asked than before pointing."""
+    if THIS.fullmatch(what.strip()):
+        hit = under(items, at) if at else None
+        return [hit] if hit else []
+    want = re.sub(rf"^(?:the|my|a) | (?:{_KIND_WORDS})$", "", what.strip().lower())
+    # A button wins from a line of text that says the same.
+    fit = [(max(likeness(want, i.name), likeness(what, i.name)) - 0.01 * (i.kind in ("text", "image", SEEN)), i) for i in items if i.name]
+    top = max((f for f, _ in fit), default=0)
+    return [i for f, i in fit if f == top] if top >= sure else []
 
 
 VK = {
@@ -373,7 +399,7 @@ class Desktop:
             if len(found) > 6 or attempt:
                 break
             time.sleep(0.6)  # browsers build this list only once somebody asks for it
-        return tidy(found, *((130, texts) if texts <= 40 else (texts, texts)))
+        return tidy(found, *((MOST, texts) if texts <= 40 else (texts, texts)))
 
     def read(self, win: Window, limit: int = 12000) -> str:
         """All the text in the window. What is selected or visible comes first, then the rest of the document."""
@@ -526,6 +552,15 @@ class Desktop:
             self.u.SetCursorPos(round(x0 + (x - x0) * f), round(y0 + (y - y0) * f))
             time.sleep(0.012)
 
+    def circle(self, at: tuple[int, int]) -> None:
+        """Point at something: go there and draw a small circle with the pointer. Nothing is pressed."""
+        self.glide(*at, seconds=0.5)
+        for i in range(73):
+            a = i / 36 * 2 * math.pi
+            self.u.SetCursorPos(round(at[0] + 24 * math.cos(a)), round(at[1] + 24 * math.sin(a)))
+            time.sleep(0.012)
+        self.u.SetCursorPos(*at)
+
     def click(self, at: tuple[int, int], double: bool = False, right: bool = False) -> None:
         self.glide(*at)
         down, up = (0x0008, 0x0010) if right else (0x0002, 0x0004)
@@ -589,7 +624,7 @@ def png(width: int, height: int, bgra: bytes) -> bytes:
     return b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", struct.pack(">IIBBBBB", width, height, 8, 2, 0, 0, 0)) + chunk(b"IDAT", data) + chunk(b"IEND", b"")
 
 
-def tidy(found: list[Item], limit: int = 130, texts: int = 40) -> list[Item]:
+def tidy(found: list[Item], limit: int = MOST, texts: int = 40) -> list[Item]:
     """Drop repeats (a button and the label inside it), keep reading order, number the rest."""
     usable = [i for i in found if i.kind not in ("text", "image")]
     names = {i.name for i in usable}

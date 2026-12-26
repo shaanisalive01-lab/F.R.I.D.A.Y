@@ -344,6 +344,8 @@ def test_phone_cannot_use_the_mouse_and_old_messages_wait(bot, monkeypatch):
         await link.handle(message(7, "open youtube", age=4000))
         assert "offline" in said(sent)[0]
         await link.handle(message(7, "click the button"))
+        assert "at the computer" in said(sent)[-1] and len(seen) == 0
+        await link.handle(message(7, "fill in the form for me"))
         assert "at the computer" in seen[1][-1]["content"]
         link.heard({"type": "alert", "title": "Reminder", "text": "Call mum"})
         link.heard({"type": "alert", "title": "Heads up", "text": "no"})
