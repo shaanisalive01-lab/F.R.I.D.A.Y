@@ -242,7 +242,7 @@ Settings for `~/.ultron/.env`, all optional. The tray menu wins over these for m
 |---|---|
 | `ULTRON_MIC=headset` | Use the microphone whose name contains this |
 | `ULTRON_VOICE=atlas` | Natural male: `atlas`, `leo`, `max`, `theo`, `sam`. Natural female: `maya`, `zoe`, `clara`, `lily`, `ruth`. The older, more robotic voices: `norman`, `john`, `bryce`, `kristin`, `ljspeech`, `cori`, `alba` |
-| `ULTRON_FX=1` | Metallic edge: `0` is none, `2` is heavy. Natural voices have none unless you set this |
+| `ULTRON_FX=1` | Adds a metallic edge; `2` is heavy. No voice has one unless you set this |
 | `ULTRON_SPEED=1.0` | How fast it talks |
 
 ## If links open in a small window in Zen

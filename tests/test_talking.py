@@ -128,6 +128,16 @@ def test_every_sentence_is_equally_loud():
     assert not speaking.level(np.zeros(24000, np.float32), 24000).any()
 
 
+def test_no_voice_is_metallic_unless_asked(monkeypatch):
+    from ultron import speaking
+
+    x = np.sin(np.arange(24000) / 20).astype(np.float32) * 0.2
+    monkeypatch.delenv("ULTRON_FX", raising=False)
+    assert speaking.effect(x, 24000) is x
+    monkeypatch.setenv("ULTRON_FX", "1")
+    assert not np.array_equal(speaking.effect(x, 24000), x)
+
+
 def test_only_you_can_talk_over_it_once_it_knows_you():
     assert over("open the maps please", known=True)[0].stopped
     assert not over("open the maps please", known=True, who=OTHER)[0].stopped

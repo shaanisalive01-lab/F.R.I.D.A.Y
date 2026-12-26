@@ -125,7 +125,7 @@ class Mouth:
             else:
                 audio = (plain and self.for_calls or self.tts).generate(text, sid=0, speed=speed)
         x = np.array(audio.samples, dtype=np.float32)
-        x = x if plain else effect(x, audio.sample_rate, 0 if natural else 1)  # plain on the phone: easier to follow
+        x = x if plain else effect(x, audio.sample_rate)  # plain on the phone: easier to follow
         return level(x, audio.sample_rate), audio.sample_rate
 
     def _make(self) -> None:
@@ -223,9 +223,9 @@ def level(x: np.ndarray, rate: int) -> np.ndarray:
     return np.where(np.abs(y) > 0.7, np.sign(y) * (0.7 + 0.28 * np.tanh((np.abs(y) - 0.7) / 0.28)), y).astype(np.float32)  # round off the peaks
 
 
-def effect(x: np.ndarray, rate: int, usual: float = 1) -> np.ndarray:
-    """A light metallic edge. ULTRON_FX: 0 is a plain voice, 1 a light one, 2 heavy. Natural voices have none unless asked."""
-    k = float(os.environ.get("ULTRON_FX", usual))
+def effect(x: np.ndarray, rate: int) -> np.ndarray:
+    """A metallic edge, only for who asks for it. ULTRON_FX: 0 is a plain voice, 1 a light edge, 2 heavy."""
+    k = float(os.environ.get("ULTRON_FX", 0))
     if k <= 0 or not len(x):
         return x
     out = x.copy()
