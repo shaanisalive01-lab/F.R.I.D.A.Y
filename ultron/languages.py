@@ -25,7 +25,7 @@ class Language:
 
 
 ALL = {
-    "en": Language("English", "English", "atlas"),
+    "en": Language("English", "English", "michael"),
     "hi": Language(
         "हिन्दी", "Hindi", "pratham", whisper=True, ask="क्या मैं कर दूँ?", click="पक्का करने के लिए स्क्रीन पर बटन दबाइए।",
         yes=r"(?:हाँ|हां|हा|जी|जी हाँ|जी हां|ठीक है|ठीक|कर दो|करो|कर दीजिए|कीजिए|भेज दो|भेजो|भ\S{0,2}ज दो|बिल्कुल|ओके|यस|haan|theek hai|kar do|bhej do)",

@@ -35,9 +35,13 @@ FILES = {
 # The natural voices: one model for all of them, in every language. The number is the voice in it.
 _NATURAL = "sherpa-onnx-supertonic-3-tts-int8-2026-05-11"
 NATURAL = {"atlas": 9, "leo": 5, "max": 6, "theo": 7, "sam": 8, "maya": 0, "zoe": 1, "clara": 2, "lily": 3, "ruth": 4}
+# The most human ones, English only. Its own smaller edition is slower on a normal processor, so this is the full one.
+_HUMAN = "kokoro-multi-lang-v1_0"
+HUMAN = {"michael": 16, "fenrir": 14, "puck": 18, "george": 26, "heart": 3, "bella": 2}
 # name: (accent, bytes, sha256). Public-domain recordings, except alba (CC BY 4.0).
 VOICES = {
     **{n: ("natural", 128774318, "82fa96f91c4ef8abaae3a14a3f4153facf88bed821d1f7331cec2700f432c427") for n in NATURAL},
+    **{n: ("en_GB_human" if n == "george" else "en_US_human", 349886476, "60703707bc05ccd48d60e1eb723f38b07d6e474795a0b6a588d7220400e0f7a4") for n in HUMAN},
     # male
     "norman": ("en_US", 67203672, "1f32065d480abe9abc7c7f91442125d0b34c1cc065d1e600466cac408eabf3b8"),
     "john": ("en_US", 67249181, "d90362cfa48e429d3096f644785184446145b6e38216f2eaf4c0601b8aad5a36"),
@@ -56,12 +60,13 @@ VOICES = {
     "faber": ("pt_BR", 67183065, "7add3f923ad6bc25ca8a192805fd1a64d1b3893e4611c4a9719545a825039a83"),
 }
 CALL_VOICE = "norman"
-MALE = {"atlas", "leo", "max", "theo", "sam", "norman", "john", "bryce", "pratham", "davefx", "thorsten", "faber"}
+MALE = {"michael", "fenrir", "puck", "george", "atlas", "leo", "max", "theo", "sam", "norman", "john", "bryce", "pratham", "davefx", "thorsten", "faber"}
 
 
 def voices() -> dict[str, tuple[str, int, str]]:
-    """The voices that speak the chosen language. The natural ones are too much work for light mode."""
-    return {n: v for n, v in VOICES.items() if v[0].startswith((languages.code(), *(() if light() else ("natural",))))}
+    """The voices that speak the chosen language. The good ones are too much work for light mode."""
+    heavy = {*NATURAL, *HUMAN} if light() else set()
+    return {n: v for n, v in VOICES.items() if v[0].startswith((languages.code(), "natural")) and n not in heavy}
 
 
 def light() -> bool:
@@ -69,22 +74,49 @@ def light() -> bool:
 
 
 def more_natural() -> None:
-    """Once, for people who picked a voice before there were natural ones: the same gender, but human."""
+    """Once, for people who picked an English voice before there were human ones: the same gender, but better."""
     now = settings.load()
-    if not now["natural"]:
+    if not now["human"]:
         old = now["voice"]
-        settings.save({"natural": True, **({"voice": "atlas" if old in MALE else "maya"} if old in VOICES and old not in NATURAL else {})})
+        better = old in VOICES and old not in HUMAN and VOICES[old][0].startswith(("en", "natural"))
+        settings.save({"natural": True, "human": True, **({"voice": "michael" if old in MALE else "heart"} if better else {})})
+
+
+stand_in = ""  # the voice that speaks while a better one is still downloading
+
+
+def use_stand_in() -> bool:
+    """After an update the new voice takes minutes to arrive. Talk with the one that is here until then."""
+    global stand_in
+    name = voice_name()
+    if name in HUMAN and not tts(name).exists() and (folder() / _NATURAL).exists():
+        stand_in = "atlas" if name in MALE else "maya"
+    return bool(stand_in)
+
+
+def end_stand_in() -> None:
+    global stand_in
+    stand_in = ""
+
+
+def _usual() -> str:
+    name = languages.now().voice
+    return name if name in voices() else CALL_VOICE
 
 
 def voice_name() -> str:
-    name = settings.load()["voice"] or os.environ.get("ULTRON_VOICE", "").strip().lower() or "atlas"
-    if name in NATURAL and light() and languages.code() == "en":
+    if stand_in:
+        return stand_in
+    name = settings.load()["voice"] or os.environ.get("ULTRON_VOICE", "").strip().lower() or "michael"
+    if name in HUMAN and languages.code() != "en" and not light():
+        return "atlas" if name in MALE else "maya"  # these speak every language
+    if (name in NATURAL or name in HUMAN) and light() and languages.code() == "en":
         return "norman" if name in MALE else "kristin"  # the nearest one; yours is back when light mode is off
     if name in VOICES and name not in voices():
-        return languages.now().voice  # it speaks another language
+        return _usual()  # it speaks another language
     if name not in VOICES:
-        log.warning("There is no voice called %r. Using atlas; the others are %s", name, ", ".join(VOICES))
-        return "atlas"
+        log.warning("There is no voice called %r. Using michael; the others are %s", name, ", ".join(VOICES))
+        return _usual()
     return name
 
 
@@ -117,6 +149,8 @@ def tts(name: str = "") -> Path:
     name = name or voice_name()
     if name in NATURAL:
         return folder() / _NATURAL
+    if name in HUMAN:
+        return folder() / _HUMAN
     return folder() / f"vits-piper-{VOICES[name][0]}-{name}-medium"
 
 

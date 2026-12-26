@@ -23,7 +23,7 @@ from uuid import uuid4
 from weakref import WeakSet
 
 from ultron import (  # noqa: F401  (importing them registers their tools)
-    apps, booking, calls, day, files, ideas, instant, languages, llm, look, memory, pilot, routines, settings, store)
+    apps, booking, calls, day, files, ideas, instant, languages, llm, look, memory, pilot, routines, settings, spoken, store)
 from ultron.safety import redact
 from ultron.tools import PROBLEMS, TOOLS, ToolError
 
@@ -61,6 +61,7 @@ KEEP_GOING = re.compile(r"\W*(?:ultron\W+)?(?:yes\W+)?(?:please )?(?:keep going|
 
 PROMPT = """You are Ultron, a sharp, warm personal assistant. Your answers are spoken aloud:
 one to three short sentences, no markdown, lists or links.
+Talk like a person, not a form: contractions, plain words, the answer first. No "certainly", no "as an AI", no repeating the question.
 Use tools for anything live or any action. Never claim you did something a tool didn't confirm.
 When a tool says it is waiting for the user, do not say it is done.
 Do only the latest request; earlier ones are finished.
@@ -437,9 +438,9 @@ class Brain:
 
         async def on_text(text: str) -> None:
             nonlocal said
-            whole = re.match(r"[\s\S]*[.!?।](?=\s)", text)  # up to the last finished sentence
-            if whole and len(whole[0]) > len(said) and not hold(whole[0]):
-                new, said = whole[0][len(said):], whole[0]
+            whole = spoken.finished(text)
+            if len(whole) > len(said) and not hold(whole):
+                new, said = whole[len(said):], whole
                 self._said = said
                 await self.emit({"type": "partial", "text": self._said, "speech": new.strip()})
 

@@ -380,9 +380,11 @@ def test_choosing_a_voice(monkeypatch):
     for given, folder in [("Cori", "en_GB-cori"), ("kristin", "en_US-kristin"), ("norman", "en_US-norman")]:
         monkeypatch.setenv("ULTRON_VOICE", given)
         assert models.tts().name == f"vits-piper-{folder}-medium"
-    for given in ("", "nobody", "maya"):
+    for given in ("", "nobody"):
         monkeypatch.setenv("ULTRON_VOICE", given)
-        assert "supertonic" in models.tts().name and models.voice_name() in models.NATURAL
+        assert "kokoro" in models.tts().name and models.voice_name() == "michael"
+    monkeypatch.setenv("ULTRON_VOICE", "maya")
+    assert "supertonic" in models.tts().name
 
 
 def test_background_talk_does_not_keep_it_waiting():
@@ -557,7 +559,7 @@ def test_settings_need_the_token_and_are_kept():
         out = c.post("/settings", json={"listening": False, "voice": "cori", "mic": 5, "junk": 1}, headers=good).json()
         assert out["listening"] is False and out["voice"] == "cori"
     assert settings.load() == {"listening": False, "mic": "", "voice": "cori", "screen": True, "calls": True,
-                               "nudges": True, "ideas": False, "language": "en", "folders": [], "learn": True, "whatsapp": True, "playing": True, "natural": False, "light": False}
+                               "nudges": True, "ideas": False, "language": "en", "folders": [], "learn": True, "whatsapp": True, "playing": True, "natural": False, "human": False, "light": False}
 
 
 def test_mute_by_voice(monkeypatch):

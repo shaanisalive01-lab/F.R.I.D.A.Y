@@ -481,13 +481,13 @@ def test_name_in_other_scripts():
 
 
 def test_voice_follows_the_language():
-    assert models.voice_name() == "atlas"
+    assert models.voice_name() == "michael"
     settings.save({"language": "hi"})
     assert models.voice_name() == "atlas" and set(models.voices()) == {"pratham", "priyamvada", *models.NATURAL}
     settings.save({"voice": "priyamvada"})
     assert models.voice_name() == "priyamvada"
     settings.save({"language": "en"})
-    assert models.voice_name() == "atlas"
+    assert models.voice_name() == "michael"
 
 
 # -- the tray --
@@ -691,4 +691,4 @@ def test_voice_changed_during_the_first_download(monkeypatch):
     v.mouth.run = lambda: None
     v.alive = False
     v._run()
-    assert fetched == ["atlas", "pratham", "loaded pratham"] and v.ready
+    assert fetched == ["michael", "pratham", "loaded pratham"] and v.ready

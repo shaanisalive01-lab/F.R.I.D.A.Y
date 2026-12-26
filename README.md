@@ -154,7 +154,7 @@ The first start also puts an Ultron icon on your desktop (Windows) and opens it 
 Quit the installed Ultron first if you have both; only one can run at a time.
 
 Say "Ultron", press **Ctrl+Shift+U** to talk without the name, or **Ctrl+Shift+Space** to type. The first start downloads
-the speech models (about 700 MB); the island shows how far it is.
+the speech models (about 900 MB); the island shows how far it is.
 
 To try it in a browser without the desktop window, run this and open the link it prints:
 
@@ -221,7 +221,7 @@ them, make you register your own app with them first, or have no official server
 
 ## Languages
 
-Choose one under **Language** in the tray. The natural voices speak all of them. Hindi also needs a larger
+Choose one under **Language** in the tray. In other languages than English the natural voices speak. Hindi also needs a larger
 speech model (about 560 MB, and roughly 1.5 GB more memory), and takes a few seconds longer to understand you.
 You still call it "Ultron". Buttons, and commands that skip the AI, stay in English, and so do phone calls.
 
@@ -241,7 +241,7 @@ Settings for `~/.ultron/.env`, all optional. The tray menu wins over these for m
 | Setting | What it does |
 |---|---|
 | `ULTRON_MIC=headset` | Use the microphone whose name contains this |
-| `ULTRON_VOICE=atlas` | Natural male: `atlas`, `leo`, `max`, `theo`, `sam`. Natural female: `maya`, `zoe`, `clara`, `lily`, `ruth`. The older, more robotic voices: `norman`, `john`, `bryce`, `kristin`, `ljspeech`, `cori`, `alba` |
+| `ULTRON_VOICE=michael` | Most human, English only: `michael`, `fenrir`, `puck`, `george` (British), and female `heart`, `bella`. Natural male: `atlas`, `leo`, `max`, `theo`, `sam`. Natural female: `maya`, `zoe`, `clara`, `lily`, `ruth`. The older, more robotic voices: `norman`, `john`, `bryce`, `kristin`, `ljspeech`, `cori`, `alba` |
 | `ULTRON_FX=1` | Adds a metallic edge; `2` is heavy. No voice has one unless you set this |
 | `ULTRON_SPEED=1.0` | How fast it talks |
 
@@ -272,6 +272,7 @@ set `ULTRON_PILOT_MODEL` to use a stronger one just for this.
 | `ultron/voice.py` | Joins hearing and speaking to the rest |
 | `ultron/listening.py` | Microphone, wake word, speech to text, and noticing that you talk over it |
 | `ultron/speaking.py` | Turning answers into sound |
+| `ultron/spoken.py` | Where sentences end, and how numbers and signs are said |
 | `ultron/voiceid.py` | Knowing your voice |
 | `ultron/echo.py` | Taking its own voice out of the microphone, so you can talk over it |
 | `ultron/models.py` | Downloads the speech models once and checks them |
@@ -354,7 +355,7 @@ The idea and feature set were inspired by [OpenUltron](https://github.com/codeWi
 and [OpenJarvis](https://github.com/open-jarvis/OpenJarvis). The code here is written from scratch.
 
 Speech runs on [sherpa-onnx](https://github.com/k2-fsa/sherpa-onnx), with NVIDIA's Parakeet TDT 0.6B v3
-and, in light mode, Parakeet TDT-CTC 110M (both CC BY 4.0) for speech to text, Silero VAD, the natural voices of
+and, in light mode, Parakeet TDT-CTC 110M (both CC BY 4.0) for speech to text, Silero VAD, the most human voices of [Kokoro-82M](https://huggingface.co/hexgrad/Kokoro-82M) (Apache 2.0), the natural voices of
 [Supertonic 3](https://github.com/supertone-inc/supertonic) (OpenRAIL-M: its licence lists uses that aren't allowed, such as impersonating people),
 [Piper](https://github.com/rhasspy/piper) voices trained on public-domain recordings
 (the `alba` voice is by the University of Edinburgh and `siwis` from the SIWIS corpus, both CC BY 4.0), and the

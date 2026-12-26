@@ -178,7 +178,7 @@ function installUpdate() {
 }
 
 // -- tray menu --
-const ACCENT = { en_US: 'American', en_GB: 'British', natural: 'natural' };
+const ACCENT = { en_US: 'American', en_GB: 'British', natural: 'natural', en_US_human: 'most human, American', en_GB_human: 'most human, British' };
 
 async function ask(path, changes) {
   try {
@@ -323,7 +323,7 @@ async function refreshMenu(changes) {
       ? [{ label: 'Start with Windows', type: 'checkbox', checked: login, click: () => { app.setLoginItemSettings({ ...LOGIN, openAtLogin: !login }); refreshMenu(); } }]
       : []),
     { type: 'separator' },
-    ...(s ? [{ label: 'Light mode (for slower laptops)', type: 'checkbox', checked: s.light, click: change({ light: !s.light }) }] : []),
+    ...(s ? [{ label: 'Light mode (for slower laptops, simpler voice)', type: 'checkbox', checked: s.light, click: change({ light: !s.light }) }] : []),
     { label: 'Check Ultron', click: () => openHome('check') },
     { label: 'Save a problem report', click: () => openHome('report') },
     { label: 'Open the settings file', click: openSettingsFile },

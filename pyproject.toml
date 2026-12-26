@@ -4,7 +4,7 @@ build-backend = "hatchling.build"
 
 [project]
 name = "ultron"
-version = "1.0.6"
+version = "1.0.7"
 description = "A personal voice assistant that lives in a dynamic island"
 readme = "README.md"
 requires-python = ">=3.11"

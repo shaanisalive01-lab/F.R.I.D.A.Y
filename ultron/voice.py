@@ -145,7 +145,7 @@ class Voice:
     def _run(self) -> None:
         chosen = lambda: (models.voice_name(), languages.code(), models.light())  # noqa: E731
         try:
-            loaded = None
+            loaded, waiting = None, models.use_stand_in()
             while loaded != chosen():  # another voice or language may be picked while this one downloads
                 loaded = chosen()
                 models.ensure(self._progress)
@@ -159,7 +159,11 @@ class Voice:
         threading.Thread(target=self.mouth.run, daemon=True, name="mouth").start()
         self.engine = engine
         self.ready = True
-        if loaded != chosen():
+        if waiting:
+            models.end_stand_in()
+            now = settings.load()
+            threading.Thread(target=self._new_voice, args=({k: now[k] for k in CHOICES},), daemon=True).start()
+        elif loaded != chosen():
             threading.Thread(target=self._new_voice, args=({"voice": "", "language": "en", "light": False},), daemon=True).start()
         while self.alive:
             self.changed.clear()

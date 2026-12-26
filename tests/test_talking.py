@@ -200,7 +200,7 @@ def test_long_sentences_start_sooner():
 def test_an_old_voice_becomes_a_natural_one_once():
     settings.save({"voice": "cori"})
     models.more_natural()
-    assert models.voice_name() == "maya"
+    assert models.voice_name() == "heart"
     settings.save({"voice": "norman"})  # picked on purpose afterwards
     models.more_natural()
     assert models.voice_name() == "norman"

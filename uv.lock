@@ -1585,7 +1585,7 @@ wheels = [
 
 [[package]]
 name = "ultron"
-version = "1.0.6"
+version = "1.0.7"
 source = { editable = "." }
 dependencies = [
     { name = "comtypes", marker = "sys_platform == 'win32'" },

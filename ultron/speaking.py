@@ -15,15 +15,13 @@ from typing import Any
 
 import numpy as np
 
-from ultron import echo, languages, models
+from ultron import echo, languages, models, spoken
 from ultron.listening import RATE
+from ultron.spoken import sentences
 
 log = logging.getLogger("ultron.voice")
 LOUDNESS = 0.16  # of every sentence, where 1 is the loudest a speaker can do
-
-
-def sentences(text: str) -> list[str]:
-    return [s for s in re.split(r"(?<=[.!?।])\s+|\n+", text.strip()) if re.search(r"\w", s)]
+BREATH = 0.18  # seconds of rest after a sentence, on top of the little the voice leaves itself
 
 
 def clauses(sentence: str, longest: int = 160) -> list[str]:
@@ -55,6 +53,7 @@ class Mouth:
         self.on_cut: Callable[[], None] = lambda: None
         self.tts: Any = None
         self.person: int | None = None  # which of the natural voices
+        self.human = 0  # which of the human ones
         self.for_calls: Any = None  # phone calls stay in English, whatever you speak with it
         self._lock = threading.Lock()
         self._making = threading.Lock()
@@ -80,13 +79,21 @@ class Mouth:
                         **{k: str(d / f"{k}.int8.onnx") for k in ("duration_predictor", "text_encoder", "vector_estimator", "vocoder")},
                         tts_json=str(d / "tts.json"), unicode_indexer=str(d / "unicode_indexer.bin"), voice_style=str(d / "voice.bin")),
                     num_threads=max(2, min(4, (os.cpu_count() or 4) // 2)))))
+            if (d / "voices.bin").exists():
+                words = "lexicon-gb-en.txt" if models.VOICES[models.voice_name()][0].startswith("en_GB") else "lexicon-us-en.txt"
+                return so.OfflineTts(so.OfflineTtsConfig(model=so.OfflineTtsModelConfig(
+                    kokoro=so.OfflineTtsKokoroModelConfig(
+                        model=str(d / "model.onnx"), voices=str(d / "voices.bin"), tokens=str(d / "tokens.txt"),
+                        lexicon=str(d / words), data_dir=str(d / "espeak-ng-data")),
+                    num_threads=max(2, min(4, (os.cpu_count() or 4) // 2)))))
             return so.OfflineTts(so.OfflineTtsConfig(model=so.OfflineTtsModelConfig(
                 vits=so.OfflineTtsVitsModelConfig(
                     model=str(next(d.glob("*.onnx"))), tokens=str(d / "tokens.txt"), data_dir=str(d / "espeak-ng-data")),
                 num_threads=2)))
 
         with self._making:  # never change it halfway through a sentence
-            self.tts, self.person = voice(models.tts()), models.NATURAL.get(models.voice_name())
+            name = models.voice_name()
+            self.tts, self.person, self.human = voice(models.tts()), models.NATURAL.get(name), models.HUMAN.get(name, 0)
         self.for_calls = voice(models.tts(models.CALL_VOICE)) if models.needs_call_voice() else None
 
     def say(self, text: str) -> None:
@@ -113,6 +120,8 @@ class Mouth:
 
     def sound(self, text: str, plain: bool = False) -> tuple[np.ndarray, int]:
         speed = float(os.environ.get("ULTRON_SPEED", "1.0"))
+        if plain or languages.code() == "en":
+            text = spoken.aloud(text)
         with self._making:
             natural = self.person is not None and not (plain and self.for_calls)
             if natural:
@@ -123,10 +132,14 @@ class Mouth:
                 how.extra = {"lang": "en" if plain else languages.code()}  # phone calls stay in English
                 audio = self.tts.generate(text, how)
             else:
-                audio = (plain and self.for_calls or self.tts).generate(text, sid=0, speed=speed)
+                calls = plain and self.for_calls
+                audio = (calls or self.tts).generate(text, sid=0 if calls else self.human, speed=speed)
         x = np.array(audio.samples, dtype=np.float32)
         x = x if plain else effect(x, audio.sample_rate)  # plain on the phone: easier to follow
-        return level(x, audio.sample_rate), audio.sample_rate
+        x = level(x, audio.sample_rate)
+        if not plain and re.search(r"[.!?।]\W*$", text):  # people breathe between sentences
+            x = np.concatenate([x, np.zeros(int(BREATH * audio.sample_rate), np.float32)])
+        return x, audio.sample_rate
 
     def _make(self) -> None:
         while True:
