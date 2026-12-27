@@ -35,10 +35,9 @@ jobs:
         include:
           - { on: windows-latest, system: windows-x64, flags: --win --x64, python: python.exe, app: dist/win-unpacked/Ultron.exe }
           - { on: macos-latest, system: mac-arm64, flags: --mac --arm64, python: bin/python3, app: dist/mac-arm64/Ultron.app/Contents/MacOS/Ultron }
-          - { on: macos-latest, system: mac-x64, flags: --mac --x64, python: bin/python3, app: "" }
           - { on: ubuntu-22.04, system: linux-x64, flags: --linux --x64, python: bin/python3, app: dist/linux-unpacked/ultron }
     runs-on: ${{ matrix.on }}
-    timeout-minutes: 40
+    timeout-minutes: 60
     defaults:
       run:
         shell: bash
@@ -59,7 +58,6 @@ jobs:
       - name: Pack the backend
         run: uv run --no-project --python 3.13 shell/bundle.py ${{ matrix.system }}
       - name: Its parts load
-        if: matrix.app != ''
         run: |
           cd shell/build/backend/python
           ./${{ matrix.python }} -I -X utf8 -c "from ultron.__main__ import bring_sound; bring_sound(); import sherpa_onnx, sounddevice; from ultron import system as s; a = s.installed(); print(len(a), 'apps,', sum(v.startswith('shell:') for v in a.values()), 'from the Start list'); assert a"
@@ -67,8 +65,9 @@ jobs:
       - name: Make the installer
         working-directory: shell
         run: npm ci && npx electron-builder ${{ matrix.flags }} --publish never
+      - name: It speaks and understands
+        run: ULTRON_HOME="$RUNNER_TEMP/ultron-home" shell/build/backend/python/${{ matrix.python }} -I -X utf8 tests/speak_and_hear.py
       - name: The finished app starts
-        if: matrix.app != ''
         working-directory: shell
         run: |
           export ULTRON_HOME="$RUNNER_TEMP/ultron-home"
@@ -76,6 +75,11 @@ jobs:
           for i in $(seq 60); do curl -sf http://127.0.0.1:8765/health && break; sleep 1; done
           sleep 5; cat app.log "$ULTRON_HOME/start.log" || true
           curl -sf http://127.0.0.1:8765/health
+          if grep "Voice couldn't start" "$ULTRON_HOME/start.log"; then exit 1; fi
+      # On the same machine, because GitHub has few Macs. An Intel one isn't there to try it on.
+      - name: The one for Intel Macs
+        if: runner.os == 'macOS'
+        run: uv run --no-project --python 3.13 shell/bundle.py mac-x64 && cd shell && npx electron-builder --mac --x64 --publish never
       - name: Publish
         if: inputs.publish
         working-directory: shell

@@ -9,6 +9,9 @@ Say "Ultron", ask, and it answers. When there's an obvious next step, it has it 
 
 - **The island.** Opens when it hears its name, moves with your voice, then gets out of the way. It shows the
   song that's playing and your timer; hover for the buttons. When both are on, one drops off as a bubble: click it to swap.
+  Its orb is red while it listens and talks, gold while it thinks, a ring while it uses your screen (with the step and the time), and purple when it missed something.
+- **Quick.** It works out your words while you pause, and how long it waits depends on them: "volume up" is answered after about half a second of silence,
+  while "remind me to…" gets time. **Save a problem report** shows how long each part takes on your computer.
 - **Next steps.** After helping, it can offer one prepared follow-up. Say "yes" to take it.
   Turn the same kind down three times in a row and it stops offering it.
 - **Messages.** "Tell Rahul I'm running late" drafts a WhatsApp message you can edit. When you click
@@ -19,6 +22,7 @@ Say "Ultron", ask, and it answers. When there's an obvious next step, it has it 
 - **Voice, all on your computer.** Wake word, speech to text, Voice ID and speech run locally.
   Say "learn my voice" and it answers only you. Interrupt it any time with "Ultron" or "stop";
   or just start talking. If it doesn't understand "learn my voice", use **Teach Ultron my voice** in the tray.
+  Three voices: Michael, George (British) and Heart.
 - **Follow-ups.** For 7 seconds after an answer you can go on without the name. While a video, a TV or other people are talking, or right after
   it opened or played something, it wants its name again, unless it knows your voice. So say "learn my voice" once.
 - **Sleep.** "Ultron, go to sleep" makes it keep quiet and hides the island completely, until you say "Ultron, wake up", press
@@ -80,6 +84,30 @@ Updates download by themselves. **Restart to update** in the tray installs one: 
 The **Version** line in the tray shows which one you have and how the update is going; click it to look again.
 Other settings go in the settings file, which **Open the settings file** in the tray opens.
 
+## Install (Mac)
+
+Download **[Ultron-Mac-arm64.dmg](https://github.com/shaanisalive01-lab/F.R.I.D.A.Y/releases/latest/download/Ultron-Mac-arm64.dmg)** (M1 and newer) or
+**[Ultron-Mac-x64.dmg](https://github.com/shaanisalive01-lab/F.R.I.D.A.Y/releases/latest/download/Ultron-Mac-x64.dmg)** (Intel), open it and drag Ultron to Applications.
+The app isn't signed with a paid certificate, so the first time macOS refuses to open it: go to **System Settings → Privacy & Security**, scroll down and choose
+**Open Anyway**. Allow the microphone when it asks. Ultron sits in the menu bar. It can't update itself on a Mac: click **Version** in its menu to get the newest one.
+
+## Install (Linux)
+
+Download **[Ultron-Linux.AppImage](https://github.com/shaanisalive01-lab/F.R.I.D.A.Y/releases/latest/download/Ultron-Linux.AppImage)**, allow it to run
+(Properties → Executable) and open it; it updates itself. On Ubuntu and Debian you can use
+**[Ultron-Linux.deb](https://github.com/shaanisalive01-lab/F.R.I.D.A.Y/releases/latest/download/Ultron-Linux.deb)** instead. It needs a 64-bit Intel or AMD processor.
+On GNOME the tray icon needs the AppIndicator extension. Playing and pausing music needs `playerctl`.
+
+## What differs per system
+
+| | Windows | Mac | Linux |
+|---|---|---|---|
+| Talking, the island, reminders, memory, files, calendar, mail, phone, connected apps | ✓ | ✓ | ✓ |
+| Opening apps, volume, music keys, dark mode | ✓ | ✓ | ✓ |
+| Closing apps by voice | ✓ | ✓ | – |
+| Reading and using the screen, moving windows, song on the island | ✓ | – | – |
+| Pressing send in WhatsApp, calls through Phone Link | ✓ | – | – |
+
 ## If something doesn't work
 
 **If Ultron doesn't open,** a window says why; send a picture of it. What it said while starting is in `.ultron\start.log` in your user folder.
@@ -102,7 +130,7 @@ instead: that one holds what you said.
 | Words it gets wrong, clear recording | 2 to 3 in 100 | 3 to 4 in 100 |
 | Words it gets wrong, echo and noise | 9 to 10 in 100 | 16 to 20 in 100 |
 
-The voice in light mode is one of the older, more robotic ones. The small listening model knows only English, so in other
+The voices in light mode are simpler: Norman and Kristin. The small listening model knows only English, so in other
 languages light mode saves less. The first time, it downloads about 170 MB.
 
 ## Modes
@@ -241,7 +269,7 @@ Settings for `~/.ultron/.env`, all optional. The tray menu wins over these for m
 | Setting | What it does |
 |---|---|
 | `ULTRON_MIC=headset` | Use the microphone whose name contains this |
-| `ULTRON_VOICE=michael` | Most human, English only: `michael`, `fenrir`, `puck`, `george` (British), and female `heart`, `bella`. Natural male: `atlas`, `leo`, `max`, `theo`, `sam`. Natural female: `maya`, `zoe`, `clara`, `lily`, `ruth`. The older, more robotic voices: `norman`, `john`, `bryce`, `kristin`, `ljspeech`, `cori`, `alba` |
+| `ULTRON_VOICE=michael` | `michael`, `george` (British) or `heart`. In other languages `atlas` or `maya` |
 | `ULTRON_FX=1` | Adds a metallic edge; `2` is heavy. No voice has one unless you set this |
 | `ULTRON_SPEED=1.0` | How fast it talks |
 
@@ -272,6 +300,7 @@ set `ULTRON_PILOT_MODEL` to use a stronger one just for this.
 | `ultron/voice.py` | Joins hearing and speaking to the rest |
 | `ultron/listening.py` | Microphone, wake word, speech to text, and noticing that you talk over it |
 | `ultron/speaking.py` | Turning answers into sound |
+| `ultron/stopwatch.py` | How long you wait, and for what |
 | `ultron/spoken.py` | Where sentences end, and how numbers and signs are said |
 | `ultron/voiceid.py` | Knowing your voice |
 | `ultron/echo.py` | Taking its own voice out of the microphone, so you can talk over it |
@@ -305,7 +334,7 @@ set `ULTRON_PILOT_MODEL` to use a stronger one just for this.
 
 **A new version.** Set the same version in `shell/package.json` and `pyproject.toml`, run `uv lock`, commit, then
 [publish a release](https://github.com/shaanisalive01-lab/F.R.I.D.A.Y/releases/new) with a new tag such as `v1.0.6`. GitHub tests it, builds the installer and publishes it, and every installed Ultron updates itself.
-To build one yourself: `npm run bundle && npm run dist` in `shell`.
+To build one yourself, in `shell`: `npm run bundle && npm run dist`, on the system it is for. Pushing to a `claude/` branch tests and packs it for all three systems without publishing.
 
 ## Privacy and safety
 
@@ -358,7 +387,7 @@ Speech runs on [sherpa-onnx](https://github.com/k2-fsa/sherpa-onnx), with NVIDIA
 and, in light mode, Parakeet TDT-CTC 110M (both CC BY 4.0) for speech to text, Silero VAD, the most human voices of [Kokoro-82M](https://huggingface.co/hexgrad/Kokoro-82M) (Apache 2.0), the natural voices of
 [Supertonic 3](https://github.com/supertone-inc/supertonic) (OpenRAIL-M: its licence lists uses that aren't allowed, such as impersonating people),
 [Piper](https://github.com/rhasspy/piper) voices trained on public-domain recordings
-(the `alba` voice is by the University of Edinburgh and `siwis` from the SIWIS corpus, both CC BY 4.0), and the
+(`siwis` is from the SIWIS corpus, CC BY 4.0), and the
 ResNet34 speaker model from [WeSpeaker](https://github.com/wenet-e2e/wespeaker), trained on VoxCeleb (CC BY 4.0).
 Voice ID was tuned on [LibriSpeech](https://www.openslr.org/12) (CC BY 4.0).
 Hindi uses OpenAI's Whisper large-v3-turbo (MIT). Its two voices, `pratham` and `priyamvada`, are CC BY-NC-SA 4.0:

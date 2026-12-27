@@ -30,7 +30,7 @@ FILES = {
     "silero_vad.onnx": ("asr-models", 643854, "9e2449e1087496d8d4caba907f23e0bd3f78d91fa552479bb9c23ac09cbb1fd6"),
     f"{_KWS}.tar.bz2": ("kws-models", 17626723, "f170013b4716e41b62b9bfd809687c207cef798ef9bc6534d524e17af9b6561a"),
     SPEAKER: ("speaker-recongition-models", 26530589, "ce2c5db3fb2c438f1d58de35577c951bc27ea0d41ef74968de4a480a1a59e39b"),
-    f"{_STT}.tar.bz2": ("asr-models", 488251891, "a2bc508667e1016024d4a335627c1f3d866a0b9e70a2279fed299b18e756e3d1"),
+    f"{_STT}.tar.bz2": ("asr-models", 488140948, "45894326b0394a80b928be7f80dad937e94275acd0ebbd8de356c95f4d539f9d"),
 }
 # Few voices, but good ones. Michael, George and Heart speak English. The number is the voice in the model.
 # The model's own smaller edition is slower on a normal processor, so this is the full one.
@@ -41,7 +41,7 @@ _NATURAL = "sherpa-onnx-supertonic-3-tts-int8-2026-05-11"
 NATURAL = {"atlas": 9, "maya": 0}
 # name: (accent, bytes, sha256). The small ones are for light mode; Hindi ones are for non-commercial use (CC BY-NC-SA 4.0).
 VOICES = {
-    **{n: ("en_GB_human" if n == "george" else "en_US_human", 349886476, "60703707bc05ccd48d60e1eb723f38b07d6e474795a0b6a588d7220400e0f7a4") for n in HUMAN},
+    **{n: ("en_GB_human" if n == "george" else "en_US_human", 349894751, "554078e536e7f426be00f3bda601307dbc26b3baa3607af962abe61fe167c25c") for n in HUMAN},
     **{n: ("natural", 128774318, "82fa96f91c4ef8abaae3a14a3f4153facf88bed821d1f7331cec2700f432c427") for n in NATURAL},
     "norman": ("en_US", 67203672, "1f32065d480abe9abc7c7f91442125d0b34c1cc065d1e600466cac408eabf3b8"),
     "kristin": ("en_US", 67259230, "c2206f572df2956c50b1ae3367eebce3853c663e890cba8048cd62b1e4dbe6c7"),
@@ -51,6 +51,24 @@ VOICES = {
     "siwis": ("fr_FR", 67207459, "375909aa30842b3a4efa10b1beb1d761af792960ae6873b4d53889f96c66195b"),
     "thorsten": ("de_DE", 67214254, "50487d9c95fdf2191f31d2588569381063ba1591dcd4c7d4bdd30f12b2191714"),
     "faber": ("pt_BR", 67183065, "7add3f923ad6bc25ca8a192805fd1a64d1b3893e4611c4a9719545a825039a83"),
+}
+# The people who make the models sometimes pack them anew. What counts is that the parts used here are the same.
+PARTS = {
+    _STT: {
+        "encoder.int8.onnx": "d3b34b1c10a55f1346d8d7d9ab20e162ecda65dc128c3eb46cc80580d5e126ec",
+        "encoder.int8.weights": "20ae5418d9d0a91e0ebe711d1c308dc01b63995aa7e46da42ab2b4e53106e98f",
+        "decoder.int8.onnx": "0222a86147299d4dee90edf95b6d13827edb42ad8b7c9cf0b2582f030937c0b5",
+        "joiner.int8.onnx": "cbd02f3696e9944970111fb439d9c3fd365a80374565f13f2b9c7007d253fc98",
+        "tokens.txt": "d58544679ea4bc6ac563d1f545eb7d474bd6cfa467f0a6e2c1dc1c7d37e3c35d",
+    },
+    _HUMAN: {
+        "model.onnx": "b40f62b166ac8164b0627ef48a0b358eda0985e272fb03ef5252e7206305da11",
+        "voices.bin": "1c5a5b983d3d50d8586d437a51f3faa2da7919ce76a013c081e65671a3447c29",
+        "tokens.txt": "6ebb6bb288f20f3ae8d004d3c2ca27697da27c037d75e81a60e2a6a663f95425",
+        "lexicon-us-en.txt": "7daaab53a181be9885b853a8582bf1838186317e5dadacbcef9c426d6fa0da14",
+        "lexicon-gb-en.txt": "c4cbb37316f62210dff52718a7afcaae24f50c032cc75ab47ae67b831d1049e7",
+        "espeak-ng-data": "90386dbde93e96bf69a01319c241ffd033c8c737e4ac3651f28421665a76d3e8",
+    },
 }
 CALL_VOICE = "norman"
 MALE = {"michael", "george", "atlas", "norman", "pratham", "davefx", "thorsten", "faber"}
@@ -138,6 +156,25 @@ def tts(name: str = "") -> Path:
     return folder() / f"vits-piper-{VOICES[name][0]}-{name}-medium"
 
 
+def fingerprint(path: Path) -> str:
+    """Of a file, or of a folder with everything in it."""
+    if path.is_dir():
+        inside = sorted((p.relative_to(path).as_posix(), p) for p in path.rglob("*") if p.is_file())
+        return hashlib.sha256("".join(f"{name} {fingerprint(p)}\n" for name, p in inside).encode()).hexdigest()
+    with path.open("rb") as f:
+        return hashlib.file_digest(f, "sha256").hexdigest()
+
+
+def same_parts(folder: Path) -> bool:
+    """Whether a package that was packed anew holds the parts we know. Whatever else is in it is thrown away."""
+    known = PARTS.get(folder.name)
+    if not known or not all((folder / name).exists() and fingerprint(folder / name) == sha for name, sha in known.items()):
+        return False
+    for other in [p for p in folder.iterdir() if p.name not in known]:
+        shutil.rmtree(other) if other.is_dir() else other.unlink()
+    return True
+
+
 def ensure(progress: Callable[[int], None] = lambda pct: None) -> None:
     """Fetch whatever is missing. progress gets 0-100 as it goes."""
     speak = [voice_name(), *([CALL_VOICE] if needs_call_voice() else [])]
@@ -158,12 +195,15 @@ def ensure(progress: Callable[[int], None] = lambda pct: None) -> None:
                     digest.update(chunk)
                     done += len(chunk)
                     progress(min(99, done * 100 // total))
-            if digest.hexdigest() != sha:
+            inner = name.removesuffix(".tar.bz2")
+            exact = digest.hexdigest() == sha
+            if not exact and inner not in PARTS:
                 raise RuntimeError(f"{name} did not download correctly")
             if name.endswith(".tar.bz2"):
-                inner = name.removesuffix(".tar.bz2")
                 with tarfile.open(file) as tar:
                     tar.extractall(tmp, filter="data")
+                if not exact and not same_parts(Path(tmp) / inner):
+                    raise RuntimeError(f"{name} did not download correctly")
                 # Moved in one step at the end: a half-unpacked model never looks finished.
                 shutil.move(Path(tmp) / inner, root / inner)
             else:

@@ -76,5 +76,33 @@ def test_it_keeps_talking_while_the_new_voice_downloads(monkeypatch):
     assert did == ["get atlas", "load atlas", "get michael", "load michael"] and models.stand_in == ""
 
 
+def test_models_packed_anew_are_taken_and_changed_ones_are_not(monkeypatch):
+    import io
+    import tarfile
+
+    def pack(**files):
+        out = io.BytesIO()
+        with tarfile.open(fileobj=out, mode="w:bz2") as tar:
+            for name, body in files.items():
+                info = tarfile.TarInfo(f"{models._HUMAN}/{name}")
+                info.size = len(body)
+                tar.addfile(info, io.BytesIO(body))
+        return out.getvalue()
+
+    def serve(data):
+        return lambda *_a, **_k: __import__("contextlib").nullcontext(SimpleNamespace(raise_for_status=lambda: None, iter_bytes=lambda _n: [data]))
+
+    monkeypatch.setattr(models, "FILES", {})
+    sha = models.hashlib.sha256(b"good").hexdigest()
+    monkeypatch.setattr(models, "PARTS", {models._HUMAN: {"model": sha}})
+    monkeypatch.setattr(models.httpx, "stream", serve(pack(model=b"evil", readme=b"1")))
+    with pytest.raises(RuntimeError):
+        models.ensure()
+    assert not models.tts().exists()
+    monkeypatch.setattr(models.httpx, "stream", serve(pack(model=b"good", readme=b"2")))
+    models.ensure()
+    assert [p.name for p in models.tts().iterdir()] == ["model"]
+
+
 def test_effect_and_level_keep_the_length():
     assert len(speaking.level(np.full(5000, 0.1, np.float32), 1000)) == 5000
