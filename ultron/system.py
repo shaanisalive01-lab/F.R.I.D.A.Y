@@ -28,6 +28,20 @@ _MAC = {
 }
 
 
+def _first(*commands: list[str]) -> bool:
+    """Run the first of these that exists here and works."""
+    for cmd in commands:
+        try:
+            if subprocess.run(cmd, capture_output=True, timeout=10).returncode == 0:
+                return True
+        except (OSError, subprocess.TimeoutExpired):
+            continue
+    return False
+
+
+_PLAYER = {"play_pause": ("playpause", "play-pause"), "next": ("next track", "next"), "previous": ("previous track", "previous")}
+
+
 def media(action: str) -> str:
     if sys.platform == "win32" and action in _WIN_KEYS:
         import ctypes
@@ -36,31 +50,51 @@ def media(action: str) -> str:
             ctypes.windll.user32.keybd_event(_WIN_KEYS[action], 0, 0, 0)
             ctypes.windll.user32.keybd_event(_WIN_KEYS[action], 0, 2, 0)
         return "Done."
-    if sys.platform == "darwin" and action in _MAC:
-        subprocess.run(["osascript", "-e", _MAC[action]], check=True, timeout=10)
-        return "Done."
+    if sys.platform == "darwin":
+        if action in _MAC and _first(["osascript", "-e", _MAC[action]]):
+            return "Done."
+        if action in _PLAYER:
+            for app in ("Spotify", "Music"):
+                say = f'if application "{app}" is running then\ntell application "{app}" to {_PLAYER[action][0]}\nelse\nerror\nend if'
+                if _first(["osascript", "-e", say]):
+                    return "Done."
+            raise CantDo("Neither Spotify nor Music is open.")
+    if sys.platform.startswith("linux"):
+        step = {"volume_up": ("10%+", "+10%"), "volume_down": ("10%-", "-10%")}.get(action)
+        if step and _first(["wpctl", "set-volume", "-l", "1", "@DEFAULT_AUDIO_SINK@", step[0]], ["pactl", "set-sink-volume", "@DEFAULT_SINK@", step[1]]):
+            return "Done."
+        if action == "mute" and _first(["wpctl", "set-mute", "@DEFAULT_AUDIO_SINK@", "toggle"], ["pactl", "set-sink-mute", "@DEFAULT_SINK@", "toggle"]):
+            return "Done."
+        if action in _PLAYER:
+            if _first(["playerctl", _PLAYER[action][1]]):
+                return "Done."
+            raise CantDo("I couldn't reach a music player. Is one open, and is playerctl installed?")
     raise CantDo(f"I can't do {action.replace('_', ' ')} on this computer yet.")
 
 
 def volume(percent: int) -> str:
-    """The volume keys move it 2% at a time, so go to silence first and count up."""
-    if sys.platform == "darwin":
-        subprocess.run(["osascript", "-e", f"set volume output volume {percent}"], check=True, timeout=10)
-        return f"Volume at {percent}."
-    if sys.platform != "win32":
-        raise CantDo("I can't set the volume on this computer yet.")
-    import ctypes
+    """On Windows the volume keys move it 2% at a time, so go to silence first and count up."""
+    if sys.platform == "win32":
+        import ctypes
 
-    for key, times in (("volume_down", 50), ("volume_up", round(percent / 2))):
-        for _ in range(times):
-            ctypes.windll.user32.keybd_event(_WIN_KEYS[key], 0, 0, 0)
-            ctypes.windll.user32.keybd_event(_WIN_KEYS[key], 0, 2, 0)
+        for key, times in (("volume_down", 50), ("volume_up", round(percent / 2))):
+            for _ in range(times):
+                ctypes.windll.user32.keybd_event(_WIN_KEYS[key], 0, 0, 0)
+                ctypes.windll.user32.keybd_event(_WIN_KEYS[key], 0, 2, 0)
+    elif not (_first(["osascript", "-e", f"set volume output volume {percent}"]) if sys.platform == "darwin" else
+              _first(["wpctl", "set-volume", "@DEFAULT_AUDIO_SINK@", f"{percent}%"], ["pactl", "set-sink-volume", "@DEFAULT_SINK@", f"{percent}%"])):
+        raise CantDo("I can't set the volume on this computer.")
     return f"Volume at {percent}."
 
 
 def theme(dark: bool) -> str:
+    done = "Dark mode is on." if dark else "Light mode is on."
     if sys.platform != "win32":
-        raise CantDo("I can only change that on Windows.")
+        if _first(["osascript", "-e", f'tell application "System Events" to tell appearance preferences to set dark mode to {str(dark).lower()}']
+                  if sys.platform == "darwin" else
+                  ["gsettings", "set", "org.gnome.desktop.interface", "color-scheme", "prefer-dark" if dark else "default"]):
+            return done
+        raise CantDo("I couldn't change that on this computer.")
     import ctypes
     import winreg
 
@@ -69,7 +103,7 @@ def theme(dark: bool) -> str:
             winreg.SetValueEx(key, name, 0, winreg.REG_DWORD, int(not dark))
     # Tell every open window, without waiting for one that hangs.
     ctypes.windll.user32.SendMessageTimeoutW(0xFFFF, 0x001A, 0, ctypes.c_wchar_p("ImmersiveColorSet"), 2, 500, None)
-    return "Dark mode is on." if dark else "Light mode is on."
+    return done
 
 
 def open_link(url: str) -> None:
@@ -106,8 +140,18 @@ def likeness(said: str, name: str) -> float:
 
 SETTLED = 600  # seconds the list of apps is trusted before it is made again
 _apps: tuple[float, dict[str, str]] = (-SETTLED, {})
-_BUILT_IN = {"notepad": "notepad.exe", "calculator": "calc.exe", "settings": "ms-settings:", "explorer": "explorer.exe",
+_WINDOWS = {"notepad": "notepad.exe", "calculator": "calc.exe", "settings": "ms-settings:", "explorer": "explorer.exe",
              "file explorer": "explorer.exe", "microsoft store": "ms-windows-store:"}
+_FINDER = "/System/Library/CoreServices/Finder.app"
+
+
+def built_in() -> dict[str, str]:
+    """What isn't in the list of apps but goes by a name everybody uses."""
+    if sys.platform == "darwin":
+        return {"finder": _FINDER, "file explorer": _FINDER}
+    return _WINDOWS if sys.platform == "win32" else {}
+
+
 # How people say it, and how speech to text mishears it -> the name on the computer
 _CALLED = {
     "vs code": "visual studio code", "vscode": "visual studio code", "edge": "microsoft edge", "files": "file explorer",
@@ -117,12 +161,13 @@ _NOT_APPS = re.compile(r"\b(?:un ?install\w*|read ?me|release notes)\b", re.I)
 
 
 def installed(fresh: bool = False) -> dict[str, str]:
-    """Every app on this Windows computer: its name, and what to start."""
+    """Every app on this computer: its name, and what to start."""
     global _apps
     if not fresh and time.monotonic() - _apps[0] < SETTLED:
         return _apps[1]
     found: dict[str, str] = {}
-    for part in (_start_apps, _shortcuts, _registered):  # the first one that knows a name wins
+    ways = {"win32": (_start_apps, _shortcuts, _registered), "darwin": (_bundles,)}.get(sys.platform, (_menu,))
+    for part in ways:  # the first one that knows a name wins
         try:
             for name, start in part():
                 if name and start and not _NOT_APPS.search(name) and name.lower() not in {n.lower() for n in found}:
@@ -135,8 +180,7 @@ def installed(fresh: bool = False) -> dict[str, str]:
 
 def warm_up() -> None:
     """Make the list before you first ask: Windows takes a few seconds for it."""
-    if sys.platform == "win32":
-        installed()
+    installed()
 
 
 def _start_apps() -> list[tuple[str, str]]:
@@ -157,6 +201,29 @@ def _shortcuts() -> list[tuple[str, str]]:
     places = [Path(os.environ[base]) / "Microsoft/Windows/Start Menu/Programs" for base in ("APPDATA", "PROGRAMDATA") if os.environ.get(base)]
     places += [Path(os.environ[base]) / "Desktop" for base in ("USERPROFILE", "PUBLIC") if os.environ.get(base)]
     return [(p.stem, str(p)) for place in places for p in place.rglob("*.lnk")]
+
+
+def _bundles() -> list[tuple[str, str]]:
+    """Apps on a Mac."""
+    places = [Path("/Applications"), Path.home() / "Applications", Path("/System/Applications")]
+    return [(p.stem, str(p)) for place in places for deep in ("*.app", "*/*.app") for p in place.glob(deep) if ".app/" not in str(p.parent) + "/"]
+
+
+def _menu() -> list[tuple[str, str]]:
+    """The apps in the menu of a Linux desktop, Flatpak and Snap ones included."""
+    share = [os.environ.get("XDG_DATA_HOME") or str(Path.home() / ".local/share"),
+             *(os.environ.get("XDG_DATA_DIRS") or "/usr/local/share:/usr/share").split(":"),
+             str(Path.home() / ".local/share/flatpak/exports/share"), "/var/lib/flatpak/exports/share", "/var/lib/snapd/desktop"]
+    out = []
+    for file in (f for place in dict.fromkeys(share) for f in sorted(Path(place, "applications").glob("*.desktop"))):
+        try:
+            text = file.read_text(encoding="utf-8", errors="replace")
+        except OSError:
+            continue
+        entry = dict(line.split("=", 1) for line in text.partition("[Desktop Entry]")[2].partition("\n[")[0].splitlines() if "=" in line)
+        if entry.get("Type", "").strip() == "Application" and "true" not in (entry.get("NoDisplay", "").strip(), entry.get("Hidden", "").strip()):
+            out.append((entry.get("Name", "").strip(), str(file)))
+    return out
 
 
 def _registered() -> list[tuple[str, str]]:
@@ -191,27 +258,40 @@ def pick(name: str, apps: Iterable[str]) -> tuple[str, list[str]]:
     return "", [next(a for a in apps if a.lower() == n) for n in near]
 
 
-def open_app(name: str) -> str:
+def _start(where: str) -> None:
     if sys.platform == "win32":
-        real, near = pick(name, [*_BUILT_IN, *installed()])
-        if not real and time.monotonic() - _apps[0] > 5:  # it may have been installed since
-            real, near = pick(name, [*_BUILT_IN, *installed(fresh=True)])
-        if not real:
-            raise CantDo(f"I couldn't find an app called {name}." + (f" The closest I have: {', '.join(near)}." if near else ""))
-        start = _BUILT_IN.get(real) or installed()[real]
         try:
-            os.startfile(start)  # type: ignore[attr-defined]
+            os.startfile(where)  # type: ignore[attr-defined]
         except OSError:
-            if not start.startswith("shell:"):
-                raise CantDo(f"Windows couldn't open {real}.") from None
-            subprocess.Popen(["explorer.exe", start])
-        return f"Opening {real if real not in _BUILT_IN else real.title()}."
-    want = name.lower().strip()
-    cmd = ["open", "-a", name] if sys.platform == "darwin" else ["gtk-launch", want]
+            if not where.startswith("shell:"):
+                raise
+            subprocess.Popen(["explorer.exe", where])
+    elif not _first(*([["open", where]] if sys.platform == "darwin" else [["gtk-launch", Path(where).stem], ["gio", "launch", where]])):
+        raise OSError
+
+
+def _known(name: str) -> tuple[str, str]:
+    """An app's real name and what starts it."""
+    names = [*built_in(), *installed()]
+    real, near = pick(name, names)
+    if not real and time.monotonic() - _apps[0] > 5:  # it may have been installed since
+        real, near = pick(name, [*built_in(), *installed(fresh=True)])
+    if not real:
+        raise CantDo(f"I couldn't find an app called {name}." + (f" The closest I have: {', '.join(near)}." if near else ""))
+    return (real.title(), built_in()[real]) if real in built_in() else (real, installed()[real])
+
+
+def open_app(name: str) -> str:
+    real, where = _known(name)
     try:
-        ok = subprocess.run(cmd, capture_output=True, timeout=10).returncode == 0
-    except (FileNotFoundError, subprocess.TimeoutExpired):
-        ok = False
-    if not ok:
-        raise CantDo(f"I couldn't find an app called {name}.")
-    return f"Opening {name}."
+        _start(where)
+    except OSError:
+        raise CantDo(f"This computer couldn't open {real}.") from None
+    return f"Opening {real}."
+
+
+def quit_app(name: str) -> str:
+    """On a Mac: asks politely, so the app can still offer to save."""
+    real, _ = _known(name)
+    subprocess.Popen(["osascript", "-e", 'on run a\nquit application (item 1 of a)\nend run', real])
+    return f"Closing {real}."

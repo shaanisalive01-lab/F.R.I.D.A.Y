@@ -16,7 +16,7 @@ import traceback
 from importlib import metadata
 from pathlib import Path
 
-from ultron import checks, config, settings
+from ultron import checks, config, settings, stopwatch
 
 HERE = Path(__file__).parent
 SWITCHES = ("listening", "screen", "calls", "nudges", "ideas", "learn", "whatsapp", "playing", "light", "language")
@@ -82,6 +82,9 @@ def text() -> str:
         "CHECK ULTRON",
         # Only the state: the explanations are for you.
         *([f"{c['name']}: {c['state']}" for c in checks.last] or ["Not run since Ultron started."]),
+        "",
+        "SPEED",
+        *stopwatch.usual(),
         "",
         "ERRORS (newest last, without any names or words of yours)",
         *(list(errors.seen) or ["None since Ultron started."]),

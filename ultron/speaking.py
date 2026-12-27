@@ -15,7 +15,7 @@ from typing import Any
 
 import numpy as np
 
-from ultron import echo, languages, models, spoken
+from ultron import echo, languages, models, spoken, stopwatch
 from ultron.listening import RATE
 from ultron.spoken import sentences
 
@@ -33,6 +33,17 @@ def clauses(sentence: str, longest: int = 160) -> list[str]:
         else:
             out[-1] = f"{out[-1]} {part}".strip()
     return out
+
+
+FIRST = 45  # letters: enough to start with, while the rest is being made
+
+
+def opening(sentence: str) -> list[str]:
+    """The first sentence of an answer. When it is long, its first few words go ahead, so you hear something sooner."""
+    parts = clauses(sentence)
+    if len(parts[0]) > 2 * FIRST and (m := re.match(rf".{{12,{FIRST + 25}}}?[,;:]\s+(?=.{{15,}})", parts[0])):
+        parts[:1] = [m[0].strip(), parts[0][m.end():]]
+    return parts
 
 
 class Mouth:
@@ -98,8 +109,10 @@ class Mouth:
 
     def say(self, text: str) -> None:
         self.beat = time.monotonic()
+        stopwatch.mark("answered")
         with self._lock:
-            for s in (part for whole in sentences(text) for part in clauses(whole)):
+            whole = sentences(text)
+            for s in (part for i, one in enumerate(whole) for part in (clauses(one) if i or self.waiting else opening(one))):
                 self.waiting += 1
                 self.q.put((self.turn, s))
 
@@ -168,6 +181,7 @@ class Mouth:
                     self.saying = text
                     self.lately.append(text)
                     self.emit(type="state", state="speaking")
+                    stopwatch.mark("sound")
                     self._play(*made, turn)
             except Exception:
                 log.exception("Couldn't speak")

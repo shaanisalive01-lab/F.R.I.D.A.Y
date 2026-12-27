@@ -10,6 +10,7 @@ import json
 import logging
 import re
 import time
+import weakref
 from collections.abc import Awaitable, Callable
 from typing import Any
 
@@ -23,6 +24,30 @@ log = logging.getLogger(__name__)
 
 class NoModel(Exception):
     """Every configured model failed."""
+
+
+_clients: weakref.WeakKeyDictionary[Any, httpx.AsyncClient] = weakref.WeakKeyDictionary()
+_warmed: dict[str, float] = {}
+
+
+def _client() -> httpx.AsyncClient:
+    """One for all requests: setting up a secure connection each time costs a few tenths of a second."""
+    loop = asyncio.get_running_loop()
+    if loop not in _clients:
+        _clients[loop] = httpx.AsyncClient(timeout=httpx.Timeout(60, connect=5), limits=httpx.Limits(keepalive_expiry=120))
+    return _clients[loop]
+
+
+async def warm_up() -> None:
+    """Open the connection to your first provider. Nothing is sent but a hello without your key."""
+    try:
+        model = _line(False)[0]
+        if model.local or time.monotonic() - _warmed.get(model.host, -1e9) < 60:
+            return
+        _warmed[model.host] = time.monotonic()
+        await _client().head(model.base_url, timeout=5)
+    except (httpx.HTTPError, ValueError):
+        pass  # the request itself will say what is wrong
 
 
 PATIENCE = 25.0  # seconds without a first word before the next provider gets the question
@@ -49,6 +74,7 @@ async def chat(messages: list[dict[str, Any]], tools: list[dict[str, Any]],
     finished message, with content, maybe tool_calls, and which model it came from."""
     names = {t["function"]["name"] for t in tools}
     line = _line(pilot)
+    again: set[Model] = set()
     start = ""  # the sentences you already heard from one that broke off
     for i, model in enumerate(line):
         headers = {"Authorization": f"Bearer {model.key}"} if model.key else {}
@@ -59,8 +85,7 @@ async def chat(messages: list[dict[str, Any]], tools: list[dict[str, Any]],
         raw, calls, shown = "", {}, start
         others = any(not m.local for m in line[i + 1:])
         try:
-            async with asyncio.timeout(PATIENCE if others else None) as patience, httpx.AsyncClient(
-                timeout=httpx.Timeout(60, connect=5)) as http, http.stream(
+            async with asyncio.timeout(PATIENCE if others else None) as patience, _client().stream(
                 "POST", f"{model.base_url}/chat/completions", json=body, headers=headers) as r:
                 r.raise_for_status()
                 async for text in r.aiter_lines():
@@ -85,6 +110,10 @@ async def chat(messages: list[dict[str, Any]], tools: list[dict[str, Any]],
             if not raw and not calls:
                 raise ValueError("empty reply")
         except (httpx.HTTPError, TimeoutError, KeyError, IndexError, TypeError, AttributeError, ValueError) as exc:
+            if isinstance(exc, (httpx.RemoteProtocolError, httpx.WriteError)) and not raw and not calls and model not in again:
+                again.add(model)  # the kept connection had gone stale: that says nothing about the provider
+                line.insert(i + 1, model)
+                continue
             log.warning("%s at %s failed: %s", model.name, model.host, _why(exc))
             _resting[model] = time.monotonic() + REST
             # Half a tool call is not a tool call: it is dropped, and was never run. Sentences you

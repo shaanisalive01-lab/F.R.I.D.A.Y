@@ -197,13 +197,10 @@ def test_long_sentences_start_sooner():
     assert " ".join(parts) == long and all(len(p) <= 190 for p in parts) and voice.clauses("Short, and sweet.") == ["Short, and sweet."]
 
 
-def test_an_old_voice_becomes_a_natural_one_once():
-    settings.save({"voice": "cori"})
-    models.more_natural()
-    assert models.voice_name() == "heart"
-    settings.save({"voice": "norman"})  # picked on purpose afterwards
-    models.more_natural()
-    assert models.voice_name() == "norman"
+def test_who_had_a_voice_that_is_gone_gets_the_nearest():
+    for old, new in (("cori", "heart"), ("maya", "heart"), ("fenrir", "michael"), ("norman", "michael"), ("george", "george")):
+        settings.save({"voice": old})
+        assert models.voice_name() == new and set(models.voices()) == {"michael", "george", "heart"}
 
 
 class Scan:

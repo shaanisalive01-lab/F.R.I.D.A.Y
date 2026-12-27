@@ -3,14 +3,29 @@
 from __future__ import annotations
 
 import argparse
+import ctypes.util
 import importlib.util
 import logging
 import os
+import sys
 from logging.handlers import RotatingFileHandler
+from pathlib import Path
 
 import uvicorn
 
 from ultron import config
+
+
+def bring_sound() -> None:
+    """The installed app for Linux carries the sound library, for systems that don't have it."""
+    own = Path(sys.prefix) / "sound"
+    if not sys.platform.startswith("linux") or not own.is_dir() or ctypes.util.find_library("portaudio"):
+        return
+    usual = ctypes.util.find_library
+    ctypes.util.find_library = lambda name: str(own / "libportaudio.so.2") if name == "portaudio" else usual(name)
+    for lib in sorted(own.glob("*.so*")):  # what it needs itself comes first
+        if "portaudio" not in lib.name:
+            ctypes.CDLL(str(lib), ctypes.RTLD_GLOBAL)
 
 
 def main() -> None:
@@ -19,6 +34,7 @@ def main() -> None:
     ap.add_argument("--mic-test", action="store_true", help="show what the microphone hears, then quit")
     ap.add_argument("--screen-test", action="store_true", help="show what can be read in the window in front, then quit")
     args = ap.parse_args()
+    bring_sound()
     if args.screen_test:
         from ultron.screen import screen_test
 

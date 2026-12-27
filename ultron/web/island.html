@@ -68,12 +68,7 @@
   #timerName { color: var(--dim); }
   #timerView div { flex: 1; min-width: 0; } #timerView button { flex: none; }
 
-  #core { width: 16px; height: 16px; flex: none; border-radius: 50%; border: 3.5px solid var(--core); transition: border-width .3s, scale .1s linear; }
-  [data-state=thinking] #core { border-color: var(--core) transparent var(--core) var(--core); animation: turn .8s linear infinite; }
-  [data-state=speaking] #core { animation: talk .55s ease-in-out infinite alternate; }
-  [data-state=listening] #core { border-width: 8px; }
-  @keyframes turn { to { rotate: 1turn; } }
-  @keyframes talk { to { border-width: 7px; } }
+  #core { width: 30px; height: 30px; flex: none; margin: 0 -3px 0 -5px; }
 
   #wave { display: none; align-items: center; gap: 3px; height: 20px; }
   [data-state=listening] #wave { display: flex; }
@@ -121,7 +116,7 @@
 <main id="island" class="away" data-state="idle" aria-label="Ultron">
   <div id="inner">
     <div id="bar">
-      <span id="core" aria-hidden="true"></span>
+      <canvas id="core" width="90" height="90" aria-hidden="true"></canvas>
       <span id="cover" aria-hidden="true" hidden></span>
       <span id="label" role="status">Ultron</span>
       <span id="clock" hidden></span>
@@ -173,9 +168,66 @@ const DOING = {
   set_reminder: 'Setting a reminder', set_timer: 'Starting a timer', open_app: 'Opening', open_website: 'Opening',
   look_at_screen: 'Reading your screen', look_at_picture: 'Looking at the picture', point_at: 'Finding it', search_files: 'Searching your files', run_routine: 'Getting it ready', copy_text: 'Copying',
 };
-let s = { state: 'idle', label: '', text: '', card: null, typing: false, editing: false, timers: [], offline: false, enroll: null, voice: null, driving: '', call: null, song: null, peek: false, asleep: false, first: 'song', flash: null };
+let s = { state: 'idle', label: '', text: '', card: null, typing: false, editing: false, timers: [], offline: false, enroll: null, voice: null, driving: '', call: null, song: null, peek: false, problem: false, asleep: false, first: 'song', flash: null };
+let drivingSince = 0, drivingStep = 1;
 let hideAt = 0, ws, shownView = '', flashTimer, peekTimer;
 const whole = {}; // how long each timer was when first seen
+
+// -- the orb: a ball of sparks that shows what Ultron is doing. Every look is a row of numbers it glides between --
+const orb = (() => {
+  const c = $('core'), g = c.getContext('2d'), N = 110, still = matchMedia('(prefers-reduced-motion: reduce)');
+  // spin: turns a second; wave: how much the surface moves; pace: how fast; size; tight: folds the ball into a ring; then the colour
+  const LOOKS = {
+    idle: [.06, .05, .5, .74, 0, 255, 75, 51], listening: [.1, .1, 1.4, .8, 0, 255, 96, 72], thinking: [.75, .12, 2.2, .72, .75, 255, 158, 52],
+    speaking: [.18, .2, 2.6, .8, 0, 255, 60, 38], driving: [.5, .06, 1.6, .78, 1, 255, 190, 90], problem: [.03, .3, .7, .7, 0, 196, 90, 235],
+  };
+  const dots = Array.from({ length: N }, (_, i) => { // spread evenly over a ball
+    const y = 1 - 2 * (i + .5) / N, r = Math.sqrt(1 - y * y), a = i * 2.39996;
+    return [r * Math.cos(a), y, r * Math.sin(a), i * 1.7];
+  });
+  const now = [...LOOKS.idle];
+  let goal = LOOKS.idle, name = 'idle', on = false, voice = 0, loud = 0, turn = 0, beat = 0, last = 0;
+  function frame(t) {
+    if (!on) return;
+    const dt = Math.min(.05, (t - last) / 1000 || 0);
+    last = t;
+    now.forEach((v, i) => { now[i] = v + (goal[i] - v) * (1 - Math.exp(-dt / .16)); });
+    loud += (voice - loud) * (1 - Math.exp(-dt / .06));
+    const [spin, wave, pace, size, tight, r, gr, b] = now;
+    turn += dt * spin * 2 * Math.PI;
+    beat += dt * pace * 2 * Math.PI;
+    const talk = name === 'speaking' ? .5 + .5 * Math.sin(beat) * Math.sin(beat * .37 + 1) : 0; // the rhythm of speech
+    const R = 45 * size * (1 + loud * .3 + talk * .1), ca = Math.cos(turn), sa = Math.sin(turn);
+    g.globalCompositeOperation = 'source-over';
+    g.clearRect(0, 0, 90, 90);
+    const glow = g.createRadialGradient(45, 45, 0, 45, 45, R);
+    glow.addColorStop(0, `rgba(${r},${gr},${b},${.5 + loud * .4 + talk * .25})`);
+    glow.addColorStop(1, `rgba(${r},${gr},${b},0)`);
+    g.fillStyle = glow;
+    g.fillRect(0, 0, 90, 90);
+    g.globalCompositeOperation = 'lighter';
+    for (const [x, y, z, p] of dots) {
+      const k = R * .92 * (1 + (wave + loud * .25) * Math.sin(p + beat)), flat = 1 - tight * .72;
+      const px = x * ca + z * sa, pz = z * ca - x * sa, py = y * flat, near = (pz + 1) / 2;
+      const w = 1 / Math.hypot(px, py, pz) ** tight; // the ring keeps the size of the ball
+      g.fillStyle = `rgba(${r},${Math.min(255, gr + 70 * near)},${Math.min(255, b + 40 * near)},${.18 + .82 * near * near})`;
+      g.beginPath();
+      g.arc(45 + (px * .94 - py * .34 * tight) * k * w, 45 + (py + px * .34 * tight) * k * w, 1 + 1.7 * near, 0, 7);
+      g.fill();
+    }
+    if (!still.matches) requestAnimationFrame(frame);
+  }
+  return {
+    hear: (v) => { voice = v; },
+    look(next, shown) {
+      goal = LOOKS[next] || LOOKS.idle;
+      const wake = shown && (!on || (still.matches && next !== name));
+      [name, on] = [next, shown]; // nothing is drawn while the island is hidden
+      if (still.matches) goal.forEach((v, i) => { now[i] = v; });
+      if (wake) requestAnimationFrame((t) => { last = t; frame(t); });
+    },
+  };
+})();
 
 // -- drawing: the content is laid out first, then the island springs to its size --
 function draw() {
@@ -198,6 +250,7 @@ function draw() {
   // a browser tab has no hotkey to bring it back
   el.label.textContent = s.offline ? 'Reconnecting' : s.call ? s.call.who : s.label || (notice && s.state === 'idle' && !open ? s.voice.text : '') || (flash ? flash.text : active ? LABEL[s.state] : showSong ? (s.peek ? 'Now playing' : s.song.title) : showTimer ? (s.peek ? 'Timer' : timer.text) : 'Ultron');
   $('core').hidden = showSong || showTimer;
+  orb.look(s.problem ? 'problem' : s.driving ? 'driving' : s.state, !away && !showSong && !showTimer);
   el.cover.hidden = !showSong || s.peek;
   el.bars.hidden = !showSong;
   el.ring.hidden = !showTimer;
@@ -216,7 +269,7 @@ function draw() {
   }
   if (timer) el.timerName.textContent = timer.text;
   el.halt.hidden = !s.driving;
-  el.clock.hidden = !(flash || (showTimer && !s.peek));
+  el.clock.hidden = !(flash || s.driving || (showTimer && !s.peek));
   el.body.hidden = !open;
   el.text.hidden = !s.text;
   el.text.textContent = s.text;
@@ -242,17 +295,30 @@ function draw() {
       return bar;
     }));
   }
-  const width = open || s.typing || s.enroll || s.call ? 400 : s.driving ? 320 : s.label || notice ? 250 : flash ? 210 : showSong ? (s.peek ? 340 : 240) : showTimer ? (s.peek ? 300 : 200) : s.state === 'listening' ? 220 : 190;
+  const width = open || s.typing || s.enroll || s.call ? 400 : s.driving ? 380 : s.label || notice ? 250 : flash ? 210 : showSong ? (s.peek ? 340 : 240) : showTimer ? (s.peek ? 300 : 200) : s.state === 'listening' ? 220 : 190;
   el.inner.style.width = width + 'px';
   const height = el.inner.offsetHeight;
   for (const x of [el.island, el.shape]) Object.assign(x.style, { width: width + 'px', height: height + 'px', borderRadius: (height > 40 ? 26 : 19) + 'px' });
   document.body.style.setProperty('--half', width / 2 + 'px');
+  shape(away ? [] : [[260 - width / 2, 10, width, height], ...(aside ? [[260 + width / 2 + 9, 10, 38, 38]] : [])]);
   if (view !== shownView && !matchMedia('(prefers-reduced-motion: reduce)').matches) { // new content comes into focus as the shape moves
     el.inner.animate([{ opacity: 0, filter: 'blur(8px)', transform: 'scale(.94)' }, { opacity: 1, filter: 'blur(0)', transform: 'none' }], { duration: 340, easing: 'cubic-bezier(.2, .8, .2, 1)' });
   }
   shownView = view;
   tick();
 }
+// Tell the window which part is really the island. It may not get smaller before the island has.
+let areas = '', shapeTimer;
+function shape(next) {
+  const text = JSON.stringify(next);
+  if (text === areas) return;
+  areas = text;
+  clearTimeout(shapeTimer);
+  window.shell?.shape?.([...next, ...shape.last]);
+  shape.last = next;
+  shapeTimer = setTimeout(() => window.shell?.shape?.(next), 700);
+}
+shape.last = [];
 function set(patch) { s = { ...s, ...patch }; draw(); }
 const linger = (ms) => { hideAt = Date.now() + ms; };
 
@@ -274,7 +340,9 @@ const on = {
   level: ({ value }) => (swell(value), [...el.wave.children]).forEach((bar, i) => {
     bar.style.scale = `1 ${Math.max(.15, Math.min(1, value * [1.2, 2, 2.6, 1.8, 1.1][i] * (.7 + Math.random() * .6)))}`;
   }),
-  driving: ({ text }) => {
+  driving: ({ text, step }) => {
+    if (text && !s.driving) drivingSince = Date.now();
+    drivingStep = step || 1;
     if (text) window.shell?.hover(false); // Ultron's own clicks must go through the island
     else if (el.island.matches(':hover')) window.shell?.hover(true);
     set({ driving: text, state: text ? 'thinking' : s.state, label: text });
@@ -294,8 +362,8 @@ const on = {
   suggest: (c) => showCard(c),
   clear: () => { if (s.editing) window.shell?.typing(false); set({ card: null, editing: false, label: '' }); },
   missed: ({ text }) => {
-    set({ state: 'idle', label: text });
-    setTimeout(() => s.label === text && set({ label: '' }), 2500);
+    set({ state: 'idle', label: text, problem: true });
+    setTimeout(() => set({ problem: false, ...(s.label === text ? { label: '' } : {}) }), 2500);
   },
   call: ({ who, text }) => set({ call: who ? { who, text } : null, text: '' }),
   enroll: (e) => set({ enroll: e.step ? e : null, text: '', label: '' }),
@@ -321,7 +389,7 @@ const on = {
   },
 };
 // It breathes with your voice.
-function swell(v) { el.shape.style.scale = v ? `${1 + v * .05} ${1 + v * .14}` : ''; }
+function swell(v) { orb.hear(v); el.shape.style.scale = v ? `${1 + v * .05} ${1 + v * .14}` : ''; }
 function showCard(card) {
   el.draft.value = card.body || '';
   set({ card: { ...card, until: Date.now() + card.seconds * 1000 }, editing: false });
@@ -386,7 +454,7 @@ function tick() {
   const left = Math.max(0, Math.round((s.timers[0]?.due ?? 0) - Date.now() / 1000));
   const h = Math.floor(left / 3600), m = Math.floor(left / 60) % 60;
   const text = (h ? h + ':' + String(m).padStart(2, '0') : m) + ':' + String(left % 60).padStart(2, '0');
-  el.clock.textContent = s.flash ? s.flash.value + '%' : text;
+  el.clock.textContent = s.driving ? `Step ${drivingStep}, ${Math.round((Date.now() - drivingSince) / 1000)} s` : s.flash ? s.flash.value + '%' : text;
   el.big.textContent = text;
   const t = s.timers[0];
   if (t) for (const x of [el.ring, el.bubbleRing]) x.style.setProperty('--left', Math.min(1, left / Math.max(1, whole[t.id] || left)));

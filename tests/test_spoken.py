@@ -46,15 +46,17 @@ def test_it_breathes_between_sentences_but_not_inside_one():
     assert m.tts.asked[-1][0] == "À 07:05."
 
 
-@pytest.mark.parametrize("before,after,hindi", [("", "michael", "atlas"), ("theo", "michael", "atlas"), ("maya", "heart", "maya"), ("pratham", "", "pratham"), ("george", "george", "atlas")])
-def test_everyone_gets_a_human_voice_once(before, after, hindi):
-    settings.save({"voice": before, "language": "hi" if before == "pratham" else "en"})
-    models.more_natural()
-    assert not after or models.voice_name() == after
+@pytest.mark.parametrize("voice_,english,hindi,small", [("", "michael", "atlas", "norman"), ("heart", "heart", "maya", "kristin"), ("priyamvada", "heart", "priyamvada", "kristin")])
+def test_the_nearest_voice_everywhere(voice_, english, hindi, small):
+    settings.save({"voice": voice_})
+    assert models.voice_name() == english
     settings.save({"language": "hi"})
     assert models.voice_name() == hindi
     settings.save({"language": "en", "light": True})
-    assert models.voice_name() in ("norman", "kristin") and not set(models.HUMAN) & set(models.voices())
+    assert models.voice_name() == small
+    for code in ("es", "fr", "de", "pt", "hi"):
+        settings.save({"language": code})
+        assert models.voice_name() in models.voices()
 
 
 def test_it_keeps_talking_while_the_new_voice_downloads(monkeypatch):

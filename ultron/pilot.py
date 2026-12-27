@@ -240,7 +240,7 @@ class Pilot:
             job.looks += 1
             if self.cut() or watch.why:
                 return Outcome("stopped", watch.why or "Stopped.")
-            await self.emit({"type": "driving", "text": "Looking"})
+            await self.emit({"type": "driving", "text": "Looking", "step": len(job.done) + 1})
             win, items = await self._look(desk)
             if job.looks == 1 and not approved:
                 mouse = screen.under(items, await self._on(desk.pointer))
@@ -341,7 +341,7 @@ class Pilot:
 
     async def _do(self, desk: Any, watch: Watch, job: Job, step: Step) -> bool:
         """One checked step. Returns whether the screen has to be read again."""
-        await self.emit({"type": "driving", "text": step.label})
+        await self.emit({"type": "driving", "text": step.label, "step": len(job.done) + 1})
         act = lambda fn, *a: self._on(watch.act, fn, *a)  # noqa: E731
         if step.name == "click":
             await act(desk.click, step.target.middle, bool(step.args.get("double")), bool(step.args.get("right")))

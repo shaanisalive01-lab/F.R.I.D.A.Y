@@ -487,7 +487,7 @@ def test_voice_follows_the_language():
     settings.save({"voice": "priyamvada"})
     assert models.voice_name() == "priyamvada"
     settings.save({"language": "en"})
-    assert models.voice_name() == "michael"
+    assert models.voice_name() == "heart"  # the nearest to it that speaks English
 
 
 # -- the tray --

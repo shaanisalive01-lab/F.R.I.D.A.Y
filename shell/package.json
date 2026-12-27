@@ -7,7 +7,7 @@
   "scripts": {
     "start": "electron .",
     "bundle": "uv run --no-project --python 3.13 bundle.py",
-    "dist": "electron-builder --win --x64"
+    "dist": "electron-builder"
   },
   "devDependencies": {
     "electron": "^45.8.2",
@@ -37,7 +37,14 @@
       }
     ],
     "win": {
-      "target": "nsis",
+      "target": [
+        {
+          "target": "nsis",
+          "arch": [
+            "x64"
+          ]
+        }
+      ],
       "icon": "icon.png"
     },
     "nsis": {
@@ -45,6 +52,40 @@
       "oneClick": true,
       "perMachine": false,
       "deleteAppDataOnUninstall": false
+    },
+    "mac": {
+      "target": [
+        "dmg"
+      ],
+      "icon": "icon.png",
+      "category": "public.app-category.productivity",
+      "identity": "-",
+      "hardenedRuntime": false,
+      "gatekeeperAssess": false,
+      "extendInfo": {
+        "LSUIElement": true,
+        "NSMicrophoneUsageDescription": "Ultron listens for its name and for what you ask it. The sound stays on this Mac.",
+        "NSAppleEventsUsageDescription": "Ultron controls music, dark mode and closing apps when you ask it to."
+      }
+    },
+    "dmg": {
+      "artifactName": "Ultron-Mac-${arch}.dmg"
+    },
+    "linux": {
+      "target": [
+        "AppImage",
+        "deb"
+      ],
+      "icon": "icon.png",
+      "category": "Utility",
+      "maintainer": "Ultron <noreply@users.noreply.github.com>",
+      "synopsis": "A personal voice assistant in a dynamic island"
+    },
+    "appImage": {
+      "artifactName": "Ultron-Linux.AppImage"
+    },
+    "deb": {
+      "artifactName": "Ultron-Linux.deb"
     },
     "publish": {
       "provider": "github",
@@ -63,5 +104,6 @@
     "minimatch@^10": "^11.0.22",
     "plist": "^6.0.2",
     "tar": "^8.1.12"
-  }
+  },
+  "homepage": "https://github.com/shaanisalive01-lab/F.R.I.D.A.Y"
 }

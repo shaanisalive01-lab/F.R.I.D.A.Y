@@ -696,7 +696,7 @@ _desk: Desktop | None = None
 def desktop() -> Desktop:
     global _desk
     if not AVAILABLE:
-        raise CantDo("Screen control only works on Windows for now.")
+        raise CantDo("Seeing and using the screen only works on Windows for now.")
     if not _desk:
         _desk = Desktop()
     return _desk

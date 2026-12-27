@@ -377,14 +377,9 @@ def test_a_broken_speaker_never_leaves_the_ears_closed(monkeypatch):
 def test_choosing_a_voice(monkeypatch):
     from ultron import models
 
-    for given, folder in [("Cori", "en_GB-cori"), ("kristin", "en_US-kristin"), ("norman", "en_US-norman")]:
+    for given, name in [("Cori", "heart"), ("George", "george"), ("", "michael"), ("nobody", "michael")]:
         monkeypatch.setenv("ULTRON_VOICE", given)
-        assert models.tts().name == f"vits-piper-{folder}-medium"
-    for given in ("", "nobody"):
-        monkeypatch.setenv("ULTRON_VOICE", given)
-        assert "kokoro" in models.tts().name and models.voice_name() == "michael"
-    monkeypatch.setenv("ULTRON_VOICE", "maya")
-    assert "supertonic" in models.tts().name
+        assert "kokoro" in models.tts().name and models.voice_name() == name
 
 
 def test_background_talk_does_not_keep_it_waiting():
@@ -556,10 +551,10 @@ def test_settings_need_the_token_and_are_kept():
         assert c.get("/settings").status_code == 403
         assert c.post("/settings", json={"listening": False}).status_code == 403
         assert c.post("/settings", json={"voice": "../evil"}, headers=good).status_code == 400
-        out = c.post("/settings", json={"listening": False, "voice": "cori", "mic": 5, "junk": 1}, headers=good).json()
-        assert out["listening"] is False and out["voice"] == "cori"
-    assert settings.load() == {"listening": False, "mic": "", "voice": "cori", "screen": True, "calls": True,
-                               "nudges": True, "ideas": False, "language": "en", "folders": [], "learn": True, "whatsapp": True, "playing": True, "natural": False, "human": False, "light": False}
+        out = c.post("/settings", json={"listening": False, "voice": "george", "mic": 5, "junk": 1}, headers=good).json()
+        assert out["listening"] is False and out["voice"] == "george"
+    assert settings.load() == {"listening": False, "mic": "", "voice": "george", "screen": True, "calls": True,
+                               "nudges": True, "ideas": False, "language": "en", "folders": [], "learn": True, "whatsapp": True, "playing": True, "light": False}
 
 
 def test_mute_by_voice(monkeypatch):

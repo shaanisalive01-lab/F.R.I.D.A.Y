@@ -14,12 +14,13 @@ import tempfile
 import threading
 import time
 from collections.abc import Callable
+from concurrent.futures import Future, ThreadPoolExecutor
 from pathlib import Path
 from typing import Any
 
 import numpy as np
 
-from ultron import config, instant, languages, models, settings
+from ultron import config, instant, languages, models, settings, stopwatch
 from ultron.voiceid import LINES, SAME, SURE_SECONDS, Owner
 
 log = logging.getLogger("ultron.voice")
@@ -37,6 +38,30 @@ UNLIKE = 0.45  # what is left of the echo is more alike than this; see Echo.like
 PERSON = 0.27  # and less than this is only ever a person
 SCRAPS = {"no", "hey", "okay"}  # but a scrap of echo often sounds like these, so they need a second look
 FILLER = {"mm", "mhm", "hmm", "uh", "um", "ah", "oh", "yeah", "the", "a", "and", "of", "to", "in", "it", "is", "i", "with"}
+
+# How long a silence means you are done, in seconds. Your words are read during the silence, so they can decide.
+DONE = 0.8  # when the words say nothing about it
+COMPLETE = 0.36  # "volume up": nothing can follow
+PERHAPS = 0.55  # "open visual ...": more words would still fit
+SENTENCE = 0.6
+HANGING = 1.7  # "remind me to ...": you are only thinking
+_HANGS = re.compile(r"\b(?:and|or|but|so|because|that|which|if|when|then|to|the|a|an|my|your|his|her|their|our|for|with|in|on|at|of|from|by|about|"
+                    r"into|is|are|was|like|than|as|um+|uh+|hmm|er+|please tell|can you|could you|i want|i need|let's)\W*$", re.I)
+_MORE_FITS = {"open_app", "open_website", "control_screen", "point_at", "call_contact", "arrange_window", "run_routine"}
+AHEAD = ThreadPoolExecutor(1, thread_name_prefix="read-ahead")
+
+
+def patience(request: str) -> float:
+    """How much silence to wait for after these words."""
+    if languages.code() != "en" or not request:
+        return DONE
+    if _HANGS.search(request) or request.rstrip().endswith(","):
+        return HANGING
+    if quick := instant.match(request):
+        more = isinstance(quick, tuple) and (quick[0] in _MORE_FITS or quick[1].get("action") == "play_pause")  # "play ... some jazz"
+        return PERHAPS if more else COMPLETE
+    return SENTENCE
+
 
 # Ways the small wake model may hear "Ultron", as its word pieces. It is tuned to be
 # eager; the bigger speech model then decides whether you really said it.
@@ -413,6 +438,9 @@ class Ears:
         self.started = len(self.take) if shown else 0
         self.follow_until = 0
         self.jumped = self.peeked = self.pressed = self.deep = False
+        self.ahead: Future | None = None
+        self.wait = 0.0
+        self.yours = False  # its name and the start of a request were already read
         if shown:
             self.emit(type="state", state="listening")
 
@@ -439,7 +467,7 @@ class Ears:
         # Someone close speaks up over steady background talk: start again there. (Your own
         # pause after "Ultron" isn't that: a pause has no talk in it.)
         steady = sum(self.voiced[-int(SEC):]) > 0.8 * SEC
-        if self.need_name and len(self.take) > SEC and loud > 2.5 * np.median(levels) and talking and not self.jumped and (steady or not self.shown):
+        if self.need_name and not self.yours and len(self.take) > SEC and loud > 2.5 * np.median(levels) and talking and not self.jumped and (steady or not self.shown):
             self._keep_last(int((0.3 if steady else PRE_ROLL) * SEC))
             self.jumped, self.started = True, 0
         if levels and loud < 0.35 * np.percentile(levels, 90):
@@ -462,11 +490,21 @@ class Ears:
         # ("open maps") looks the same by length, so read it once per pause to tell.
         spoke = not self.shown or sum(after) > 0.8 * SEC or (not self.need_name and (any(after) or not self.pressed))
         if talking:
-            self.peeked = False
+            self.peeked, self.ahead, self.wait = False, None, 0.0  # not done after all: read it again at the next pause
+        elif self.shown and not self.ahead and silent >= 3 and any(after) and self.lessons is None and not self.e.big:
+            self.ahead = AHEAD.submit(self._read, np.concatenate(self.take))
+        wait = DONE
+        if self.ahead and self.ahead.done() and not self.ahead.exception():
+            named, request = split_wake(self.ahead.result()[0], 0.65)
+            if request and (named or not self.need_name):
+                self.wait = wait = self.wait or patience(request)
+                spoke = self.yours = True
+        if talking:
+            pass
         elif not spoke and self.need_name and silent > 0.8 * SEC and not self.peeked:
             self.peeked = True
             spoke = bool(split_wake(self.e.text(np.concatenate(self.take)), 0.65)[1])
-        if silent > (0.8 if spoke else 3.5) * SEC or len(after) > (15 if self.shown else 8) * SEC:
+        if silent > (wait if spoke else 3.5) * SEC or len(after) > (15 if self.shown else 8) * SEC:
             audio, voiced = np.concatenate(self.take), sum(self.voiced) / SEC
             # Where the name ended, if the wake model heard it near the start of what was said.
             early = self.shown and self.need_name and self.started and not self.deep and sum(self.voiced[:self.started]) < 1.6 * SEC
@@ -474,7 +512,12 @@ class Ears:
             self.take = None
             self.recent.clear()
             self.speech.clear()
+            self.ended = time.monotonic() - silent / SEC
             self._finish(audio, voiced)
+
+    def _read(self, audio: np.ndarray) -> tuple[str, np.ndarray | None]:
+        """The words and the voice, while the silence that ends a request is still going on."""
+        return self.e.text(audio), self.e.voiceprint(audio) if self.owner.known and not self.pressed else None
 
     def _finish(self, audio: np.ndarray, voiced: float) -> None:
         if self.lessons is not None:
@@ -483,7 +526,11 @@ class Ears:
         shown, endless, called = self.shown, len(audio) > 14.5 * RATE, self.called
         self.called = False
         long = not shown and len(audio) > 6 * RATE
-        text = self.e.text(audio[:4 * RATE] if long else audio)
+        ahead, print_ = self.ahead, None
+        if ahead and not ahead.exception():  # waits for it if it isn't done
+            text, print_ = ahead.result()
+        else:
+            text = self.e.text(audio[:4 * RATE] if long else audio)
         # The usual model garbles a language it doesn't know, so there it only sorts out what
         # is surely not for us, and the larger one decides.
         if not shown and not split_wake(text, 0.45 if self.e.big else 0.72)[0]:
@@ -515,7 +562,7 @@ class Ears:
                 self.emit(type="missed", text='Asleep. Say "Ultron, wake up"')
             return
         known = self.owner.known and not self.pressed  # whoever presses the key is at your computer
-        score = self.owner.match(self.e.voiceprint(audio)) if known else None
+        score = self.owner.match(self.e.voiceprint(audio) if print_ is None else print_) if known else None
         log.info("Heard %r (named: %s, voice match: %s, %.1f s)", text, named, score and round(score, 2), voiced)
         me = score is not None and self.owner.is_me(score, voiced)
         if not named and not self.need_name and not self.pressed and not me and not called and not instant.SHORT.fullmatch(request.strip()) and (
@@ -546,6 +593,7 @@ class Ears:
             sure = None if score is None else me and voiced >= SURE_SECONDS
             if not shown:
                 self.emit(type="state", state="listening")
+            stopwatch.begin(self.ended)
             self.say(request, sure)
             return
         self.emit(type="state", state="idle")

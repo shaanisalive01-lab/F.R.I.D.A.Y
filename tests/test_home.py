@@ -307,8 +307,8 @@ def test_light_mode_uses_smaller_models_and_gives_your_voice_back(monkeypatch):
         raise OSError("offline")
 
     monkeypatch.setattr(models.httpx, "stream", get)
-    settings.save({"voice": "maya", "natural": True, "light": True})
-    assert models.small() and "110m" in models.stt().name and models.voice_name() == "kristin" and "maya" not in models.voices()
+    settings.save({"voice": "heart", "light": True})
+    assert models.small() and "110m" in models.stt().name and models.voice_name() == "kristin" and "heart" not in models.voices()
     for name in models.FILES:  # everything but the two that light mode replaces
         if "parakeet" not in name:
             (models.folder() / name.removesuffix(".tar.bz2")).mkdir(parents=True, exist_ok=True)
@@ -318,4 +318,4 @@ def test_light_mode_uses_smaller_models_and_gives_your_voice_back(monkeypatch):
     settings.save({"language": "hi"})
     assert not models.small() and "0.6b" in models.stt().name  # the small one only knows English
     settings.save({"language": "en", "light": False})
-    assert models.voice_name() == "maya" and "0.6b" in models.stt().name and settings.pace(30) == 30
+    assert models.voice_name() == "heart" and "0.6b" in models.stt().name and settings.pace(30) == 30

@@ -30,6 +30,7 @@ from ultron.tools import PROBLEMS, TOOLS, ToolError
 log = logging.getLogger(__name__)
 
 ROUNDS = 6
+NEEDS_WINDOWS = {"control_screen", "arrange_window", "look_at_screen", "look_at_picture", "point_at"}  # no eyes and hands on other systems yet
 CARD_SECONDS = 120
 YES = re.compile(r"\W*((ultron|yes|yeah|yep|sure|ok|okay|go ahead|do it|send( it| that)?|open it|please( do)?|and|haan)\W*)+", re.I)
 NO = re.compile(r"\W*(no|nope|cancel|stop|don'?t|not now|no thanks|never ?mind|nahi)\W*", re.I)
@@ -427,7 +428,8 @@ class Brain:
 
     def _tools_for(self, asked: str) -> list[Any]:
         """Not every tool every time: a small model gets lost in a long list."""
-        own = [t for t in list(TOOLS.values()) if not t.app and t.name not in self.blocked and
+        out = set() if pilot.screen.AVAILABLE else NEEDS_WINDOWS
+        own = [t for t in list(TOOLS.values()) if not t.app and t.name not in self.blocked and t.name not in out and
                (not t.when or languages.code() != "en" or re.search(t.when, asked, re.I))]
         return own + apps.relevant(asked)
 
@@ -484,6 +486,8 @@ class Brain:
         speak = "" if lang.english == "English" else (
             f"\nAlways answer in {lang.english}, in its own script, whatever language a tool answers in. Tool names and fixed choices stay in English.")
         system = PROMPT.format(now=f"{datetime.now():%A %d %B %Y, %H:%M}", facts=facts, language=speak, ethics=ideas.ETHICS)
+        if not pilot.screen.AVAILABLE:
+            system += "\nOn this computer you can't see or use the screen, so ignore what is said about that above and say so when asked."
         messages = [{"role": "system", "content": redact(system)}, *self.history, {"role": "user", "content": redact(text)}]
         tainted, last_tool, held, reply = False, "chat", False, ""
         problem = ""  # what went wrong with the last action, in the tool's own words

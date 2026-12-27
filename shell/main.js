@@ -1,6 +1,6 @@
 // A transparent strip at the top centre of the screen. Clicks pass through it
 // except where the island itself is.
-const { app, BrowserWindow, globalShortcut, ipcMain, screen, Tray, Menu, nativeImage, dialog, shell, session } = require('electron');
+const { app, BrowserWindow, globalShortcut, ipcMain, screen, Tray, Menu, nativeImage, dialog, shell, session, systemPreferences } = require('electron');
 const { spawn, spawnSync } = require('node:child_process');
 const fs = require('node:fs');
 const os = require('node:os');
@@ -17,6 +17,10 @@ const AT_LOGIN = '--at-login'; // Windows started it, so it should stay out of t
 const START_LOG = path.join(HOME, 'start.log'); // what the backend said while starting
 // The installed app has its own folder, and with it its own "only run once" lock. Sharing one with a copy
 // started from the code made the installed app quit without a word while that copy was running.
+const MAC = process.platform === 'darwin', WINDOWS = process.platform === 'win32', LINUX = process.platform === 'linux';
+const RELEASES = 'https://github.com/shaanisalive01-lab/F.R.I.D.A.Y/releases/latest';
+// A Wayland desktop doesn't let an app choose its place or stay on top. Its X11 side does.
+if (LINUX) app.commandLine.appendSwitch('ozone-platform', 'x11');
 if (app.isPackaged) app.setPath('userData', path.join(app.getPath('appData'), 'Ultron App'));
 let win, tray, backend, token, homeWin, splash;
 let update = ''; // the version that is downloaded and waiting for a restart
@@ -104,8 +108,10 @@ async function ensureBackend() {
   return false;
 }
 
+const NOWHERE = [{ x: 0, y: 0, width: 1, height: 1 }]; // an empty list would mean the whole window
 function createWindow() {
-  const { x, y, width } = screen.getPrimaryDisplay().bounds;
+  const main = screen.getPrimaryDisplay();
+  const { x, y, width } = MAC ? main.workArea : main.bounds; // on a Mac just under the menu bar and the notch
   win = new BrowserWindow({
     ...SIZE,
     x: Math.round(x + (width - SIZE.width) / 2),
@@ -121,7 +127,8 @@ function createWindow() {
   });
   win.setAlwaysOnTop(true, 'screen-saver');
   win.setVisibleOnAllWorkspaces(true, { visibleOnFullScreen: true });
-  win.setIgnoreMouseEvents(true, { forward: true });
+  if (LINUX) win.setShape(NOWHERE);
+  else win.setIgnoreMouseEvents(true, { forward: true });
   win.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
   win.webContents.on('will-navigate', (e) => e.preventDefault());
   win.loadURL(`${URL_BASE}/island#${token}`);
@@ -147,7 +154,12 @@ function openHome(tab) {
 // -- updates: fetched quietly, put in place when you quit or restart --
 let updating = ''; // what the tray says about it
 function watchUpdates() {
-  if (!app.isPackaged || process.platform !== 'win32') return;
+  if (!app.isPackaged) return;
+  if (!WINDOWS && !process.env.APPIMAGE) { // a Mac only updates apps signed with a paid certificate, so there you do it yourself
+    lookForUpdates = () => shell.openExternal(RELEASES);
+    updating = 'click for the newest';
+    return;
+  }
   const { autoUpdater } = require('electron-updater');
   autoUpdater.autoInstallOnAppQuit = false; // it did that unseen, and opening Ultron again meanwhile left half an installation
   const show = (text) => { if (text !== updating) { updating = text; menuShown = ''; refreshMenu(); } };
@@ -178,7 +190,7 @@ function installUpdate() {
 }
 
 // -- tray menu --
-const ACCENT = { en_US: 'American', en_GB: 'British', natural: 'natural', en_US_human: 'most human, American', en_GB_human: 'most human, British' };
+const ACCENT = { en_US: 'American', en_GB: 'British', natural: 'natural', en_US_human: 'American', en_GB_human: 'British' };
 
 async function ask(path, changes) {
   try {
@@ -257,13 +269,22 @@ function moreMenu(s, change) {
 // Starting this script again needs Electron's path and the script's folder as its argument.
 const LOGIN = { path: process.execPath, args: [...(app.isPackaged ? [] : [__dirname]), AT_LOGIN] };
 
+const AUTOSTART = path.join(process.env.XDG_CONFIG_HOME || path.join(os.homedir(), '.config'), 'autostart', 'ultron.desktop');
+const startsAtLogin = () => (LINUX ? fs.existsSync(AUTOSTART) : app.getLoginItemSettings(WINDOWS ? LOGIN : {}).openAtLogin);
+function startAtLogin(on) {
+  if (!LINUX) return app.setLoginItemSettings(WINDOWS ? { ...LOGIN, openAtLogin: on } : { openAtLogin: on });
+  if (!on) return fs.rmSync(AUTOSTART, { force: true });
+  fs.mkdirSync(path.dirname(AUTOSTART), { recursive: true });
+  fs.writeFileSync(AUTOSTART, `[Desktop Entry]\nType=Application\nName=Ultron\nExec="${process.env.APPIMAGE || process.execPath}" ${AT_LOGIN}\n`);
+}
+
 // The first time only, so turning it off or deleting the icon later sticks.
 function settleIn() {
   const mark = path.join(app.getPath('userData'), app.isPackaged ? 'settled-app' : 'settled-code');
-  if (process.platform !== 'win32' || fs.existsSync(mark)) return;
+  if (!(WINDOWS || app.isPackaged) || fs.existsSync(mark)) return;
   try {
-    app.setLoginItemSettings({ ...LOGIN, openAtLogin: true });
-    if (app.isPackaged) app.setLoginItemSettings({ openAtLogin: false, name: 'electron.app.ultron-shell' }); // the copy from the code, under its first name
+    startAtLogin(true);
+    if (app.isPackaged && WINDOWS) app.setLoginItemSettings({ openAtLogin: false, name: 'electron.app.ultron-shell' }); // the copy from the code, under its first name
     const made = app.isPackaged || // the installer makes its own icon
       shell.writeShortcutLink(path.join(app.getPath('desktop'), 'Ultron.lnk'), {
         target: process.execPath, args: `"${__dirname}"`, cwd: __dirname, icon: path.join(DIR, 'icon.ico'), iconIndex: 0, description: 'Ultron',
@@ -277,7 +298,7 @@ function settleIn() {
 
 async function refreshMenu(changes) {
   const s = await ask('/settings', changes);
-  const login = process.platform === 'win32' && app.getLoginItemSettings(LOGIN).openAtLogin;
+  const login = startsAtLogin();
   const now = JSON.stringify([s, login]);
   if (now === menuShown && !changes) return; // rebuilding would close a menu you have open
   menuShown = now;
@@ -304,7 +325,7 @@ async function refreshMenu(changes) {
           {
             label: 'Voice',
             submenu: Object.entries(s.voices).map(([v, accent]) => ({
-              label: `${v[0].toUpperCase()}${v.slice(1)} (${v === 'alba' ? 'Scottish, ' : ACCENT[accent] ? ACCENT[accent] + ', ' : ''}${s.male.includes(v) ? 'male' : 'female'})`,
+              label: `${v[0].toUpperCase()}${v.slice(1)} (${ACCENT[accent] ? ACCENT[accent] + ', ' : ''}${s.male.includes(v) ? 'male' : 'female'})`,
               type: 'radio',
               checked: v === s.voice,
               click: change({ voice: v }),
@@ -319,8 +340,8 @@ async function refreshMenu(changes) {
     ...(s?.calls_available
       ? [{ label: 'Help with my calls', type: 'checkbox', checked: s.calls, click: change({ calls: !s.calls }) }]
       : []),
-    ...(process.platform === 'win32'
-      ? [{ label: 'Start with Windows', type: 'checkbox', checked: login, click: () => { app.setLoginItemSettings({ ...LOGIN, openAtLogin: !login }); refreshMenu(); } }]
+    ...(WINDOWS || app.isPackaged
+      ? [{ label: WINDOWS ? 'Start with Windows' : 'Start when I log in', type: 'checkbox', checked: login, click: () => { startAtLogin(!login); refreshMenu(); } }]
       : []),
     { type: 'separator' },
     ...(s ? [{ label: 'Light mode (for slower laptops, simpler voice)', type: 'checkbox', checked: s.light, click: change({ light: !s.light }) }] : []),
@@ -332,15 +353,27 @@ async function refreshMenu(changes) {
     { label: 'Quit', click: () => app.quit() },
   ];
   tray.setContextMenu(Menu.buildFromTemplate(template));
-  tray.setImage(path.join(__dirname, muted ? 'tray-muted.png' : 'tray.png'));
+  tray.setImage(trayIcon(muted ? 'tray-muted.png' : 'tray.png'));
   tray.setToolTip(muted ? 'Ultron (microphone off)' : 'Ultron');
   return template;
+}
+
+function trayIcon(file) {
+  const image = nativeImage.createFromPath(path.join(__dirname, file));
+  return MAC ? image.resize({ width: 18, height: 18 }) : image; // a menu bar doesn't shrink it
 }
 
 const talk = () => win.webContents.send('talk');
 const summon = () => win.webContents.send('summon');
 
-ipcMain.on('hover', (_e, over) => win.setIgnoreMouseEvents(!over, { forward: true }));
+ipcMain.on('hover', (_e, over) => LINUX || win.setIgnoreMouseEvents(!over, { forward: true }));
+// Linux can't pass on the mouse while clicks go through, so there the window is cut to the size of the island.
+ipcMain.on('shape', (_e, areas) => {
+  if (!LINUX || !Array.isArray(areas)) return;
+  const cut = areas.filter((a) => Array.isArray(a) && a.length === 4 && a.every(Number.isFinite)).map(([x, y, w, h]) => ({
+    x: Math.max(0, Math.floor(x) - 14), y: 0, width: Math.ceil(w) + 28, height: Math.ceil(y + h) + 24 }));
+  win.setShape(cut.length ? cut : NOWHERE);
+});
 ipcMain.on('typing', (_e, on) => {
   win.setFocusable(on); // only take the keyboard while you are typing to Ultron
   if (on) win.focus();
@@ -351,7 +384,8 @@ ipcMain.on('typing', (_e, on) => {
 if (!app.requestSingleInstanceLock()) app.quit();
 else
   app.whenReady().then(async () => {
-    const byHand = !process.argv.includes(AT_LOGIN);
+    const byHand = !process.argv.includes(AT_LOGIN) && !(MAC && app.getLoginItemSettings().wasOpenedAtLogin);
+    if (MAC && systemPreferences.getMediaAccessStatus('microphone') === 'not-determined') systemPreferences.askForMediaAccess('microphone'); // so the question comes from Ultron
     if (byHand && app.isPackaged) {
       splash = new BrowserWindow({ width: 340, height: 220, frame: false, resizable: false, center: true, title: 'Ultron', backgroundColor: '#141110', icon: path.join(DIR, 'icon.png') });
       splash.loadFile('starting.html');
@@ -373,7 +407,7 @@ else
     if (splash) splash.destroy();
     if (!globalShortcut.register(TALK, talk)) console.error(`${TALK} is taken by another app.`);
     if (!globalShortcut.register(HOTKEY, summon)) console.error(`${HOTKEY} is taken by another app.`);
-    tray = new Tray(nativeImage.createFromPath(path.join(__dirname, 'tray.png')));
+    tray = new Tray(trayIcon('tray.png'));
     await refreshMenu();
     settleIn();
     watchUpdates();

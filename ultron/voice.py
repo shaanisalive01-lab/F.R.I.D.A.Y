@@ -20,7 +20,7 @@ from typing import Any
 
 import numpy as np
 
-from ultron import config, languages, models, settings
+from ultron import config, llm, languages, models, settings
 from ultron.listening import (  # noqa: F401
     BLOCK, FILLER, IN_A_ROW, RATE, SEC, Ears, Engine, Gain, Microphone, _mics, after_name, own_names, pick_mic, split_wake)
 from ultron.speaking import Mouth, clauses, effect, sentences  # noqa: F401
@@ -37,7 +37,6 @@ class Voice:
     def __init__(self, hub: Any, brain: Any, loop: asyncio.AbstractEventLoop):
         self.hub, self.brain, self.loop = hub, brain, loop
         self.alive = True
-        models.more_natural()
         self.owner = Owner()
         self.engine: Engine | None = None
         self.ears: Ears | None = None
@@ -60,6 +59,8 @@ class Voice:
         self.mouth.stop()
 
     def _emit(self, **event: Any) -> None:
+        if event.get("state") == "listening":  # by the time you have asked, the line to the AI is open
+            asyncio.run_coroutine_threadsafe(llm.warm_up(), self.loop)
         asyncio.run_coroutine_threadsafe(self.hub.emit(event), self.loop)
 
     def _status(self, text: str, problem: bool = False) -> None:

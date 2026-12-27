@@ -12,6 +12,7 @@ from __future__ import annotations
 import os
 import re
 import smtplib
+import sys
 import time
 import webbrowser
 from collections.abc import Callable
@@ -364,6 +365,9 @@ def _arrange(place: str, app: str, other_app: str) -> str:
 @tool("Close an app's window.", {"app": "string"}, effect=True, confirm=True,
       preview=lambda app: {"title": f"Close {app}?", "body": "It may ask you to save first.", "action": "Close"})
 def close_app(app: str) -> str:
+    if sys.platform == "darwin":
+        return system.quit_app(app)
+
     def work() -> str:
         desk = screen.desktop()
         win = desk.find(app)
