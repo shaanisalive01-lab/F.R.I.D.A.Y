@@ -76,10 +76,6 @@ jobs:
           sleep 5; cat app.log "$ULTRON_HOME/start.log" || true
           curl -sf http://127.0.0.1:8765/health
           if grep "Voice couldn't start" "$ULTRON_HOME/start.log"; then exit 1; fi
-      # On the same machine, because GitHub has few Macs. An Intel one isn't there to try it on.
-      - name: The one for Intel Macs
-        if: runner.os == 'macOS'
-        run: uv run --no-project --python 3.13 shell/bundle.py mac-x64 && cd shell && npx electron-builder --mac --x64 --publish never
       - name: Publish
         if: inputs.publish
         working-directory: shell

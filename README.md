@@ -86,8 +86,8 @@ Other settings go in the settings file, which **Open the settings file** in the 
 
 ## Install (Mac)
 
-Download **[Ultron-Mac-arm64.dmg](https://github.com/shaanisalive01-lab/F.R.I.D.A.Y/releases/latest/download/Ultron-Mac-arm64.dmg)** (M1 and newer) or
-**[Ultron-Mac-x64.dmg](https://github.com/shaanisalive01-lab/F.R.I.D.A.Y/releases/latest/download/Ultron-Mac-x64.dmg)** (Intel), open it and drag Ultron to Applications.
+Download **[Ultron-Mac-arm64.dmg](https://github.com/shaanisalive01-lab/F.R.I.D.A.Y/releases/latest/download/Ultron-Mac-arm64.dmg)** for Macs with an
+Apple chip (M1 and newer; Intel Macs aren't supported), open it and drag Ultron to Applications.
 The app isn't signed with a paid certificate, so the first time macOS refuses to open it: go to **System Settings → Privacy & Security**, scroll down and choose
 **Open Anyway**. Allow the microphone when it asks. Ultron sits in the menu bar. It can't update itself on a Mac: click **Version** in its menu to get the newest one.
 

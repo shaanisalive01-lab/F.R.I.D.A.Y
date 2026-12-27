@@ -1,7 +1,7 @@
 """Puts everything the backend needs into shell/build/backend, so the installed app needs neither
 Python nor uv nor the internet to start. For this computer, or for the system you name:
 
-    uv run --no-project shell/bundle.py [windows-x64 | mac-arm64 | mac-x64 | linux-x64]
+    uv run --no-project shell/bundle.py [windows-x64 | mac-arm64 | linux-x64]
 """
 
 import compileall
@@ -20,14 +20,13 @@ PYTHON = "3.13"
 SYSTEMS = {
     "windows-x64": ("windows-x86_64-none", "x86_64-pc-windows-msvc"),
     "mac-arm64": ("macos-aarch64-none", "aarch64-apple-darwin"),
-    "mac-x64": ("macos-x86_64-none", "x86_64-apple-darwin"),
     "linux-x64": ("linux-x86_64-gnu", "x86_64-manylinux_2_28"),
 }
 
 
 def here() -> str:
     if sys.platform == "darwin":
-        return "mac-arm64" if platform.machine() == "arm64" else "mac-x64"
+        return "mac-arm64" if platform.machine() == "arm64" else "an Apple chip: Intel Macs aren't supported"
     return "windows-x64" if sys.platform == "win32" else "linux-x64"
 
 
