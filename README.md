@@ -116,7 +116,7 @@ Download **[Ultron-Linux.AppImage](https://github.com/shaanisalive01-lab/F.R.I.D
 **[Ultron-Linux.deb](https://github.com/shaanisalive01-lab/F.R.I.D.A.Y/releases/latest/download/Ultron-Linux.deb)** instead. It needs a 64-bit Intel or AMD processor.
 On GNOME the tray icon needs the AppIndicator extension.
 
-To read windows and pictures it uses two packages that most systems have or offer; the .deb asks for them itself: `at-spi2-core` and `tesseract-ocr`. Firefox, Zen and Qt apps describe
+To read windows and pictures it uses two packages that most systems have or offer; the .deb asks for them itself: `at-spi2-core` and `tesseract-ocr`. Copying text on Wayland needs `wl-clipboard`. Firefox, Zen and Qt apps describe
 their buttons when Ultron opened them. Chrome and Chromium only do when started with `--force-renderer-accessibility`; otherwise Ultron reads the words in a picture of the window.
 
 ## What differs per system

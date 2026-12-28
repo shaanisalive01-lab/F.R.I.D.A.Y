@@ -58,7 +58,11 @@ def try_app(version: str) -> None:
             if linux.wayland():
                 print("  this app can't be read on Wayland")
                 return
-            text = look.look_at_screen()
+            for _ in range(8):  # a busy computer may still be drawing the window
+                text = look.look_at_screen()
+                if "due on Thursday" in text:
+                    break
+                time.sleep(0.5)
             print("  read from the picture")
         assert "due on Thursday" in text and "hunter2" not in text + str(run(lambda: desk.boxes(win)))
         places = bool(items)

@@ -59,7 +59,7 @@ jobs:
         run: test "v$(node -p "require('./shell/package.json').version")" = "$GITHUB_REF_NAME"
       - name: The sound library
         if: runner.os == 'Linux'
-        run: sudo apt-get update -q && sudo apt-get install -qy libportaudio2 xvfb openbox xterm sway dbus-x11 at-spi2-core tesseract-ocr python3-gi gir1.2-gtk-3.0 gir1.2-gtk-4.0
+        run: sudo apt-get update -q && sudo apt-get install -qy libportaudio2 xvfb openbox xterm sway dbus-x11 at-spi2-core tesseract-ocr wl-clipboard python3-gi gir1.2-gtk-3.0 gir1.2-gtk-4.0
       - name: Pack the backend
         run: uv run --no-project --python 3.13 shell/bundle.py ${{ matrix.system }}
       - name: Its parts load

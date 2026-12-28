@@ -89,7 +89,8 @@
       "recommends": [
         "libappindicator3-1",
         "tesseract-ocr",
-        "at-spi2-core"
+        "at-spi2-core",
+        "wl-clipboard"
       ]
     },
     "publish": {

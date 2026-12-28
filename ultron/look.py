@@ -244,7 +244,7 @@ def look_at_picture(question: str, app: str = "") -> str:
 def copy_text(text: str) -> str:
     if sys.platform.startswith("linux"):
         if not linux.copy(text):
-            raise ToolError("I couldn't reach the clipboard.")
+            raise ToolError("I couldn't reach the clipboard." + (" Install the package wl-clipboard for that." if linux.wayland() else ""))
         return "Copied. Press Control V to paste it."
     if sys.platform == "win32":
         cmd, data, extra = ["clip.exe"], text.encode("utf-16"), {"creationflags": 0x08000000}
