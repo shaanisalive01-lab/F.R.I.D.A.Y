@@ -2,88 +2,99 @@
 
 <img src="docs/island.png" alt="The island answering a question and offering a reminder" width="520">
 
-A personal voice assistant that lives in a dynamic island at the top of your screen.
-Say "Ultron", ask, and it answers. When there's an obvious next step, it has it ready.
+A personal voice assistant that lives in a dynamic island at the top of your screen, for Windows, Mac and Linux.
+Say "Ultron", ask, and it answers. It takes after JARVIS and FRIDAY: it briefs you, keeps watch, uses your apps, and asks before anything risky.
 
-## What works today
+**Install:** [Windows](#install-windows) · [Mac](#install-mac) · [Linux](#install-linux) · [What differs per system](#what-differs-per-system)
 
-- **The island.** Opens when it hears its name, moves with your voice, then gets out of the way. It shows the
-  song that's playing and your timer; hover for the buttons. When both are on, one drops off as a bubble: click it to swap.
-  Its orb is red while it listens and talks, gold while it thinks, a ring while it uses your screen (with the step and the time), and purple when it missed something.
-- **Quick.** It works out your words while you pause, and how long it waits depends on them: "volume up" is answered after about half a second of silence,
-  while "remind me to…" gets time. **Save a problem report** shows how long each part takes on your computer.
-- **Next steps.** After helping, it can offer one prepared follow-up. Say "yes" to take it.
-  Turn the same kind down three times in a row and it stops offering it.
-- **Messages.** "Tell Rahul I'm running late" drafts a WhatsApp message you can edit. When you click
-  Send it opens the chat in the WhatsApp app for Windows and presses send, but only once it has read your exact words
-  in the message box. Without the app it opens WhatsApp Web and you press send. Email is sent directly after your click.
-- **Memory.** It remembers what you tell it, and notices lasting things in what you say ("I study at night").
-  See, add and delete all of it under **What Ultron knows about me** in the tray.
-- **Voice, all on your computer.** Wake word, speech to text, Voice ID and speech run locally.
-  Say "learn my voice" and it answers only you. Interrupt it any time with "Ultron" or "stop";
-  or just start talking. If it doesn't understand "learn my voice", use **Teach Ultron my voice** in the tray.
-  Three voices: Michael, George (British) and Heart.
-- **Follow-ups.** For 7 seconds after an answer you can go on without the name. While a video, a TV or other people are talking, or right after
-  it opened or played something, it wants its name again, unless it knows your voice. So say "learn my voice" once.
-- **Sleep.** "Ultron, go to sleep" makes it keep quiet and hides the island completely, until you say "Ultron, wake up", press
-  **Ctrl+Shift+U**, or untick **Asleep** in the tray. Reminders and timers still ring. The microphone stays on to hear you wake it;
-  "stop listening" really closes it.
-- **Risky actions need a click.** Sending, calling, deleting, closing an app and pressing buttons like "Pay" or "Send"
-  wait for a click on the island. A spoken yes isn't enough, because a voice can be misheard or imitated.
-- **Backup AI.** Save keys for several providers and choose their order in the **AI** tab. If one is busy, broken or too
-  slow, the next one takes over, and an action that already ran is never run again.
-- **Quick, honest replies.** It starts talking while the AI is still writing. If the AI claims it did
-  something no tool did, you never hear the claim: it has to do it or admit it couldn't. Weather
-  and news are looked up first, not guessed.
-- **Tray menu.** Turn listening off (the microphone is really closed), pick the microphone and voice,
-  and start with Windows. By voice: "stop listening".
-- **Your screen (Windows).** "Move Chrome to the left", "put Word and Chrome side by side", "send this
-  to the other monitor" and "minimize everything" are instant. For more, just ask: "drag the invoice
-  into the Work folder", "turn on dark mode in Settings". It reads the window, does one step, and
-  looks again before going on. **Press Esc twice, say "stop", or grab the mouse to take over.**
-- **Point and click (Windows).** "Click Export", "press the Next button" and "where is the export button on my screen?" need no AI when
-  the name is clear: the mouse goes there, and circles it if you only asked where. "This" means what your mouse is on, so
-  "what does this button do?" works too. Words in apps that don't describe their buttons are read from how they look, on your computer.
-- **A mind of its own.** It has opinions and tells you when it sees a better way, and you decide. Say "Ultron, think for yourself" (or
-  tick **Let Ultron have its own ideas** in the tray) and now and then it looks at the window you are working in and tells you if
-  it has a useful idea. Off until you ask for it. Whatever it wants to do waits for your yes.
-- **Briefing.** "Good morning", "status report" or "what did I miss?": the time, weather, your calendar, reminders, unread mail, calls it took, and
-  anything wrong with the computer. In the evening it tells you about tomorrow. Say once "my city is Pune" for the weather.
-- **Check-up.** "Run a diagnostic" or "why is my laptop so slow?" looks at the processor, memory, disk, battery and internet, and says which app uses the most.
-  It also warns you by itself, once a day at most, when the disk or memory is almost full.
-- **Keeping watch.** "Tell me when the download is done", "tell me when Blender is finished", "tell me when this page changes" or "when it says on sale". It looks
-  for up to a week, web pages every 5 minutes, and also tells your phone. Pages behind a sign-in don't work.
-- **Protocols and names.** Every mode is also a protocol: "initiate study protocol". And "call me boss", if you like.
-- **Table booking.** "Book a table for four at Olive Bistro on Saturday at 8." It fills in the form on
-  known booking sites (OpenTable, Zomato, EazyDiner and others) and asks before the final button. If
-  there is no such page, it offers to phone the place. Afterwards it offers a calendar entry.
-- **Calls.** "Call Rahul" dials from your own phone. When someone calls, it says who; answer with
-  "answer" or "decline". With a phone account it can also do the talking, or take messages.
-- **What's on your screen (Windows).** "Explain this error", "summarize this page", "draft a reply to this
-  message", "read this paragraph and sum it up": it reads the text in the window in front, or just what you selected.
-  Scanned pages and apps like Google Docs are read by Windows' own text recognition, on your computer. For what a picture or video shows it asks before
-  taking a picture of that one window, and tells you where the picture goes. That needs a Gemini (free), OpenAI or Claude key, or
-  Ollama with a model that can see; without one it still reads the words in the picture.
-- **Modes.** One phrase sets up your PC. See [Modes](#modes).
-- **Your files.** Choose folders in the tray, then "what do my biology notes say about mitosis?" It
-  answers and says which file, and page, it came from. Reads PDF, Word, PowerPoint, text, web pages and CSV.
-- **Speaks up when useful.** A meeting in 15 minutes (and offers to open its link), a nearly empty battery,
-  or a routine you usually start around now. Turn it off with "Speak up when useful" in the tray.
-- **From your phone.** Ask, set reminders and approve things through your own Telegram bot.
-- **Connected apps.** Notion, Linear and anything else with an MCP server.
-- **Six languages.** English, Hindi, Spanish, French, German and Portuguese.
-- **Your day.** Google Calendar and unread Gmail.
-- **Any app.** It opens whatever the Start menu lists, Microsoft Store apps included, and says which names come closest if it can't find one.
-- **Instant commands.** Time, timers, sound and opening apps or sites need no AI.
-- **Everyday tools.** Reminders, memory, contacts, weather and web search.
+## Try these first
 
-<img src="docs/live.png" alt="The island showing the song that is playing, with a timer beside it" width="520">
+| Say | What happens |
+|---|---|
+| "Good morning" | Time, weather, calendar, reminders, unread mail, and anything wrong with your computer |
+| "Tell Rahul I'm running late" | Drafts a WhatsApp message; you click Send |
+| "Tell me when the download is done" | Keeps watch, and tells you |
+| "Where is the export button on my screen?" | Moves the mouse there and circles it (Windows) |
+| "Summarize this page" | Reads the window in front of you (Windows) |
+| "Study mode" | Sets up your apps, sound and timer in one go, once you've [made the mode](#modes) |
+| "Learn my voice" | From then on it answers only you |
+
+## What it can do
+
+### Talking with it
+
+- **The island** opens when it hears its name and then gets out of the way. It shows your timer and, on Windows, the song that's playing;
+  hover for the buttons. When both are on, one drops off as a bubble: click it to swap.
+- **The orb** in it is red while Ultron listens and talks, gold while it thinks, a ring while it uses your screen, and purple when it missed something.
+- **Your voice stays on your computer.** Wake word, speech to text, Voice ID and speech all run locally. It speaks as Michael, George (British) or Heart.
+- **It answers soon, but lets you finish.** It works out your words while you pause: "volume up" is acted on after about half a second, while
+  "remind me to…" gets time.
+- **Interrupt it** with "Ultron", "stop", or by just talking.
+- **Follow-ups** need no name for 7 seconds after an answer. While a video or other people are talking, or right after it opened or played something,
+  it wants its name again, unless it knows your voice.
+- **Sleep.** "Go to sleep" keeps it quiet and hides the island until you say "Ultron, wake up" or "good morning", or press **Ctrl+Shift+U**. Reminders still ring.
+  The microphone stays on to hear you wake it; "stop listening" really closes it.
+- **Six languages:** English, Hindi, Spanish, French, German and Portuguese. See [Languages](#languages).
+
+<img src="docs/orb.png" alt="The island listening, thinking, and using the screen with the step and the time" width="520">
+
+### Your day
+
+- **Briefing.** "Good morning", "status report" or "what did I miss?". In the evening it tells you about tomorrow. Say "my city is Pune" once for the weather.
+- **Reminders and timers,** Google Calendar and unread Gmail.
+- **Messages.** WhatsApp and email drafts you can edit. With the WhatsApp app for Windows, your click on Send also presses send there, but only once Ultron has read
+  your exact words in the message box. Otherwise it opens WhatsApp Web and you press send.
+- **Calls.** "Call Rahul" dials from your own phone, and it says who is calling. With a phone account it can do the talking, or take messages. See [Calls](#calls).
+- **Table booking.** "Book a table for four at Olive Bistro on Saturday at 8" fills in the form on known booking sites and asks before the final button, or offers
+  to phone the place.
+
+### Your computer
+
+- **Any app.** "Open Claude" works for everything your computer lists, Microsoft Store apps included. If it can't find one, it says which names come closest.
+- **Modes, or protocols.** "Study mode" and "initiate study protocol" do several steps at once. See [Modes](#modes).
+- **Check-up.** "Run a diagnostic" or "why is my laptop so slow?" looks at the processor, memory, disk, battery and internet, and names the app that uses the most memory.
+- **Keeping watch.** "Tell me when the download is done", "tell me when Blender is finished", "keep an eye on example.com". It watches for up to a week, looks at
+  web pages every 5 minutes, and also tells your phone. Pages behind a sign-in don't work.
+- **Your files.** Choose folders in the tray, then ask "what do my biology notes say about mitosis?". It says which file and page the answer came from. Reads PDF, Word,
+  PowerPoint, text, web pages and CSV.
+
+### Your screen (Windows)
+
+- **Windows.** "Move Chrome to the left", "put Word and Chrome side by side", "minimize everything".
+- **Pointing and clicking.** "Click Export" and "where is the export button on my screen?" need no AI when the name is clear. "This" means what your mouse is on,
+  so "what does this button do?" works too.
+- **Whole tasks.** "Drag the invoice into the Work folder." It does one step at a time, shows the step and the time, and looks again before going on.
+  **Press Esc twice, say "stop", or grab the mouse to take over.**
+- **Reading.** "Explain this error", "draft a reply to this message", "sum this up": it reads the window in front, or just what you selected. Scans and apps like Google Docs
+  are read by Windows' own text recognition. To see what a picture or video shows, it asks before taking a picture of that one window; that needs a Gemini (free),
+  OpenAI or Claude key, or an Ollama model that can see.
+
+### A mind of its own
+
+- **It has opinions,** says when it sees a better way, and lets you decide. It can call you boss ("call me boss") and has a dry sense of humour.
+- **Next steps.** After helping, it can offer one prepared follow-up. Turn the same kind down three times in a row and it stops offering it.
+- **Speaks up when useful:** a meeting in 15 minutes, a nearly empty battery, a disk or memory that is almost full, or a mode you usually start around now. Switch it off with
+  **Speak up when useful** in the tray.
+- **Its own ideas,** off until you say "Ultron, think for yourself". Now and then it then looks at the window you are working in and offers an idea.
+- **Memory.** It remembers what you tell it and notices lasting things in what you say. See, add and delete all of it under **What Ultron knows about me** in the tray.
+
+### You stay in charge
+
+- **Risky actions need a click.** Sending, calling, deleting, closing an app and pressing buttons like "Pay" wait for a click on the island. A spoken yes isn't enough,
+  because a voice can be misheard or imitated.
+- **Honest replies.** If the AI claims it did something no tool did, you never hear the claim: it has to do it or admit it couldn't. Weather and news are looked up, not guessed.
+- **Backup AI.** Save keys for several providers and choose their order in the **AI** tab. If one is busy, broken or too slow, the next one takes over, and an action that
+  already ran is never run again.
+- **More ways in:** your own [Telegram bot](#your-phone) on your phone, and [connected apps](#connected-apps) such as Notion and Linear.
+
+<img src="docs/live.png" alt="The island showing the song that is playing, with a timer beside it" width="460">
 
 ## Install (Windows)
 
 Download **[Ultron-Setup.exe](https://github.com/shaanisalive01-lab/F.R.I.D.A.Y/releases/latest/download/Ultron-Setup.exe)**
 and open it. Windows may say "Windows protected your PC", because the app isn't signed with a paid certificate:
 choose **More info → Run anyway**. Ultron then asks for an AI key; NVIDIA, OpenRouter and Gemini have free ones.
+The first time it also downloads its speech models (about 900 MB); the island shows how far it is.
 
 Ultron then has an icon on your desktop and opens when Windows starts. Untick **Start with Windows** in the tray to stop that.
 
@@ -119,25 +130,25 @@ On GNOME the tray icon needs the AppIndicator extension. Playing and pausing mus
 
 **If Ultron doesn't open,** a window says why; send a picture of it. What it said while starting is in `.ultron\start.log` in your user folder.
 
-**Check Ultron** in the tray tries the microphone, speaker, AI keys, screen reading, WhatsApp, Phone Link and music. It says
+**Check Ultron** in the tray tries the microphone, speaker, AI keys, calendar, screen reading, finding apps, WhatsApp, Phone Link and music. It says
 what is working, not working or not installed, and how to fix it. It never sends a message or makes a call.
 
-**Save a problem report** in the tray makes a text file that is safe to share: versions, switches, check results and errors, without
+**Save a problem report** in the tray makes a text file that is safe to share: versions, switches, check results, errors and how long you usually wait for an answer and for what, without
 what you said, names, numbers, emails, file contents or keys. You read it before you save it. Don't share `ultron.log`
 instead: that one holds what you said.
 
-**Light mode** in the tray is for slower laptops. It uses smaller models and looks around less often. Measured on one computer
-(two processor cores for the models):
+**Light mode** in the tray is for slower laptops. It uses smaller models and simpler voices (Norman and Kristin), and looks around
+less often. Measured on one computer, with two processor cores for the models:
 
 | | Normal | Light |
 |---|---|---|
-| Memory for hearing and speaking | 1160 MB | 460 MB |
-| Time to understand a short request | 0.6 s | 0.2 s |
-| Time until the first sentence is ready | 1.2 s | 0.2 s |
+| Memory for hearing and speaking | 1260 MB | 420 MB |
+| Time to work out a short request | 0.2 s | 0.1 s |
+| Time until a sentence is ready to be spoken | 1.1 s | 0.1 s |
 | Words it gets wrong, clear recording | 2 to 3 in 100 | 3 to 4 in 100 |
 | Words it gets wrong, echo and noise | 9 to 10 in 100 | 16 to 20 in 100 |
 
-The voices in light mode are simpler: Norman and Kristin. The small listening model knows only English, so in other
+The small listening model knows only English, so in other
 languages light mode saves less. The first time, it downloads about 170 MB.
 
 ## Modes
@@ -256,7 +267,7 @@ them, make you register your own app with them first, or have no official server
 
 ## Languages
 
-Choose one under **Language** in the tray. In other languages than English the natural voices speak. Hindi also needs a larger
+Choose one under **Language** in the tray. Michael, George and Heart speak only English; the others are spoken by Atlas or Maya. Hindi also needs a larger
 speech model (about 560 MB, and roughly 1.5 GB more memory), and takes a few seconds longer to understand you.
 You still call it "Ultron". Buttons, and commands that skip the AI, stay in English, and so do phone calls.
 
@@ -331,6 +342,7 @@ set `ULTRON_PILOT_MODEL` to use a stronger one just for this.
 | `ultron/booking.py` | Finding a booking page or phone number |
 | `ultron/calls.py` | Your phone, Ultron's own calls, and noticing incoming ones |
 | `ultron/sip.py` | The internet phone line |
+| `tests/speak_and_hear.py` | Lets the finished app speak and understand itself, on every system |
 | `ultron/llm.py` | Talking to your AI providers, and going on to the next one |
 | `ultron/checks.py` | Check Ultron |
 | `ultron/report.py` | The problem report |
@@ -338,11 +350,16 @@ set `ULTRON_PILOT_MODEL` to use a stronger one just for this.
 | `ultron/web/island.html` | The island |
 | `ultron/web/home.html` | The window for modes, memory and your AI key |
 | `ultron/settings.py` | Tray menu choices |
+| `ultron/system.py` | What differs per system: finding and opening apps, sound, dark mode |
+| `ultron/safety.py` | Hiding keys, card numbers and codes |
+| `ultron/store.py` | The local database |
+| `ultron/config.py` | The settings file and the AI providers |
 | `shell/` | The transparent, always-on-top window (Electron) |
 | `shell/bundle.py` | Packs Python and the backend for the installer |
 
 **A new version.** Set the same version in `shell/package.json` and `pyproject.toml`, run `uv lock`, commit, then
-[publish a release](https://github.com/shaanisalive01-lab/F.R.I.D.A.Y/releases/new) with a new tag such as `v1.0.6`. GitHub tests it, builds the installer and publishes it, and every installed Ultron updates itself.
+[publish a release](https://github.com/shaanisalive01-lab/F.R.I.D.A.Y/releases/new) with a new tag such as `v1.2.1`. GitHub tests it and adds the files for Windows, Mac and Linux.
+If GitHub has no Mac free, the others are still published; choose **Re-run failed jobs** later. Installed copies on Windows and the AppImage then offer the update.
 To build one yourself, in `shell`: `npm run bundle && npm run dist`, on the system it is for. Pushing to a `claude/` branch tests and packs it for all three systems without publishing.
 
 ## Privacy and safety
@@ -368,7 +385,8 @@ To build one yourself, in `shell`: `npm run bundle && npm run dist`, on the syst
 - When Ultron talks on the phone, speech is turned to text on your computer; the text goes to your AI model
   and is saved in `~/.ultron/ultron.db`. No sound is recorded. Calls between you and the provider are not
   encrypted. Your name and number are given to restaurants you book.
-- The briefing and the check-up are made on your computer, without the AI. A page it watches is read straight from the website; its words are never spoken or sent to the AI.
+- The briefing and the check-up are put together on your computer, and the usual ways of asking for them don't involve the AI. Your city goes to [Open-Meteo](https://open-meteo.com) for the weather.
+- A page it watches is read straight from the website, and its text is kept in `~/.ultron/ultron.db` until the watch ends. Its words are never spoken or sent to the AI.
 - Calendar entries and the start of unread emails also go to your AI model when you ask about them.
 - After a web search, an email, a file, a connected app or anything read on screen, anything that would change something also needs your click, so a stranger's text
   can't make Ultron act.
@@ -392,6 +410,7 @@ To build one yourself, in `shell`: `npm run bundle && npm run dist`, on the syst
 
 The idea and feature set were inspired by [OpenUltron](https://github.com/codeWithNitish01/OpenUltron)
 and [OpenJarvis](https://github.com/open-jarvis/OpenJarvis). The code here is written from scratch.
+JARVIS, FRIDAY and Ultron are characters of Marvel; this is a fan project with no connection to Marvel.
 
 Speech runs on [sherpa-onnx](https://github.com/k2-fsa/sherpa-onnx), with NVIDIA's Parakeet TDT 0.6B v3
 and, in light mode, Parakeet TDT-CTC 110M (both CC BY 4.0) for speech to text, Silero VAD, the most human voices of [Kokoro-82M](https://huggingface.co/hexgrad/Kokoro-82M) (Apache 2.0), the natural voices of
