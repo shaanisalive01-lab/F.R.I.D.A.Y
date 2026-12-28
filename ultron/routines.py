@@ -17,7 +17,7 @@ LONGEST = 12
 
 def key(name: str) -> str:
     name = re.sub(r"[^\w\s]", "", name.lower()).strip()
-    return re.sub(r"^(?:my|the) | (?:routine|mode)$", "", name).strip()
+    return re.sub(r"^(?:my|the) | (?:routine|mode|protocol)$", "", name).strip()
 
 
 def find(name: str) -> dict[str, Any] | None:

@@ -47,6 +47,13 @@ Say "Ultron", ask, and it answers. When there's an obvious next step, it has it 
 - **A mind of its own.** It has opinions and tells you when it sees a better way, and you decide. Say "Ultron, think for yourself" (or
   tick **Let Ultron have its own ideas** in the tray) and now and then it looks at the window you are working in and tells you if
   it has a useful idea. Off until you ask for it. Whatever it wants to do waits for your yes.
+- **Briefing.** "Good morning", "status report" or "what did I miss?": the time, weather, your calendar, reminders, unread mail, calls it took, and
+  anything wrong with the computer. In the evening it tells you about tomorrow. Say once "my city is Pune" for the weather.
+- **Check-up.** "Run a diagnostic" or "why is my laptop so slow?" looks at the processor, memory, disk, battery and internet, and says which app uses the most.
+  It also warns you by itself, once a day at most, when the disk or memory is almost full.
+- **Keeping watch.** "Tell me when the download is done", "tell me when Blender is finished", "tell me when this page changes" or "when it says on sale". It looks
+  for up to a week, web pages every 5 minutes, and also tells your phone. Pages behind a sign-in don't work.
+- **Protocols and names.** Every mode is also a protocol: "initiate study protocol". And "call me boss", if you like.
 - **Table booking.** "Book a table for four at Olive Bistro on Saturday at 8." It fills in the form on
   known booking sites (OpenTable, Zomato, EazyDiner and others) and asks before the final button. If
   there is no such page, it offers to phone the place. Afterwards it offers a calendar entry.
@@ -314,6 +321,8 @@ set `ULTRON_PILOT_MODEL` to use a stronger one just for this.
 | `ultron/playing.py` | Music and charging for the island |
 | `ultron/files.py` | The index of your documents |
 | `ultron/notice.py` | Speaking up by itself |
+| `ultron/status.py` | The briefing, the check-up of the computer and early warnings |
+| `ultron/lookout.py` | Keeping watch on a program, a download or a web page |
 | `ultron/ideas.py` | Its own ideas, its principles, and what it may never offer |
 | `ultron/telegram.py` | Your phone |
 | `ultron/apps.py` | Connected apps (MCP) |
@@ -359,6 +368,7 @@ To build one yourself, in `shell`: `npm run bundle && npm run dist`, on the syst
 - When Ultron talks on the phone, speech is turned to text on your computer; the text goes to your AI model
   and is saved in `~/.ultron/ultron.db`. No sound is recorded. Calls between you and the provider are not
   encrypted. Your name and number are given to restaurants you book.
+- The briefing and the check-up are made on your computer, without the AI. A page it watches is read straight from the website; its words are never spoken or sent to the AI.
 - Calendar entries and the start of unread emails also go to your AI model when you ask about them.
 - After a web search, an email, a file, a connected app or anything read on screen, anything that would change something also needs your click, so a stranger's text
   can't make Ultron act.

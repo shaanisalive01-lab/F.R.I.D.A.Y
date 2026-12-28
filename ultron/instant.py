@@ -96,6 +96,21 @@ RULES: list[tuple[str, Any]] = [
     (r"(?:forget|delete|clear) (?:our|this|the|my) (?:chat|chats|conversations?|chat history|history)", _voice("forget_chat")),
     (r"stop listening|mute (?:yourself|the mic(?:rophone)?|my mic(?:rophone)?)|(?:turn|switch) (?:off )?(?:the |your )?mic(?:rophone)?(?: off)?", _voice("mute")),
     (r"(?:start|resume) listening|unmute (?:yourself|the mic(?:rophone)?|my mic(?:rophone)?)|(?:turn|switch) (?:on )?(?:the |your )?mic(?:rophone)?(?: on)?", _voice("unmute")),
+    (r"good morning|brief me|(?:give me |what's |what is )?(?:the |a |my )?(?:(?:status|situation|morning|daily)[ -](?:report|update)|(?:morning |daily )?briefing)|"
+     r"what did i miss|catch me up|what(?:'s| is) (?:my|the) (?:status|situation)", lambda m: ("briefing", {})),
+    (r"(?:run|do|start) (?:a |the |full )*(?:diagnostics?|system check|check-?up)(?: on (?:my |the |this )?(?:pc|computer|laptop|system|mac))?|"
+     r"(?:how(?:'s| is)|check(?: on)?) (?:my |the |this )?(?:pc|computer|laptop|system|mac)(?: doing| running| feeling)?|system status|why is (?:my |the |this )?(?:pc|computer|laptop|mac) (?:so )?slow",
+     lambda m: ("diagnose", {})),
+    (r"(?:from now on,? )?(?:you can |please )?call me (boss|sir|ma'?am|madam|captain|chief|doctor|professor|master)(?: from now on)?|from now on,? (?:you can |please )?call me ([\w'-]{2,20})|call me ([\w'-]{2,20}) from now on",
+     lambda m: ("set_call_me", {"name": m[1] or m[2] or m[3]})),
+    (r"(?:my city is|set my city to|my home city is) ([\w' .-]{2,40})", lambda m: ("set_city", {"city": m[1]})),
+    (r"(?:tell me|let me know|say so|notify me) when (?:my |the |this |that )?downloads? (?:is|are|has|have) (?:done|finished|complete[d]?|ready)|(?:watch|keep an eye on) (?:my |the |this )?downloads?",
+     lambda m: ("keep_watch", {"kind": "download"})),
+    (r"(?:watch|keep (?:an eye|watch) on) (?:this|the) (?:web ?)?(?:page|site|website)(?: for me)?|(?:tell me|let me know) when (?:this|the) (?:web ?)?(?:page|site) changes",
+     lambda m: ("keep_watch", {"kind": "page"})),
+    (r"(?:watch|keep (?:an eye|watch) on) ((?:https?://)?[\w-]+(?:\.[\w-]+)+(?:/\S*)?)", lambda m: ("keep_watch", {"kind": "page", "target": m[1]})),
+    (r"what are you (?:watching|keeping an eye on)", lambda m: ("list_watches", {})),
+    (r"stop watching(?: (?:it|that|everything|all(?: of (?:it|them))?))?", lambda m: ("stop_watching", {})),
     (r"(?:have|use|get) (?:a mind of your own|your own mind|your own ideas)|think for yourself|(?:tell me|share|start having|turn on) your (?:own )?ideas", _voice("ideas")),
     (r"stop (?:thinking for yourself|having (?:your own )?ideas|(?:telling me|sharing) your (?:own )?ideas)|(?:turn off|keep) your (?:own )?ideas(?: to yourself)?", _voice("no_ideas")),
     (r"((?:double[- ]?|right[- ]?)?click (?:on )?.{1,60})", lambda m: ("control_screen", {"task": m[1]})),
@@ -157,7 +172,7 @@ def match(said: str) -> str | tuple[str, dict[str, Any]] | None:
 def _routine(text: str) -> tuple[str, dict[str, Any]] | None:
     from ultron import routines
 
-    name = re.sub(r"^(?:start|run|activate|begin|do|turn on|switch to|time for) ", "", text, flags=re.I)
+    name = re.sub(r"^(?:start|run|activate|initiate|engage|begin|do|turn on|switch to|time for) (?:the )?", "", text, flags=re.I)
     found = routines.find(text) or routines.find(name)
     return ("run_routine", {"name": found["name"]}) if found else None
 

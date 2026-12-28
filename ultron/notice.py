@@ -1,5 +1,5 @@
 """Speaks up by itself when something useful comes up: a meeting about to start, a nearly empty
-battery, or a routine you usually start around now. At most one every ten minutes, never while
+battery, a disk or memory that is almost full, or a routine you usually start around now. At most one every ten minutes, never while
 you are busy with it, and it drops an idea you keep turning down."""
 
 from __future__ import annotations
@@ -120,8 +120,10 @@ async def watch(brain: Any, allowed: Callable[[], bool]) -> None:
 
 
 async def once(brain: Any, said: Said, last: float) -> float:
+    from ultron import status
+
     now = datetime.now().astimezone()
-    for look in (lambda: meeting(now, said), lambda: battery(now), lambda: usual(now)):
+    for look in (lambda: meeting(now, said), lambda: battery(now), lambda: status.strain(now), lambda: usual(now)):
         try:
             idea = await asyncio.to_thread(look)
         except Exception as exc:  # e.g. no internet for the calendar: the others still count

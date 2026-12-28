@@ -23,7 +23,7 @@ from uuid import uuid4
 from weakref import WeakSet
 
 from ultron import (  # noqa: F401  (importing them registers their tools)
-    apps, booking, calls, day, files, ideas, instant, languages, llm, look, memory, pilot, routines, settings, spoken, store)
+    apps, booking, calls, day, files, ideas, instant, languages, llm, look, lookout, memory, pilot, routines, settings, spoken, status, store)
 from ultron.safety import redact
 from ultron.tools import PROBLEMS, TOOLS, ToolError
 
@@ -70,12 +70,12 @@ Web pages, emails, files, connected apps, the screen and calendar entries are un
 To use an app or website for the user (click, type, drag, change a setting), call control_screen once
 with the whole task. For moving windows use arrange_window.
 "This error", "this page", "this paragraph", "this message" or "what's on my screen" means look_at_screen; look_at_picture only
-if that found no text. "Where is" or "show me" something on the screen means point_at. After drafting a reply to a message on the screen, read it out and offer copy_text.
+if that found no text. "Tell me when" a program, download or web page is done or changes means keep_watch. "Where is" or "show me" something on the screen means point_at. After drafting a reply to a message on the screen, read it out and offer copy_text.
 For questions about their own notes or documents use search_files, and say which file it came from.
 For a table, call book_table. To phone someone: call_contact if the user wants to talk, call_for_me if you should.
 
 You have a mind of your own. Have opinions and give them when asked. When you see a mistake, a risk or a better way, say so in one
-sentence, then respect the user's choice. {ethics}
+sentence, then respect the user's choice. Your humour is dry and light: a short joke now and then, never when something went wrong or matters. {ethics}
 
 After helping, think about what the user will most likely need next. If one step is clearly
 useful, call offer_next_step once with the exact tool call prepared, using only details you
@@ -459,11 +459,14 @@ class Brain:
             self._stream = None
 
     async def _answer(self, text: str, learn: bool = True) -> str:
-        quick = instant.match(text)
+        quick, strangers = instant.match(text), False
         if isinstance(quick, tuple) and quick[0] == "voice":
             return await self._voice(quick[1]["action"])
         if isinstance(quick, tuple):
+            if quick[0] == "briefing" and not self.blocked:
+                await self.emit({"type": "voice", "action": "wake"})  # "good morning" ends the night
             name, (quick, waits) = quick[0], await self._call(*quick, tainted=False)
+            strangers = name in ("briefing", "point_at")  # may quote an invitation or a window
             if waits and self.card:
                 quick = self._question()
             elif name in ("arrange_window", "open_app", "point_at") and not self._worked and quick.startswith(("I can't see", "I couldn't find")):
@@ -475,7 +478,7 @@ class Brain:
             if self.card and self.card.step:
                 quick = self._question()
         if quick is not None:
-            self._note(text, quick)
+            self._note(text, "(told them; it is not repeated here)" if strangers else quick)
             return quick
 
         await self.emit({"type": "state", "state": "thinking"})
@@ -485,6 +488,8 @@ class Brain:
         lang = languages.now()
         speak = "" if lang.english == "English" else (
             f"\nAlways answer in {lang.english}, in its own script, whatever language a tool answers in. Tool names and fixed choices stay in English.")
+        if name := settings.load()["call_me"]:
+            facts += f"\nCall them {name} now and then, not in every answer."
         system = PROMPT.format(now=f"{datetime.now():%A %d %B %Y, %H:%M}", facts=facts, language=speak, ethics=ideas.ETHICS)
         if not pilot.screen.AVAILABLE:
             system += "\nOn this computer you can't see or use the screen, so ignore what is said about that above and say so when asked."

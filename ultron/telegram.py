@@ -80,7 +80,7 @@ class Link:
 
     def heard(self, event: dict[str, Any]) -> None:
         """Reminders and finished calls also go to the phone."""
-        if event.get("type") == "alert" and event.get("title") in ("Reminder", "Time's up", "Call finished") and self.chat:
+        if event.get("type") == "alert" and event.get("title") in ("Reminder", "Time's up", "Call finished", "Keeping watch") and self.chat:
             self._later(self.send(self.chat, f"{event['title']}: {event['text']}"))
 
     def _later(self, coro: Any) -> None:
