@@ -827,7 +827,8 @@ def words(png: bytes) -> list[list[tuple[str, float, float, float, float]]]:
     codes = {"en": "eng", "hi": "hin", "es": "spa", "fr": "fra", "de": "deu", "pt": "por"}
     have = subprocess.run(["tesseract", "--list-langs"], capture_output=True, text=True, timeout=10, env=clean_env()).stdout.split()
     use = "+".join(c for c in dict.fromkeys((codes[languages.code()], "eng")) if c in have)
-    done = subprocess.run(["tesseract", "-", "-", *(["-l", use] if use else []), "--psm", "11", "tsv"], input=png, capture_output=True, timeout=30, env=clean_env())
+    done = subprocess.run(["tesseract", "-", "-", *(["-l", use] if use else []), "--psm", "11", "tsv"], input=png, capture_output=True, timeout=30,
+                          env={**clean_env(), "OMP_THREAD_LIMIT": "1"})  # with more, it nearly stands still on a busy computer
     return [[(w, *(n / larger for n in place)) for w, *place in line] for line in tsv(done.stdout.decode("utf-8", "replace"))]  # type: ignore[misc]
 
 
