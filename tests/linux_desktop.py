@@ -53,6 +53,13 @@ def try_app(version: str) -> None:
         win = run(lambda: desk.find("test form"))
         items, text = run(lambda: desk.items(win)), run(lambda: desk.read(win))
         print(f"GTK {version}, {type(desk).__mro__[1].__name__}: {[(i.kind, i.name[:20]) for i in items]}")
+        if "due on Thursday" not in text:  # an old GTK 4 tells next to nothing: what you get then is what the picture says
+            assert not items and version == "4.0", (text, items)
+            if linux.wayland():
+                print("  this app can't be read on Wayland")
+                return
+            text = look.look_at_screen()
+            print("  read from the picture")
         assert "due on Thursday" in text and "hunter2" not in text + str(run(lambda: desk.boxes(win)))
         places = bool(items)
         if not places:  # an older GTK 4 doesn't say where anything is: then it goes by the picture, which only X11 gives
