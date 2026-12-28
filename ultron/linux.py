@@ -222,7 +222,7 @@ class Eyes:
     def __init__(self) -> None:
         self.reader = Reader()
 
-    def _inside(self, win: Any) -> list[Node]:
+    def _inside(self, win: Any, reading: bool = False) -> list[Node]:
         raise NotImplementedError
 
     def items(self, win: Any, texts: int = 40) -> list[Any]:
@@ -243,7 +243,7 @@ class Eyes:
     def read(self, win: Any, limit: int = 12000) -> str:
         from ultron.screen import join_text
 
-        nodes = [n for n in _sorted(self._inside(win)) if not n.secret]
+        nodes = [n for n in _sorted(self._inside(win, reading=True)) if not n.secret]
         texts = [t.replace("\ufffc", " ").strip() for t in self.reader.texts(nodes, limit)]
         seen = dict.fromkeys(line for n, t in zip(nodes, texts) if (line := t or n.name.strip()))
         whole = []  # without what a larger part already said
@@ -494,7 +494,7 @@ class X11(Eyes):
 
     # -- reading --
 
-    def _inside(self, win: Any) -> list[Node]:
+    def _inside(self, win: Any, reading: bool = False) -> list[Node]:
         w, box = self._w(win.hwnd), self.rect(win.hwnd)
         pid = self._pid(w)
         tops = [n for _, n in self.reader.tops(pid)] if pid else []
@@ -509,7 +509,7 @@ class X11(Eyes):
         tops = self.reader.nodes([main.ref], 1)
         nodes = self.reader.walk(tops, 1)
         if in_one_heap(nodes):
-            return []  # then the picture of the window has to do
+            return nodes if reading else []  # then the picture of the window has to do
         gl, gr, gt, _gb = self._prop(w, "_GTK_FRAME_EXTENTS") or (0, 0, 0, 0)
         own = tops[0].rect if tops else (0, 0, 0, 0)
         inner = own[:2] == (0, 0) and abs(own[2] - (box[2] - box[0])) < 3  # GTK 4 counts from inside the shadow it draws, others from outside
@@ -698,7 +698,7 @@ class Wayland(Eyes):
     def busy_screen(self) -> bool:
         return False
 
-    def _inside(self, win: Any) -> list[Node]:
+    def _inside(self, win: Any, reading: bool = False) -> list[Node]:
         top = self.seen.get(win.hwnd)
         if not top or top.name != win.title:
             self.windows()
@@ -707,7 +707,8 @@ class Wayland(Eyes):
             return []
         self.last = self.reader.walk(self.reader.nodes([top.ref], 1), 1)  # places are counted from the window's own corner
         if in_one_heap(self.last):
-            self.last = []
+            nodes, self.last = self.last, []
+            return nodes if reading else []
         return self.last
 
     def picture(self, win: Any, widest: int = 1600) -> bytes:

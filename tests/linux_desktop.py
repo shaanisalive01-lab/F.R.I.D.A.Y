@@ -54,7 +54,14 @@ def try_app(version: str) -> None:
         items, text = run(lambda: desk.items(win)), run(lambda: desk.read(win))
         print(f"GTK {version}, {type(desk).__mro__[1].__name__}: {[(i.kind, i.name[:20]) for i in items]}")
         assert "due on Thursday" in text and "hunter2" not in text + str(run(lambda: desk.boxes(win)))
-        assert [i.password for i in items if i.kind == "textbox"] == [False, True]
+        places = bool(items)
+        if not places:  # an older GTK 4 doesn't say where anything is: then it goes by the picture, which only X11 gives
+            print("  no places, so it goes by the picture")
+            assert version == "4.0"
+            if linux.wayland():
+                return
+        else:
+            assert [i.password for i in items if i.kind == "textbox"] == [False, True]
         out = ask("click Export")[1]
         assert out.kind == "done", out
         time.sleep(0.3)
@@ -64,6 +71,8 @@ def try_app(version: str) -> None:
         job, out = ask("", out.step, job)
         time.sleep(0.3)
         assert out.kind == "done" and "clicked Delete everything" in log.read_text()
+        if not places:
+            return
         box = next(i for i in run(lambda: desk.items(win)) if i.kind == "textbox")
         run(lambda: desk.click(box.middle))
         time.sleep(0.2)

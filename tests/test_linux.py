@@ -40,7 +40,7 @@ class Eyes(linux.Eyes):
     def find(self, _name=""):
         return Window(1, "Form", "form")
 
-    def _inside(self, _win):
+    def _inside(self, _win, reading=False):
         return self.nodes
 
 
@@ -100,6 +100,7 @@ def test_other_programs_get_their_own_libraries(monkeypatch):
     assert system.clean_env()["LD_LIBRARY_PATH"] == "/opt/mine" and system.clean_env()["PATH"] == "/usr/bin"
 
 
+@pytest.mark.skipif(screen.WINDOWS, reason="file addresses look different there")
 def test_the_song_on_linux(monkeypatch, tmp_path):
     cover = tmp_path / "a b.png"
     cover.write_bytes(b"\x89PNG\r\n")
