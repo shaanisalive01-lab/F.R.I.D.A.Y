@@ -340,7 +340,8 @@ const on = {
   level: ({ value }) => (swell(value), [...el.wave.children]).forEach((bar, i) => {
     bar.style.scale = `1 ${Math.max(.15, Math.min(1, value * [1.2, 2, 2.6, 1.8, 1.1][i] * (.7 + Math.random() * .6)))}`;
   }),
-  driving: ({ text, step }) => {
+  driving: ({ text, step, esc }) => {
+    if (text) el.halt.textContent = esc === false ? 'Say stop to stop' : 'Esc twice stops';
     if (text && !s.driving) drivingSince = Date.now();
     drivingStep = step || 1;
     if (text) window.shell?.hover(false); // Ultron's own clicks must go through the island

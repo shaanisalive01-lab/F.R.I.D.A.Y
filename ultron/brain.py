@@ -30,7 +30,7 @@ from ultron.tools import PROBLEMS, TOOLS, ToolError
 log = logging.getLogger(__name__)
 
 ROUNDS = 6
-NEEDS_WINDOWS = {"control_screen", "arrange_window", "look_at_screen", "look_at_picture", "point_at"}  # no eyes and hands on other systems yet
+NEEDS_SCREEN = {"control_screen", "arrange_window", "look_at_screen", "look_at_picture", "point_at"}  # not every system has eyes and hands yet
 CARD_SECONDS = 120
 YES = re.compile(r"\W*((ultron|yes|yeah|yep|sure|ok|okay|go ahead|do it|send( it| that)?|open it|please( do)?|and|haan)\W*)+", re.I)
 NO = re.compile(r"\W*(no|nope|cancel|stop|don'?t|not now|no thanks|never ?mind|nahi)\W*", re.I)
@@ -428,7 +428,7 @@ class Brain:
 
     def _tools_for(self, asked: str) -> list[Any]:
         """Not every tool every time: a small model gets lost in a long list."""
-        out = set() if pilot.screen.AVAILABLE else NEEDS_WINDOWS
+        out = set() if pilot.screen.AVAILABLE else NEEDS_SCREEN
         own = [t for t in list(TOOLS.values()) if not t.app and t.name not in self.blocked and t.name not in out and
                (not t.when or languages.code() != "en" or re.search(t.when, asked, re.I))]
         return own + apps.relevant(asked)

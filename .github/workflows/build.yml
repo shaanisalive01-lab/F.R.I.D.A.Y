@@ -59,7 +59,7 @@ jobs:
         run: test "v$(node -p "require('./shell/package.json').version")" = "$GITHUB_REF_NAME"
       - name: The sound library
         if: runner.os == 'Linux'
-        run: sudo apt-get update -q && sudo apt-get install -qy libportaudio2 xvfb
+        run: sudo apt-get update -q && sudo apt-get install -qy libportaudio2 xvfb openbox xterm sway dbus-x11 at-spi2-core tesseract-ocr python3-gi gir1.2-gtk-3.0 gir1.2-gtk-4.0
       - name: Pack the backend
         run: uv run --no-project --python 3.13 shell/bundle.py ${{ matrix.system }}
       - name: Its parts load
@@ -70,6 +70,15 @@ jobs:
       - name: Make the installer
         working-directory: shell
         run: npm ci && npx electron-builder ${{ matrix.flags }} --publish never
+      - name: It can use a Linux desktop, the older kind (X11) and the newer (Wayland)
+        if: runner.os == 'Linux'
+        run: |
+          export PY="$PWD/shell/build/backend/python/bin/python3 -I -X utf8 $PWD/tests/linux_desktop.py"
+          xvfb-run -a -s "-screen 0 1280x800x24" dbus-run-session -- sh -c 'openbox & sleep 1; $PY'
+          export XDG_RUNTIME_DIR="$RUNNER_TEMP/run"; mkdir -p -m 700 "$XDG_RUNTIME_DIR"
+          echo "exec sh -c '$PY > $RUNNER_TEMP/wayland.log 2>&1; swaymsg exit'" > "$RUNNER_TEMP/sway.conf"
+          WLR_BACKENDS=headless WLR_LIBINPUT_NO_DEVICES=1 WLR_RENDERER=pixman XDG_SESSION_TYPE=wayland timeout 90 dbus-run-session -- sway -c "$RUNNER_TEMP/sway.conf" || true
+          cat "$RUNNER_TEMP/wayland.log"; grep "All good" "$RUNNER_TEMP/wayland.log"
       - name: It speaks and understands
         run: ULTRON_HOME="$RUNNER_TEMP/ultron-home" shell/build/backend/python/${{ matrix.python }} -I -X utf8 tests/speak_and_hear.py
       - name: The finished app starts

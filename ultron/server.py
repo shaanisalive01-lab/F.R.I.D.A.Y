@@ -95,7 +95,7 @@ def create_app(voice: bool = False, voice_problem: str = "") -> FastAPI:
             hub.listeners.append(link.heard)
             jobs.append(asyncio.create_task(link.run()))
         threading.Thread(target=files.keep_fresh, daemon=True, name="files").start()
-        if screen.AVAILABLE:
+        if screen.WINDOWS:
             jobs.append(asyncio.create_task(calls.watch_ringing(brain, helping)))
         ears = None
         if voice:
@@ -142,7 +142,7 @@ def create_app(voice: bool = False, voice_problem: str = "") -> FastAPI:
             from ultron.voice import _mics
 
             mics = [name for _, name in _mics()]
-        return {**settings.load(), "screen_available": screen.AVAILABLE, "calls_available": screen.AVAILABLE or calls.line is not None, "voice": models.voice_name(), "available": ears is not None, "asleep": bool(ears and ears.asleep), "status": (hub.voice_status or {}).get("text") or "Listening for \"Ultron\"",
+        return {**settings.load(), "screen_available": screen.AVAILABLE, "whatsapp_available": screen.WINDOWS, "calls_available": screen.WINDOWS or calls.line is not None, "voice": models.voice_name(), "available": ears is not None, "asleep": bool(ears and ears.asleep), "status": (hub.voice_status or {}).get("text") or "Listening for \"Ultron\"",
                 "mics": mics, "voices": {n: v[0] for n, v in models.voices().items()}, "male": sorted(models.MALE),
                 "languages": {k: v.name for k, v in languages.ALL.items()}, "language": languages.code(),
                 # Not while it is still counting: every change rebuilds the menu, which closes it.

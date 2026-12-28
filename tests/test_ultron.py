@@ -17,6 +17,7 @@ from ultron.safety import HIDDEN, redact
 @pytest.fixture(autouse=True)
 def home(tmp_path, monkeypatch):
     monkeypatch.setattr(config, "HOME", tmp_path)
+    monkeypatch.setattr(tools.screen, "AVAILABLE", tools.screen.WINDOWS)
     opened = []
     monkeypatch.setattr(tools.webbrowser, "open", opened.append)
     return opened
@@ -799,7 +800,8 @@ def test_moving_windows_needs_no_model(said, args):
     assert instant.match(said) == ("arrange_window", args)
 
 
-def test_finding_the_window_people_mean():
+def test_finding_the_window_people_mean(monkeypatch):
+    monkeypatch.setattr(screen, "ALIASES", screen.ON_WINDOWS)
     wins = [Window(1, "Inbox - Gmail - Google Chrome", "chrome"), Window(2, "notes.txt - Notepad", "notepad"), Window(3, "main.py - Visual Studio Code", "code"),
             Window(4, "Downloads", "explorer")]
     got = {n: getattr(screen.best_window(wins, n), "hwnd", None) for n in ("chrome", "vs code", "gmail", "file explorer", "my notepad window", "note pad", "zoom")}

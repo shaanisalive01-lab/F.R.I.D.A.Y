@@ -14,7 +14,7 @@ from concurrent.futures import ThreadPoolExecutor
 
 import httpx
 
-from ultron import config, screen, settings
+from ultron import config, linux, screen, settings
 from ultron.system import CantDo
 from ultron.tools import ToolError, tool
 
@@ -65,7 +65,13 @@ Word = tuple[str, float, float, float, float]  # the word; left, top, width, hei
 
 
 def _words(png: bytes) -> list[list[Word]]:
-    """The lines in a picture, by the reader that is part of Windows. The picture never leaves this computer."""
+    """The lines in a picture, by the reader that is part of Windows, or Tesseract on Linux. The picture never leaves this computer."""
+    if sys.platform.startswith("linux"):
+        try:
+            return linux.words(png)
+        except (OSError, subprocess.SubprocessError):
+            log.info("Tesseract couldn't read the picture", exc_info=True)
+            return []
     if sys.platform != "win32":
         return []
 
@@ -228,7 +234,7 @@ def look_at_picture(question: str, app: str = "") -> str:
     if seen:
         return seen
     if text := read_picture(png):  # nobody could look at it, but Windows can still read the words in it
-        return f"The text in the picture, read by Windows. What the picture shows besides text is unknown:\n{text}"
+        return f"The text in the picture, read on this computer. What the picture shows besides text is unknown:\n{text}"
     raise ToolError("I took the picture, but there is no text in it and nobody to look at it for me. "
                     "Add a Gemini key in the AI tab: it is free and can see pictures."
                     if m.local else f"I took the picture, but {m.host} couldn't look at it just now, and there is no text in it. Try again in a minute.")
@@ -236,12 +242,14 @@ def look_at_picture(question: str, app: str = "") -> str:
 
 @tool("Put text on the clipboard so the user can paste it, e.g. a reply you drafted.", {"text": "string"}, effect=True)
 def copy_text(text: str) -> str:
+    if sys.platform.startswith("linux"):
+        if not linux.copy(text):
+            raise ToolError("I couldn't reach the clipboard.")
+        return "Copied. Press Control V to paste it."
     if sys.platform == "win32":
         cmd, data, extra = ["clip.exe"], text.encode("utf-16"), {"creationflags": 0x08000000}
-    elif sys.platform == "darwin":
-        cmd, data, extra = ["pbcopy"], text.encode(), {}
     else:
-        cmd, data, extra = ["xclip", "-selection", "clipboard"], text.encode(), {}
+        cmd, data, extra = ["pbcopy"], text.encode(), {}
     try:
         subprocess.run(cmd, input=data, check=True, timeout=5, **extra)
     except (OSError, subprocess.SubprocessError):

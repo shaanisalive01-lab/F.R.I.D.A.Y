@@ -35,7 +35,12 @@ OUTBOUND = re.compile(r"\b(send|post|publish|submit|reply|tweet|comment|pay|buy|
 CHAT = re.compile(r"message|comment|reply|chat|compose|caption|write", re.I)
 SEARCH = re.compile(r"search|address|find|filter|url|go to|look up", re.I)
 OFF_LIMITS = {"cmd", "powershell", "pwsh", "windowsterminal", "conhost", "openconsole", "wt", "wsl", "regedit", "mmc", "1password",
-              "bitwarden", "keepass", "keepassxc", "lastpass", "dashlane", "credentialuibroker", "consent"}
+              "bitwarden", "keepass", "keepassxc", "lastpass", "dashlane", "credentialuibroker", "consent",
+              # the same on Linux, with the windows that ask for your own password
+              "terminal", "console", "gnome-terminal", "gnome-terminal-", "gnome-terminal-server", "gnome-terminal-s", "ptyxis", "kgx", "konsole", "xterm", "uxterm", "urxvt", "rxvt",
+              "kitty", "alacritty", "foot", "footclient", "tilix", "terminator", "xfce4-terminal", "mate-terminal", "lxterminal", "qterminal", "wezterm", "wezterm-gui",
+              "ghostty", "guake", "yakuake", "st", "st-256color", "seahorse", "kwalletmanager5", "kwalletmanager", "secrets", "gcr-prompter", "pinentry", "pinentry-gtk-2",
+              "pinentry-gnome3", "pinentry-qt", "polkit-gnome-authentication-agent-1", "polkit-kde-authentication-agent-1", "lxpolkit", "mate-polkit", "ksshaskpass"}
 OFF_TITLE = re.compile(r"\b(?:net ?banking|online banking|bank(?:ing)?|password manager|1password|bitwarden|wallet)\b|^Run$", re.I)
 KEYS = {
     "enter", "tab", "shift+tab", "esc", "space", "backspace", "delete", "home", "end", "pageup", "pagedown", "left", "right", "up",
@@ -46,7 +51,7 @@ RISKY_KEYS = {"delete", "alt+f4", "ctrl+w", "ctrl+d"}
 LAUNCHERS = {"searchhost", "searchapp", "startmenuexperiencehost"}
 BIN = re.compile(r"recycle|trash|\bbin\b", re.I)
 
-PROMPT = """You operate the user's Windows PC. Each turn you get the task, the steps already done and
+PROMPT = """You operate the user's computer. Each turn you get the task, the steps already done and
 what the window in front shows: its controls, numbered. Call tools for the next step or steps you can
 do on this exact screen. After anything that changes the screen, stop: you then get the new screen.
 
@@ -207,14 +212,19 @@ def needs_yes(step: Step, items: list[Item], focus: Item | None, booking: bool =
 class Pilot:
     def __init__(self, emit: Callable[[dict[str, Any]], Awaitable[None]], cut: Callable[[], bool]):
         self.emit, self.cut = emit, cut
+        self.esc = True  # whether Esc twice stops it here
         self.window = ""  # an app just opened: look at that one next
 
     async def _on(self, fn: Any, *args: Any) -> Any:
         return await asyncio.get_running_loop().run_in_executor(screen.THREAD, lambda: fn(*args))
 
+    async def _show(self, job: Job, text: str) -> None:
+        await self.emit({"type": "driving", "text": text, "step": len(job.done) + 1, "esc": self.esc})
+
     async def run(self, job: Job, approved: Step | None = None) -> Outcome:
         try:
             desk = await self._on(screen.desktop)
+            self.esc = getattr(desk, "ESC", True)
             with await self._on(Watch, desk) as watch:
                 try:
                     return await self._loop(desk, watch, job, approved)
@@ -240,7 +250,7 @@ class Pilot:
             job.looks += 1
             if self.cut() or watch.why:
                 return Outcome("stopped", watch.why or "Stopped.")
-            await self.emit({"type": "driving", "text": "Looking", "step": len(job.done) + 1})
+            await self._show(job, "Looking")
             win, items = await self._look(desk)
             if job.looks == 1 and not approved:
                 mouse = screen.under(items, await self._on(desk.pointer))
@@ -341,7 +351,7 @@ class Pilot:
 
     async def _do(self, desk: Any, watch: Watch, job: Job, step: Step) -> bool:
         """One checked step. Returns whether the screen has to be read again."""
-        await self.emit({"type": "driving", "text": step.label, "step": len(job.done) + 1})
+        await self._show(job, step.label)
         act = lambda fn, *a: self._on(watch.act, fn, *a)  # noqa: E731
         if step.name == "click":
             await act(desk.click, step.target.middle, bool(step.args.get("double")), bool(step.args.get("right")))

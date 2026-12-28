@@ -1,16 +1,17 @@
-"""What's playing and whether you're charging, for the island. Windows only; anything that
+"""What's playing and whether you're charging, for the island, on Windows and Linux. Anything that
 goes wrong here just means the island doesn't show it."""
 
 from __future__ import annotations
 
 import asyncio
 import base64
+import importlib.util
 import logging
 import sys
 from collections.abc import Awaitable, Callable
 from typing import Any
 
-from ultron import notice, settings
+from ultron import linux, notice, settings
 
 log = logging.getLogger(__name__)
 BIGGEST_ART = 400_000
@@ -63,6 +64,24 @@ class Music:
                 "position": line.position.total_seconds(), "length": line.end_time.total_seconds()}
 
 
+class LinuxMusic:
+    """What any player, or a browser, tells the desktop it is playing."""
+
+    def __init__(self) -> None:
+        self.players = linux.Players()
+        self.cover, self.shown = "", ""
+
+    async def now(self) -> dict[str, Any] | None:
+        song = await asyncio.to_thread(self.players.now)
+        if song and song["art"] != self.cover:
+            self.cover, self.shown = song["art"], ""
+            try:
+                self.shown = await asyncio.to_thread(linux.art, self.cover, BIGGEST_ART)
+            except Exception:
+                log.debug("No cover", exc_info=True)
+        return song and {**song, "art": self.shown}
+
+
 def changed(old: dict[str, Any] | None, new: dict[str, Any] | None) -> bool:
     """The island counts the seconds itself; only tell it when something else happens."""
     if not old or not new:
@@ -71,9 +90,10 @@ def changed(old: dict[str, Any] | None, new: dict[str, Any] | None) -> bool:
 
 
 async def watch(emit: Callable[[dict[str, Any]], Awaitable[None]], allowed: Callable[[], bool], music: Any = None) -> None:
-    if sys.platform != "win32" and not music:
+    if not music and not (sys.platform == "win32" or sys.platform.startswith("linux") and importlib.util.find_spec("jeepney")):
         return
-    music, shown, plugged, broken = music or Music(), None, None, 0
+    music = music or (Music() if sys.platform == "win32" else LinuxMusic())
+    shown, plugged, broken = None, None, 0
     while True:
         try:
             power = notice.power()

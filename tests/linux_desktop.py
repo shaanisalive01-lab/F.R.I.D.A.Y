@@ -1,0 +1,115 @@
+"""Tries Ultron's eyes and hands on a real Linux desktop, with the Python inside the finished app:
+
+    xvfb-run -a dbus-run-session -- sh -c 'openbox & sleep 1; python tests/linux_desktop.py'
+
+On Wayland it checks the smaller set that is possible there. Needs a window manager, GTK for the system's Python and Tesseract."""
+
+import asyncio
+import os
+import shutil
+import subprocess
+import sys
+import tempfile
+import time
+from pathlib import Path
+
+os.environ["ULTRON_HOME"] = tempfile.mkdtemp()
+from ultron import linux, look, pilot, screen, spoken  # noqa: E402, F401
+from ultron.system import CantDo  # noqa: E402
+
+HERE = Path(__file__).parent
+PYTHON = next(p for p in ("/usr/bin/python3", *sorted(map(str, Path("/usr/bin").glob("python3.1?")))) if shutil.which(p) and
+              subprocess.run([p, "-c", "import gi"], capture_output=True).returncode == 0)
+run = lambda f: screen.THREAD.submit(f).result()  # noqa: E731
+
+
+def ask(task: str, approved=None, job=None):
+    """The real rules, without any AI: a clear click doesn't need one."""
+    async def emit(_e): pass
+    job = job or pilot.Job(task)
+    return job, asyncio.run(pilot.Pilot(emit, lambda: False).run(job, approved))
+
+
+def refused(fn) -> bool:
+    try:
+        fn()
+    except CantDo as exc:
+        print("  as it should:", exc)
+        return True
+    return False
+
+
+def try_app(version: str) -> None:
+    log = Path(os.environ["ULTRON_HOME"], f"log{version}")
+    log.touch()
+    app = subprocess.Popen([PYTHON, str(HERE / "linux_app.py"), version, str(log)], stderr=subprocess.DEVNULL)
+    try:
+        desk = run(screen.desktop)
+        for _ in range(40):
+            time.sleep(0.25)
+            if any(w.title == "Test form" for w in run(desk.windows)):
+                break
+        time.sleep(0.7)
+        win = run(lambda: desk.find("test form"))
+        items, text = run(lambda: desk.items(win)), run(lambda: desk.read(win))
+        print(f"GTK {version}, {type(desk).__mro__[1].__name__}: {[(i.kind, i.name[:20]) for i in items]}")
+        assert "due on Thursday" in text and "hunter2" not in text + str(run(lambda: desk.boxes(win)))
+        assert [i.password for i in items if i.kind == "textbox"] == [False, True]
+        out = ask("click Export")[1]
+        assert out.kind == "done", out
+        time.sleep(0.3)
+        assert "clicked Export" in log.read_text()
+        job, out = ask("click Delete everything")
+        assert out.kind == "ask" and "Delete" not in log.read_text(), "A risky button must wait for a yes"
+        job, out = ask("", out.step, job)
+        time.sleep(0.3)
+        assert out.kind == "done" and "clicked Delete everything" in log.read_text()
+        box = next(i for i in run(lambda: desk.items(win)) if i.kind == "textbox")
+        run(lambda: desk.click(box.middle))
+        time.sleep(0.2)
+        run(lambda: desk.type("Übung नमस्ते 5€!"))
+        time.sleep(0.4)
+        assert "text Übung नमस्ते 5€!" in log.read_text(), log.read_text()[-200:]
+        if linux.wayland():
+            assert refused(lambda: run(lambda: desk.place(win, "left"))) and refused(lambda: run(lambda: desk.press("enter")))
+            return
+        x11(desk, win)
+        run(lambda: desk.close(win))
+        app.wait(5)
+    finally:
+        app.kill()
+
+
+def x11(desk, win) -> None:
+    before = run(lambda: desk.rect(win.hwnd))
+    run(lambda: desk.place(win, "left"))
+    time.sleep(0.4)
+    l, _t, r, _b = run(lambda: desk.rect(win.hwnd))
+    wide = run(desk._screens)[0]
+    assert (l, r) != (before[0], before[2]) and abs(l - wide[0]) < 5 and abs(r - (wide[0] + wide[2]) / 2) < 8, (l, r, wide)
+    seen = look.read_picture(run(lambda: desk.picture(win)))
+    assert "Export" in seen and "hunter2" not in seen, seen
+    assert "Export" in look.point_at("export")
+    at = next(i for i in run(lambda: desk.items(win)) if i.name == "Export")
+    x, y = desk.pointer()
+    assert at.rect[0] <= x <= at.rect[2] and at.rect[1] <= y <= at.rect[3]
+    drawn = look.add_seen(desk, win, [])  # an app that doesn't describe itself
+    place = next(i for i in drawn if "Export" in i.name).middle
+    assert at.rect[1] <= place[1] <= at.rect[3], (place, at.rect)
+    run(lambda: desk.place(win, "minimize"))
+    time.sleep(0.4)
+    assert run(lambda: desk._hidden(win.hwnd))
+    run(lambda: desk.focus(win))
+    assert run(lambda: desk.find("")).title == "Test form" and not desk.busy_screen()
+    if shutil.which("xterm"):
+        term = subprocess.Popen(["xterm"], stderr=subprocess.DEVNULL)
+        time.sleep(1.5)
+        assert refused(lambda: pilot.allowed_window(run(lambda: desk.find("xterm")))), "Terminals are off limits"
+        term.kill()
+
+
+assert screen.AVAILABLE
+for v in sys.argv[1:] or ("3.0", "4.0"):
+    try_app(v)
+assert linux.copy("Übung")
+print("All good.")

@@ -14,8 +14,8 @@ Say "Ultron", ask, and it answers. It takes after JARVIS and FRIDAY: it briefs y
 | "Good morning" | Time, weather, calendar, reminders, unread mail, and anything wrong with your computer |
 | "Tell Rahul I'm running late" | Drafts a WhatsApp message; you click Send |
 | "Tell me when the download is done" | Keeps watch, and tells you |
-| "Where is the export button on my screen?" | Moves the mouse there and circles it (Windows) |
-| "Summarize this page" | Reads the window in front of you (Windows) |
+| "Where is the export button on my screen?" | Moves the mouse there and circles it (Windows, Linux with X11) |
+| "Summarize this page" | Reads the window in front of you (Windows and Linux) |
 | "Study mode" | Sets up your apps, sound and timer in one go, once you've [made the mode](#modes) |
 | "Learn my voice" | From then on it answers only you |
 
@@ -23,7 +23,7 @@ Say "Ultron", ask, and it answers. It takes after JARVIS and FRIDAY: it briefs y
 
 ### Talking with it
 
-- **The island** opens when it hears its name and then gets out of the way. It shows your timer and, on Windows, the song that's playing;
+- **The island** opens when it hears its name and then gets out of the way. It shows your timer and, on Windows and Linux, the song that's playing;
   hover for the buttons. When both are on, one drops off as a bubble: click it to swap.
 - **The orb** in it is red while Ultron listens and talks, gold while it thinks, a ring while it uses your screen, and purple when it missed something.
 - **Your voice stays on your computer.** Wake word, speech to text, Voice ID and speech all run locally. It speaks as Michael, George (British) or Heart.
@@ -58,7 +58,7 @@ Say "Ultron", ask, and it answers. It takes after JARVIS and FRIDAY: it briefs y
 - **Your files.** Choose folders in the tray, then ask "what do my biology notes say about mitosis?". It says which file and page the answer came from. Reads PDF, Word,
   PowerPoint, text, web pages and CSV.
 
-### Your screen (Windows)
+### Your screen (Windows and Linux)
 
 - **Windows.** "Move Chrome to the left", "put Word and Chrome side by side", "minimize everything".
 - **Pointing and clicking.** "Click Export" and "where is the export button on my screen?" need no AI when the name is clear. "This" means what your mouse is on,
@@ -66,7 +66,7 @@ Say "Ultron", ask, and it answers. It takes after JARVIS and FRIDAY: it briefs y
 - **Whole tasks.** "Drag the invoice into the Work folder." It does one step at a time, shows the step and the time, and looks again before going on.
   **Press Esc twice, say "stop", or grab the mouse to take over.**
 - **Reading.** "Explain this error", "draft a reply to this message", "sum this up": it reads the window in front, or just what you selected. Scans and apps like Google Docs
-  are read by Windows' own text recognition. To see what a picture or video shows, it asks before taking a picture of that one window; that needs a Gemini (free),
+  are read by text recognition on your computer. To see what a picture or video shows, it asks before taking a picture of that one window; that needs a Gemini (free),
   OpenAI or Claude key, or an Ollama model that can see.
 
 ### A mind of its own
@@ -114,7 +114,10 @@ The app isn't signed with a paid certificate, so the first time macOS refuses to
 Download **[Ultron-Linux.AppImage](https://github.com/shaanisalive01-lab/F.R.I.D.A.Y/releases/latest/download/Ultron-Linux.AppImage)**, allow it to run
 (Properties → Executable) and open it; it updates itself. On Ubuntu and Debian you can use
 **[Ultron-Linux.deb](https://github.com/shaanisalive01-lab/F.R.I.D.A.Y/releases/latest/download/Ultron-Linux.deb)** instead. It needs a 64-bit Intel or AMD processor.
-On GNOME the tray icon needs the AppIndicator extension. Playing and pausing music needs `playerctl`.
+On GNOME the tray icon needs the AppIndicator extension.
+
+To read windows and pictures it uses two packages that most systems have or offer; the .deb asks for them itself: `at-spi2-core` and `tesseract-ocr`. Firefox, Zen and Qt apps describe
+their buttons when Ultron opened them. Chrome and Chromium only do when started with `--force-renderer-accessibility`; otherwise Ultron reads the words in a picture of the window.
 
 ## What differs per system
 
@@ -122,9 +125,16 @@ On GNOME the tray icon needs the AppIndicator extension. Playing and pausing mus
 |---|---|---|---|
 | Talking, the island, reminders, memory, files, calendar, mail, phone, connected apps | ✓ | ✓ | ✓ |
 | Opening apps, volume, music keys, dark mode | ✓ | ✓ | ✓ |
-| Closing apps by voice | ✓ | ✓ | – |
-| Reading and using the screen, moving windows, song on the island | ✓ | – | – |
+| Closing apps by voice | ✓ | ✓ | ✓ with X11 |
+| Song on the island | ✓ | – | ✓ |
+| Reading the window in front | ✓ | – | ✓ |
+| Pressing buttons and filling in boxes | ✓ | – | ✓ |
+| Mouse, keys, dragging, moving windows, pointing at things, Esc twice to stop | ✓ | – | ✓ with X11 |
 | Pressing send in WhatsApp, calls through Phone Link | ✓ | – | – |
+
+**X11 or Wayland?** Linux has two ways of showing windows. X11 lets Ultron do everything it can on Windows. Wayland, which many systems use now, keeps apps apart on
+purpose: there Ultron reads the window you are in, presses its buttons and fills in its boxes, but can't move the mouse, press keys or switch windows, and only "stop" stops it.
+If your login screen lets you choose a session, pick one with **X11** or **Xorg** in its name for the full set.
 
 ## If something doesn't work
 
@@ -324,6 +334,7 @@ set `ULTRON_PILOT_MODEL` to use a stronger one just for this.
 | `ultron/echo.py` | Taking its own voice out of the microphone, so you can talk over it |
 | `ultron/models.py` | Downloads the speech models once and checks them |
 | `ultron/screen.py` | Windows: moving windows, reading controls, mouse and keyboard |
+| `ultron/linux.py` | The same on Linux, and its music and clipboard |
 | `ultron/pilot.py` | Using apps step by step, and the rules for what needs your yes |
 | `ultron/look.py` | Questions about the screen, and the clipboard |
 | `ultron/routines.py` | Modes: one phrase, several steps |
@@ -342,6 +353,7 @@ set `ULTRON_PILOT_MODEL` to use a stronger one just for this.
 | `ultron/booking.py` | Finding a booking page or phone number |
 | `ultron/calls.py` | Your phone, Ultron's own calls, and noticing incoming ones |
 | `ultron/sip.py` | The internet phone line |
+| `tests/linux_desktop.py` | Tries its eyes and hands on a real Linux desktop |
 | `tests/speak_and_hear.py` | Lets the finished app speak and understand itself, on every system |
 | `ultron/llm.py` | Talking to your AI providers, and going on to the next one |
 | `ultron/checks.py` | Check Ultron |
@@ -369,6 +381,7 @@ To build one yourself, in `shell`: `npm run bundle && npm run dist`, on the syst
 - On screen, sending, buying, deleting, installing and similar steps wait for your click, each time. It
   recognises these by the names of buttons, so watch it with anything important. It never types
   passwords or card numbers, and stays out of terminals, password managers and banking windows.
+- Some Linux apps (GTK 4) give out hidden passwords like ordinary text. So there Ultron never reads what is written in their one-line boxes.
 - To use an app, the names of the controls and text in that window go to your AI model. The tray menu can turn this off.
 - With "its own ideas" on, the text of the window in front goes to your AI model at most every 15 minutes, and only when you stay in it and
   its text changed. Chats, mail, banking, sign-in and private browsing windows are skipped, by the app and the window's title. It can't offer to

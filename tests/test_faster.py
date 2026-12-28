@@ -170,6 +170,6 @@ def test_the_model_is_not_offered_eyes_it_does_not_have(monkeypatch):
 
     names = lambda: {t.name for t in brain.Brain(emit)._tools_for("click the button and read my screen")}  # noqa: E731
     monkeypatch.setattr(brain.pilot.screen, "AVAILABLE", False)
-    assert not names() & brain.NEEDS_WINDOWS
+    assert not names() & brain.NEEDS_SCREEN
     monkeypatch.setattr(brain.pilot.screen, "AVAILABLE", True)
-    assert brain.NEEDS_WINDOWS <= names()
+    assert brain.NEEDS_SCREEN <= names()

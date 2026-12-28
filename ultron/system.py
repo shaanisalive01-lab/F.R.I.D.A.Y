@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import difflib
+import importlib.util
 import json
 import logging
 import os
@@ -28,11 +29,22 @@ _MAC = {
 }
 
 
-def _first(*commands: list[str]) -> bool:
+def clean_env() -> dict[str, str]:
+    """For other programs: an AppImage tells its own to use the libraries it carries, and those would break theirs."""
+    env, inside = dict(os.environ), os.environ.get("APPDIR")
+    if inside:
+        for name in ("LD_LIBRARY_PATH", "PATH", "XDG_DATA_DIRS", "GSETTINGS_SCHEMA_DIR"):
+            kept = [p for p in env.pop(name, "").split(":") if p and not p.startswith(inside)]
+            if kept:
+                env[name] = ":".join(kept)
+    return env
+
+
+def _first(*commands: list[str], more: dict[str, str] | None = None) -> bool:
     """Run the first of these that exists here and works."""
     for cmd in commands:
         try:
-            if subprocess.run(cmd, capture_output=True, timeout=10).returncode == 0:
+            if subprocess.run(cmd, capture_output=True, timeout=10, env={**clean_env(), **(more or {})}).returncode == 0:
                 return True
         except (OSError, subprocess.TimeoutExpired):
             continue
@@ -66,9 +78,11 @@ def media(action: str) -> str:
         if action == "mute" and _first(["wpctl", "set-mute", "@DEFAULT_AUDIO_SINK@", "toggle"], ["pactl", "set-sink-mute", "@DEFAULT_SINK@", "toggle"]):
             return "Done."
         if action in _PLAYER:
-            if _first(["playerctl", _PLAYER[action][1]]):
+            from ultron import linux
+
+            if importlib.util.find_spec("jeepney") and linux.Players().do(action) or _first(["playerctl", _PLAYER[action][1]]):
                 return "Done."
-            raise CantDo("I couldn't reach a music player. Is one open, and is playerctl installed?")
+            raise CantDo("I can't see a music player. Is one open?")
     raise CantDo(f"I can't do {action.replace('_', ' ')} on this computer yet.")
 
 
@@ -266,7 +280,12 @@ def _start(where: str) -> None:
             if not where.startswith("shell:"):
                 raise
             subprocess.Popen(["explorer.exe", where])
-    elif not _first(*([["open", where]] if sys.platform == "darwin" else [["gtk-launch", Path(where).stem], ["gio", "launch", where]])):
+    elif sys.platform == "darwin":
+        if not _first(["open", where]):
+            raise OSError
+    # Firefox, Zen and Qt apps only say what is in their windows when they are asked to at the start.
+    elif not _first(["gtk-launch", Path(where).stem], ["gio", "launch", where],
+                    more={"GNOME_ACCESSIBILITY": "1", "QT_LINUX_ACCESSIBILITY_ALWAYS_ON": "1"}):
         raise OSError
 
 

@@ -98,6 +98,7 @@ class Desk:
 def windows(monkeypatch):
     opened = []
     monkeypatch.setattr(screen, "AVAILABLE", True)
+    monkeypatch.setattr(screen, "WINDOWS", True)
     monkeypatch.setattr(checks, "PATIENCE", 0.05)
     monkeypatch.setattr(checks.system, "open_link", opened.append)
     monkeypatch.setattr(whatsapp, "installed", lambda: True)

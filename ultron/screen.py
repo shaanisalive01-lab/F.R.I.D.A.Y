@@ -21,10 +21,12 @@ from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass
 from typing import Any
 
+from ultron import linux
 from ultron.system import CantDo, likeness
 
 log = logging.getLogger(__name__)
-AVAILABLE = sys.platform == "win32"
+WINDOWS = sys.platform == "win32"
+AVAILABLE = WINDOWS or linux.possible()
 # Windows' accessibility objects belong to the thread that made them: use one, always.
 THREAD = ThreadPoolExecutor(max_workers=1, thread_name_prefix="screen")
 
@@ -62,11 +64,14 @@ TEXT_KINDS = {"textbox", "document", "dropdown"}
 SEEN = "seen text"  # read from a picture of the window, because the app doesn't describe it
 
 # How people say it -> the program's own name
-ALIASES = {
+ON_WINDOWS = {
     "edge": "msedge", "vs code": "code", "vscode": "code", "visual studio code": "code", "word": "winword",
     "powerpoint": "powerpnt", "file explorer": "explorer", "files": "explorer", "folder": "explorer",
     "terminal": "windowsterminal", "command prompt": "cmd", "teams": "ms-teams", "calculator": "calculatorapp",
 }
+
+ALIASES = ON_WINDOWS if WINDOWS else {
+    **dict.fromkeys(("vs code", "vscode", "visual studio code"), "code"), "files": "nautilus", "file explorer": "nautilus", "edge": "microsoft-edge"}
 
 PLACES = {
     "left": (0, 0, .5, 1), "right": (.5, 0, 1, 1), "top": (0, 0, 1, .5), "bottom": (0, .5, 1, 1),
@@ -133,7 +138,30 @@ VK = {
 _EXTENDED = {0x2E, 0x24, 0x23, 0x21, 0x22, 0x25, 0x26, 0x27, 0x28}
 
 
-class Desktop:
+class Pointer:
+    """Moving the mouse so that you can follow it."""
+
+    def glide(self, x: int, y: int, seconds: float = 0.25) -> None:
+        """Move the pointer so you can see where it is going."""
+        x0, y0 = self.pointer()
+        steps = max(1, int(seconds / 0.012))
+        for i in range(1, steps + 1):
+            f = i / steps
+            f = f * f * (3 - 2 * f)
+            self.move(round(x0 + (x - x0) * f), round(y0 + (y - y0) * f))
+            time.sleep(0.012)
+
+    def circle(self, at: tuple[int, int]) -> None:
+        """Point at something: go there and draw a small circle with the pointer. Nothing is pressed."""
+        self.glide(*at, seconds=0.5)
+        for i in range(73):
+            a = i / 36 * 2 * math.pi
+            self.move(round(at[0] + 24 * math.cos(a)), round(at[1] + 24 * math.sin(a)))
+            time.sleep(0.012)
+        self.move(*at)
+
+
+class Desktop(Pointer):
     """The real thing. Every method runs on THREAD."""
 
     def __init__(self) -> None:
@@ -542,24 +570,8 @@ class Desktop:
         self.u.GetCursorPos(ctypes.byref(p))
         return p.x, p.y
 
-    def glide(self, x: int, y: int, seconds: float = 0.25) -> None:
-        """Move the pointer so you can see where it is going."""
-        x0, y0 = self.pointer()
-        steps = max(1, int(seconds / 0.012))
-        for i in range(1, steps + 1):
-            f = i / steps
-            f = f * f * (3 - 2 * f)
-            self.u.SetCursorPos(round(x0 + (x - x0) * f), round(y0 + (y - y0) * f))
-            time.sleep(0.012)
-
-    def circle(self, at: tuple[int, int]) -> None:
-        """Point at something: go there and draw a small circle with the pointer. Nothing is pressed."""
-        self.glide(*at, seconds=0.5)
-        for i in range(73):
-            a = i / 36 * 2 * math.pi
-            self.u.SetCursorPos(round(at[0] + 24 * math.cos(a)), round(at[1] + 24 * math.sin(a)))
-            time.sleep(0.012)
-        self.u.SetCursorPos(*at)
+    def move(self, x: int, y: int) -> None:
+        self.u.SetCursorPos(x, y)
 
     def click(self, at: tuple[int, int], double: bool = False, right: bool = False) -> None:
         self.glide(*at)
@@ -690,15 +702,15 @@ class Stopped(Exception):
     """You took over."""
 
 
-_desk: Desktop | None = None
+_desk: Any = None
 
 
 def desktop() -> Desktop:
     global _desk
     if not AVAILABLE:
-        raise CantDo("Seeing and using the screen only works on Windows for now.")
+        raise CantDo("Seeing and using the screen doesn't work on this computer yet.")
     if not _desk:
-        _desk = Desktop()
+        _desk = Desktop() if WINDOWS else type("LinuxDesktop", (linux.Wayland,) if linux.wayland() else (linux.X11, Pointer), {})()
     return _desk
 
 

@@ -106,6 +106,8 @@ def screen_reading() -> Result:
     if not found:
         return BROKEN, "Ultron can't read the windows on your screen.", "Restart Ultron. If the app in front runs as administrator, close it and check again."
     if "ultron" not in look.read_picture((Path(__file__).parent / "web" / "check.png").read_bytes()).lower():
+        if not screen.WINDOWS:
+            return BROKEN, "Windows with text can be read, but pictures and scans can't.", "Install Tesseract, on Ubuntu with: sudo apt install tesseract-ocr"
         return BROKEN, "Windows with text can be read, but pictures and scans can't.", (
             "In Settings > Time & language > Language & region, open your language's options and install its optical character recognition.")
     return WORKS, "Text in windows and in pictures can be read.", ""
@@ -157,7 +159,7 @@ def _opened(link: str, find: Callable[[Any], Any], signed_in: Callable[[Any, Any
 def whatsapp() -> Result:
     from ultron import whatsapp as app
 
-    if not screen.AVAILABLE:
+    if not screen.WINDOWS:
         return WINDOWS_ONLY
     if not app.installed():
         return MISSING, "The WhatsApp app isn't on this computer.", "Get WhatsApp from the Microsoft Store and link your phone."
@@ -173,7 +175,7 @@ def whatsapp() -> Result:
 
 
 def phone_link() -> Result:
-    if not screen.AVAILABLE:
+    if not screen.WINDOWS:
         return WINDOWS_ONLY
     if not phone_link_installed():
         return MISSING, "Phone Link isn't on this computer.", "Get Phone Link from the Microsoft Store and link your phone."
@@ -191,7 +193,7 @@ def phone_link() -> Result:
 async def music(player: Any = None) -> Result:
     from ultron import playing
 
-    if sys.platform != "win32" and not player:
+    if sys.platform == "darwin" and not player:
         return WINDOWS_ONLY
     try:
         song = await asyncio.wait_for((player or playing.Music()).now(), 5)

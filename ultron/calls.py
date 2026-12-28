@@ -103,7 +103,7 @@ def number_for(to: str) -> tuple[str, str]:
 def call_contact(to: str) -> str:
     name, number = number_for(to)
     system.open_link(f"tel:{number}")
-    if screen.AVAILABLE and screen.THREAD.submit(_press_call).result():
+    if screen.WINDOWS and screen.THREAD.submit(_press_call).result():
         return f"Calling {name}."
     return f"{name}'s number is ready in your calling app. Press Call there."
 

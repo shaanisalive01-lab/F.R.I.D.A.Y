@@ -260,7 +260,7 @@ function moreMenu(s, change) {
       ? { label: 'Disconnect my phone', click: () => ask('/connect', { name: 'no phone' }) }
       : { label: 'Connect my phone', click: () => ask('/connect', { name: 'phone' }) },
     { label: 'Show music on the island', type: 'checkbox', checked: s.playing, click: change({ playing: !s.playing }) },
-    ...(s.screen_available ? [{ label: 'Press send in WhatsApp after my click', type: 'checkbox', checked: s.whatsapp, click: change({ whatsapp: !s.whatsapp }) }] : []),
+    ...(s.whatsapp_available ? [{ label: 'Press send in WhatsApp after my click', type: 'checkbox', checked: s.whatsapp, click: change({ whatsapp: !s.whatsapp }) }] : []),
     { label: 'Speak up when useful', type: 'checkbox', checked: s.nudges, click: change({ nudges: !s.nudges }) },
     ...(s.screen_available ? [{ label: 'Let Ultron have its own ideas (reads the window in front)', type: 'checkbox', checked: s.ideas, click: change({ ideas: !s.ideas }) }] : []),
   ];

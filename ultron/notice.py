@@ -60,7 +60,10 @@ class _Power(ctypes.Structure):
 def power() -> tuple[int, bool] | None:
     """(battery percent, plugged in), or None without a battery."""
     if sys.platform != "win32":
-        return None
+        import psutil
+
+        got = psutil.sensors_battery() if hasattr(psutil, "sensors_battery") else None
+        return (round(got.percent), bool(got.power_plugged)) if got else None
     p = _Power()
     if not ctypes.windll.kernel32.GetSystemPowerStatus(ctypes.byref(p)) or p.percent > 100 or p.flag & 128:
         return None
@@ -90,9 +93,14 @@ def usual(now: datetime) -> Idea | None:
 
 
 def presenting() -> bool:
-    """Windows knows when you are presenting or in a full-screen app; that is no time to talk."""
+    """In a full-screen app or while you are presenting is no time to talk."""
+    from ultron import screen
+
     if sys.platform != "win32":
-        return False
+        try:
+            return screen.AVAILABLE and bool(screen.THREAD.submit(lambda: screen.desktop().busy_screen()).result(5))
+        except Exception:
+            return False
     state = ctypes.c_int()
     return ctypes.windll.shell32.SHQueryUserNotificationState(ctypes.byref(state)) == 0 and state.value in (2, 3, 4)
 
