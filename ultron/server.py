@@ -17,7 +17,7 @@ from typing import Any
 from fastapi import FastAPI, HTTPException, Request, WebSocket, WebSocketDisconnect
 from fastapi.responses import FileResponse
 
-from ultron import abilities, apps, calls, checks, config, day, exam, files, ideas, jobs as background, languages, lessons, llm, lookout, meaning, memory, models, notice, playing, recall, report, routines, screen, settings, store, system, telegram
+from ultron import apps, calls, checks, config, day, exam, files, ideas, jobs as background, languages, learning, lessons, llm, lookout, meaning, memory, models, notice, playing, recall, report, routines, screen, settings, store, system, telegram
 from ultron.brain import Brain, timers
 from ultron.tools import PROBLEMS, ToolError
 
@@ -73,11 +73,11 @@ def _learn_meaning() -> None:
         if not settings.load()["light"] and languages.code() == "en":
             try:
                 meaning.ensure()
-                abilities.scores("hello")
+                learning.train()
                 recall.refresh()
             except Exception as exc:
                 log.info("No meaning model yet: %s", type(exc).__name__)
-        time.sleep(1800)
+        time.sleep(600 if meaning.ready() else 1800)
 
 
 def create_app(voice: bool = False, voice_problem: str = "") -> FastAPI:
@@ -91,6 +91,7 @@ def create_app(voice: bool = False, voice_problem: str = "") -> FastAPI:
 
     @asynccontextmanager
     async def life(_app: FastAPI):
+        await asyncio.to_thread(store.look_after)
         jobs = [asyncio.create_task(_watch_reminders(hub))]
         helping = lambda: settings.load()["calls"]  # noqa: E731
         background.brain, background.loop = brain, asyncio.get_running_loop()
@@ -254,6 +255,7 @@ def create_app(voice: bool = False, voice_problem: str = "") -> FastAPI:
                     raise ToolError("I know that already, or it was empty.")
             elif what == "delete fact":
                 store.run("DELETE FROM facts WHERE id=?", int(ask.get("id", 0)))
+                store.drop_backups()
             elif what == "delete mistake":
                 store.run("DELETE FROM lessons WHERE id=?", int(ask.get("id", 0)))
             elif what == "forget all":

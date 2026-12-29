@@ -14,10 +14,12 @@ Every new model is checked for size, speed and licence first, and left out when 
 - [x] Knowing what you're doing right now
 - [x] Learning from corrections, knowing people ("my brother"), asking when unsure, and "undo that"
 - [x] A guided first setup
+- [x] A network and a decision tree that train themselves on this computer ([why these](docs/research.md))
 
 ## Part 2: Natural conversation
 
-- [ ] "Has he finished?", judged from your tone
+- [ ] "Has he finished?", judged from your tone, with Smart Turn
+- [ ] Hold a key to dictate into any app
 - [ ] A page to click through the island's shapes and pick a look: red, blue or clean
 - [ ] The Conversation, Scan, Briefing, Target and Alert shapes, with quiet sounds
 

@@ -172,6 +172,8 @@ workouts | have I been skipping any muscles lately
 smart_home device~kitchen action~off | kill the lights in the kitchen
 smart_lock action~lock | make sure the front door is locked, lock it if not
 
+type_here text~thanks | put the words thanks for your help where my cursor is
+
 ## going on
 set_reminder text~rahul/call/ring | [earlier: what's Rahul's number / It's +91 98765 43210.] okay remind me to ring him at 6
 get_weather city~mumbai | [earlier: what's the weather in Pune / Pune: 24 degrees, feels like 24.] and in Mumbai?

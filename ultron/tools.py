@@ -127,6 +127,7 @@ def forget(words: str) -> str:
     gone = store.query("SELECT text, learned FROM facts WHERE instr(lower(text), lower(?))", words.strip())
     n = store.run("DELETE FROM facts WHERE instr(lower(text), lower(?))", words.strip())
     if gone:
+        store.drop_backups()
         undo.can("I know that again", lambda: [store.run("INSERT OR IGNORE INTO facts (text, learned) VALUES (?,?)", g["text"], g["learned"]) for g in gone])
     return f"Forgot {n} thing{'s' * (n != 1)}." if n else "I had nothing saved about that."
 

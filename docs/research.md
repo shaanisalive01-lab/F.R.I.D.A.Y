@@ -1,0 +1,63 @@
+# What else could make Ultron better
+
+*29 December 2026. About 30 sources from 16 web searches. Confidence: high for what was measured on Ultron itself, medium for the rest.*
+
+**Read this first.** Only the two project pages marked "read in full" were read completely. The others were judged from search summaries, so check a number there before relying on it. Several papers are preprints.
+
+## In short
+
+- A tiny trained network is worth it for understanding requests. A decision tree is not, but it suits tables such as when to interrupt you.
+- Training a language model at home is not worth it on a laptop: small models on top of the meaning model get most of the gain in a fraction of a second.
+- The biggest step still open for conversation is a model that hears whether you have finished talking.
+- The database is not what makes Ultron slow. The AI provider is.
+
+## 1. Machine learning on your own computer
+
+**Which ability a request needs: a one-layer network. Built.** Measured on Ultron's exam, whose questions are never trained on (133 requests, 310 examples, 68 abilities):
+
+| Method | Right first time | In the top 3 | In the top 8 |
+|---|---|---|---|
+| Nearest example (before) | 53% | 83% | 95% |
+| Logistic regression | 67 to 69% | 90% | 96% |
+| Network with a hidden layer | 70% | 87% | 94% |
+| Random forest | 53% | 72% | 89% |
+| Decision tree | 12% | 14% | 24% |
+
+The one-layer network was chosen because the bigger one was no better overall. As shipped it scores 68% and 90% on the 126 requests that stand on their own, trains in 0.15 seconds and answers in under a millisecond. This fits what others found: small models on sentence numbers rival language models at sorting requests, and are far faster ([Intent Detection in the Age of LLMs](https://arxiv.org/html/2410.01627v1), [a 2026 preprint on agent caching](https://arxiv.org/pdf/2602.18922)).
+
+**Why it matters: fewer tools for the AI.** More tools to choose from makes models worse, small ones most ([preprint](https://arxiv.org/pdf/2603.11495)). One study got nearly the coverage of 50 tools by showing about 7 ([How Many Tools Should an LLM Agent See?](https://arxiv.org/pdf/2605.24660)).
+
+**When you want an offer: a decision tree. Built.** Trees and networks are close on tables, and tuning often matters more than the choice ([comparison over 176 datasets](https://arxiv.org/html/2305.02997v4)). A tree is small and readable. Ultron waits for 30 answers, then uses it only if it predicts your latest ones better than plain counting. It has only been tested with made-up patterns so far.
+
+**Which app you open next: keep counting.** One study found that simple frequency had the highest precision ([Context-Based Prediction of App Usage](https://ar5iv.arxiv.org/html/1512.07851)). Ultron's habits already work that way. No direct comparison with trees was found.
+
+**Have you finished talking? Next.** [Smart Turn](https://github.com/pipecat-ai/smart-turn) (read in full) hears it from your tone. It is free (BSD), 8 MB, covers 23 languages including English and Hindi, and its makers report 10 to 100 ms. An [outside test in Portuguese](https://huggingface.co/marcosremar2/turn-taking-study/blob/main/README.md) found it too eager there, so it must be measured before it replaces today's rules.
+
+**A wake word tuned to your voice. Later.** [openWakeWord](https://github.com/dscripka/openWakeWord/blob/main/docs/custom_verifier_models.md) (read in full) adds a small logistic regression trained on three recordings of you and ten seconds of other speech. It publishes no figure for how much that helps, and it has to be redone in a room that sounds different.
+
+**Not worth it now:** training or fine-tuning a language model on the laptop, and training wake words from nothing.
+
+## 2. Features others have
+
+- **Dictation into any app.** [Handy](https://github.com/cjpais/Handy) does only this, offline, and is popular. **A first version is built:** "type this: ...". Holding a key to dictate is the next step.
+- **Memory, proactive alerts, confirmations for risky actions, MCP tools** are common in similar projects such as [Ari](https://github.com/DO0OG/Ari-VoiceCommand). Ultron has all of them.
+- **Plugins** that others can write are in some of those projects. Ultron has connected apps (MCP) for that.
+
+## 3. Behind the scenes
+
+- **Waiting for the AI. Built.** Ultron learns how quick each provider usually is, and asks the next one after 1.2 to 4 seconds instead of always 4. Starting the answer before you have finished helps too, but one supplier puts the price at 50 to 70% more AI calls ([latency playbook](https://huggingface.co/blog/dvalle08/voice-agent-latency-playbook)), which is a lot on free limits.
+- **Sending easy questions to a small model** saves money ([RouteLLM](https://github.com/lm-sys/RouteLLM) reports over 2x). Ultron's models are free already, so this would add risk for little. Not now.
+- **Remembering answers to similar questions** gives wrong answers when "similar" isn't the same, and the safe setting rarely helps ([vCache](https://arxiv.org/html/2502.03771v5), [InfoQ](https://www.infoq.com/articles/reducing-false-positives-retrieval-augmented-generation)). Not now.
+- **Database.** Measured here: 0.2 ms to read, 1.4 ms to write. The faster [WAL mode](https://www.sqlite.org/wal.html) would change nothing you notice.
+- **Copies of the memory. Built.** One a day, three kept, made the way [SQLite recommends](https://sqlite.org/backup.html). A damaged memory goes back to the last good copy. "Forget" deletes the copies too.
+- **Tricks hidden in web pages.** Researchers broke 12 recent defences, most of them over 90% of the time ([The Attacker Moves Second](https://arxiv.org/abs/2510.09023)). What helps is limiting what the AI may do after reading strangers' text ([design patterns](https://arxiv.org/html/2506.08837v3)). Ultron already does that: such actions wait for your click. This is why full control still asks before sending, paying, deleting or installing.
+
+## What to do next, in this order
+
+1. Smart Turn, measured against today's rules with real recordings.
+2. Hold a key to dictate anywhere.
+3. The wake word tuned to your voice.
+
+## Gaps
+
+No good source was found on screen-controlling assistants and hidden instructions, on how much the wake word tuning helps, or comparing trees with counting for the next app.

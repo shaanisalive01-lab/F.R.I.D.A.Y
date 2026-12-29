@@ -12,7 +12,7 @@ import time
 from collections.abc import Callable
 from typing import Any
 
-from ultron import llm, meaning, settings, store
+from ultron import learning, llm, meaning, settings, store
 from ultron.safety import redact
 from ultron.tools import tool
 
@@ -119,6 +119,8 @@ def forget_all() -> None:
     _heard.clear()
     for table in ("facts", "people", "lessons"):
         store.run(f"DELETE FROM {table}")
+    learning.forget()
+    store.drop_backups()
 
 
 @tool("Everything remembered about the user.")

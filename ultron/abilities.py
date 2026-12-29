@@ -5,7 +5,7 @@ from __future__ import annotations
 
 import functools
 
-from ultron import meaning
+from ultron import learning, meaning
 from ultron.exam import DATA
 
 SHOWN = 8
@@ -27,7 +27,10 @@ def examples() -> dict[str, list[str]]:
 
 
 def scores(said: str) -> dict[str, float]:
-    """How well each ability fits, by the most similar thing people say for it. Empty without the meaning model."""
+    """How well each ability fits: what the trained network says, or until then the most similar thing people say for it.
+    Empty without the meaning model."""
+    if known := learning.guess(said):
+        return known
     names = [(n, e) for n, some in examples().items() for e in some]
     near = meaning.closest(said, [e for _, e in names])
     out: dict[str, float] = {}
@@ -43,6 +46,6 @@ def fitting(said: str, before: str = "", lately: tuple[str, ...] = ()) -> set[st
         return None
     if before:
         for name, s in scores(before).items():
-            now[name] = max(now[name], s - 0.1)
+            now[name] = max(now.get(name, 0.0), s / 2 if learning._reflex else s - 0.1)
     best = sorted(now, key=lambda n: -now[n])[:SHOWN]
     return {*best, *ALWAYS, *lately}

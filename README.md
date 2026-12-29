@@ -70,6 +70,7 @@ Say "Ultron", ask, and it answers. It takes after JARVIS and FRIDAY: it briefs y
   deleting and installing still ask, and passwords, banking and terminals stay off limits.
 - **Videos in many tabs.** "Play the videos in all my 52 tabs" presses play in each one, about 2 seconds per tab, without any AI. While you are away from the mouse it goes round again and
   presses Next where a video is over. It only presses play and next: quizzes are yours, and it tells you which tabs need you. Taking the mouse pauses it; Esc twice stops it.
+- **Typing for you.** Click in a text box and say "type this: see you at five".
 - **Reading.** "Explain this error", "draft a reply to this message", "sum this up": it reads the window in front, or just what you selected. Scans and apps like Google Docs
   are read by text recognition on your computer. To see what a picture or video shows, it asks before taking a picture of that one window; that needs a Gemini (free),
   OpenAI or Claude key, or an Ollama model that can see.
@@ -91,6 +92,8 @@ Say "Ultron", ask, and it answers. It takes after JARVIS and FRIDAY: it briefs y
 - **Undo that** takes back reminders, timers, moved windows, saved facts, modes, dark mode and watches. On Windows the volume can't be undone yet.
 - **By meaning.** Ask your files how cells divide, and it finds your notes on mitosis. "What did I decide about the essay last week?" searches your old conversations.
 - **It knows what you're doing:** which app is in front, whether music is playing, and what you just asked. So "make it bigger" makes sense.
+- **It trains itself,** on your computer. A small neural network learns from what you say which ability you need, and a decision tree learns when you want to be offered something. Each is only used
+  when it proves better. Switch it off with **Notice things about me** under **Memory**; "forget our conversations" wipes it. How they compare: [research](docs/research.md).
 - **The exam.** **Check** in the tray's window asks your AI about 150 things people say and shows how many it gets right, without doing any of them. With several keys it compares them,
   so you can put the best free one first.
 
@@ -113,6 +116,7 @@ Say "Ultron", ask, and it answers. It takes after JARVIS and FRIDAY: it briefs y
 
 ### You stay in charge
 
+- **Your memory is safe.** Ultron keeps a copy for each of the last three days and goes back to it if the memory gets damaged. Forgetting something deletes the copies too.
 - **Risky actions need a click.** Sending, calling, deleting, closing an app and pressing buttons like "Pay" wait for a click on the island. A spoken yes isn't enough,
   because a voice can be misheard or imitated.
 - **Honest replies.** If the AI claims it did something no tool did, you never hear the claim: it has to do it or admit it couldn't. Weather and news are looked up, not guessed.
@@ -384,6 +388,7 @@ set `ULTRON_PILOT_MODEL` to use a stronger one just for this.
 | `ultron/meaning.py` | What a sentence means, as numbers |
 | `ultron/abilities.py` | Which abilities fit a request |
 | `ultron/exam.py`, `ultron/data/` | The exam and its questions |
+| `ultron/learning.py` | The neural network and the decision tree it trains |
 | `ultron/lessons.py` | Learning from corrections |
 | `ultron/people.py` | Who people are to you, and misheard names |
 | `ultron/recall.py` | Finding old conversations |

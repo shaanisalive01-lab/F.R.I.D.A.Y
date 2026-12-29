@@ -6,6 +6,7 @@ Replies arrive piece by piece, so Ultron can start speaking before the model is 
 from __future__ import annotations
 
 import asyncio
+import collections
 import json
 import logging
 import os
@@ -69,11 +70,19 @@ def _why(exc: Exception) -> str:
 
 
 HEDGE = 4.0  # seconds without a word before the next provider is asked as well; the first to answer is used
+SOONEST = 1.2  # with a provider that is usually quick, it is less, down to this
+_waits: dict[Model, collections.deque[float]] = {}  # how long each took to say its first word, lately
 # Thinking before every answer is what makes small models slow. How each provider is told not to; a model that refuses this is asked without it.
 _DIRECT = {"integrate.api.nvidia.com": {"chat_template_kwargs": {"enable_thinking": False}}, "openrouter.ai": {"reasoning": {"effort": "none"}},
            "generativelanguage.googleapis.com": {"reasoning_effort": "minimal"}}
 _refuses: set[Model] = set()
 _BROKEN = (httpx.HTTPError, TimeoutError, KeyError, IndexError, TypeError, AttributeError, ValueError)
+
+
+def _patience(model: Model) -> float:
+    """How long to wait for this one alone: half as long again as it takes nine times out of ten."""
+    seen = sorted(_waits.get(model, ()))
+    return min(HEDGE, max(SOONEST, 1.5 * seen[int(0.9 * (len(seen) - 1))])) if len(seen) >= 8 else HEDGE
 
 
 def _direct(model: Model) -> dict[str, Any]:
@@ -87,6 +96,7 @@ class _Ask:
 
     def __init__(self, model: Model, body: dict[str, Any], patience: float | None) -> None:
         self.model, self.body, self.patience = model, {"model": model.name, **body}, patience
+        self.began = time.monotonic()
         self.said: asyncio.Queue[Any] = asyncio.Queue()  # pieces of the answer, then None, or what went wrong
         self.task = asyncio.create_task(self._run())
         self.first = asyncio.create_task(self._first())
@@ -133,6 +143,7 @@ class _Ask:
         """The first piece that is really part of the answer, not of its thinking."""
         while (piece := await self.next()) is not None:
             if piece.get("content") or piece.get("tool_calls"):
+                _waits.setdefault(self.model, collections.deque(maxlen=40)).append(time.monotonic() - self.began)
                 return piece
         raise ValueError("empty reply")
 
@@ -166,7 +177,7 @@ async def chat(messages: list[dict[str, Any]], tools: list[dict[str, Any]],
                 if tools:  # some providers refuse an empty list
                     body["tools"] = tools
                 asked.append(_Ask(model, body, PATIENCE if any(not m.local for m in line) else None))
-            await asyncio.wait({a.first for a in asked}, timeout=HEDGE if line and not line[0].local else None, return_when=asyncio.FIRST_COMPLETED)
+            await asyncio.wait({a.first for a in asked}, timeout=_patience(asked[-1].model) if line and not line[0].local else None, return_when=asyncio.FIRST_COMPLETED)
             winner = None
             for a in [a for a in asked if a.first.done()]:
                 if exc := a.first.exception():

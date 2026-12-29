@@ -157,6 +157,7 @@ RULES: list[tuple[str, Any]] = [
     (r"stop (?:thinking for yourself|having (?:your own )?ideas|(?:telling me|sharing) your (?:own )?ideas)|(?:turn off|keep) your (?:own )?ideas(?: to yourself)?", _voice("no_ideas")),
     (r"((?:double[- ]?|right[- ]?)?click (?:on )?.{1,60})", lambda m: ("control_screen", {"task": m[1]})),
     (r"(?:press|tap|hit) ((?:the |this |that )?.{1,40}? (?:button|link|icon|tab))", lambda m: ("control_screen", {"task": f"click {m[1]}"})),
+    (r"(?:dictate|type (?:this|out|exactly|the words|the following))[:,]? (.{2,1000})", lambda m: ("type_here", {"text": m[1]})),
     (r"hang up|(?:end|stop) (?:the|this|that) call|hang up (?:the|this) (?:call|phone)", _voice("hangup")),
     (r"(?:call|phone|ring|dial) ([\w' .-]{2,40})", _call),
     (r"stop|quiet|be quiet|shut up|enough|never ?mind", _voice("hush")),

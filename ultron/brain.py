@@ -23,7 +23,7 @@ from uuid import uuid4
 from weakref import WeakSet
 
 from ultron import (  # noqa: F401  (importing them registers their tools)
-    abilities, apps, booking, calls, day, files, fitness, habits, house, ideas, instant, jobs, languages, lessons, llm, look, lookout, memory, people, pilot, playing, recall, routines,
+    abilities, apps, booking, calls, day, files, fitness, habits, house, ideas, instant, jobs, languages, learning, lessons, llm, look, lookout, memory, people, pilot, playing, recall, routines,
     settings, spoken, status, store, tabs, undo)
 from ultron.safety import redact
 from ultron.tools import PROBLEMS, TOOLS, ToolError
@@ -31,9 +31,9 @@ from ultron.tools import PROBLEMS, TOOLS, ToolError
 log = logging.getLogger(__name__)
 
 ROUNDS = 6
-NEEDS_SCREEN = {"control_screen", "arrange_window", "look_at_screen", "look_at_picture", "point_at", "play_tabs", "full_control", "less_control"}  # not every system has eyes and hands yet
+NEEDS_SCREEN = {"control_screen", "arrange_window", "look_at_screen", "look_at_picture", "point_at", "play_tabs", "full_control", "less_control", "type_here"}  # not every system has eyes and hands yet
 CARD_SECONDS = 120
-HANDS_ON = {"control_screen", "arrange_window", "point_at", "open_app", "open_website", "close_app", "book_table", "run_routine", "look_at_screen"}
+HANDS_ON = {"control_screen", "arrange_window", "point_at", "open_app", "open_website", "close_app", "book_table", "run_routine", "look_at_screen", "type_here"}
 YES = re.compile(r"\W*((ultron|yes|yeah|yep|sure|ok|okay|go ahead|do it|send( it| that)?|open it|please( do)?|and|haan)\W*)+", re.I)
 NO = re.compile(r"\W*(no|nope|cancel|stop|don'?t|not now|no thanks|never ?mind|nahi)\W*", re.I)
 
@@ -236,6 +236,7 @@ class Brain:
         self.card = None
         if card.kind == "suggest":
             store.record_habit(card.habit, accepted=False)
+            learning.offered(card.habit, False)
         await self.emit({"type": "clear"})
 
     async def _accept(self, card: Card) -> str:
@@ -243,6 +244,7 @@ class Brain:
         await self.emit({"type": "clear"})
         if card.kind == "suggest":
             store.record_habit(card.habit, accepted=True)
+            learning.offered(card.habit, True)
             result, _ = await self._call(card.tool, card.args, tainted=card.tainted)
         elif card.take:
             return await card.take()
@@ -292,6 +294,8 @@ class Brain:
             if tool == "run_routine":
                 return False  # the offer was all there was to say
             question = tool = ""
+        if tool and not learning.welcome(f"{about}>{tool}"):
+            return False  # you rarely want this kind of thing at this time
         async with self._busy:
             await self.emit({"type": "alert", "title": "Heads up", "text": text, "speech": f"{text} {question}".strip()})
             if tool:
@@ -490,6 +494,7 @@ class Brain:
         recent = time.monotonic() - self._at < 180
         before, wrong = self._before if recent else "", ""
         if learn and before and lessons.WRONG.fullmatch(text):
+            learning.unteach(before)
             lessons.add(before, "", *(self._did[0] if self._did else ()))
             self._what_then, self._at = before, time.monotonic()
             reply = "Sorry about that. What did you mean?"
@@ -510,7 +515,10 @@ class Brain:
         held = self.card if self.card and self.card.kind == "confirm" and self.card.tool in TOOLS else None
         if wrong and (self._did or held):
             tool, args = self._did[0] if self._did else (held.tool, held.args)
+            learning.unteach(wrong)
             lessons.add(wrong, meant, tool, args)
+        elif learn and len(self._did) == 1 and not held and not self._cut and not instant.match(text) and settings.load()["learn"]:
+            learning.teach(text, self._did[0][0])
         self._before, self._at = wrong or self._asked, time.monotonic()
         return reply
 
@@ -663,6 +671,8 @@ class Brain:
             for brain in Brain.everyone:
                 brain.history = []
             store.run("DELETE FROM chat")
+            learning.forget()
+            store.drop_backups()
             recall.SHELF.clear()
             return "Done. I've forgotten our conversations."
         if action == "hangup":

@@ -435,6 +435,27 @@ def _line(i: Item) -> str:
 
 
 
+@tool("Type exactly these words where the user's cursor is, in whatever app is in front. For 'type this' and dictation; never to send anything.", {"text": "string"}, effect=True)
+def type_here(text: str) -> str:
+    if not settings.load()["screen"]:
+        raise CantDo("Screen control is switched off in the tray menu.")
+    if redact(text) != text:
+        raise NotAllowed("I don't type passwords, codes or card numbers. You'll need to do that part.")
+
+    def work() -> None:
+        desk = screen.desktop()
+        allowed_window(desk.find(""))
+        box = desk.focused()
+        if box and box.password:
+            raise NotAllowed("That's a password box, so I'll leave it to you.")
+        if not box or box.kind not in TEXT_KINDS:  # letters are shortcuts in many apps: M mutes, Delete deletes
+            raise CantDo("Click in the text box first, then say it again.")
+        desk.type(text)
+
+    screen.THREAD.submit(work).result()
+    return "Typed."
+
+
 @tool("Give Ultron full control of the screen: long tasks go on for up to 60 steps, and harmless buttons no longer ask. For 'you have full access'.",
       effect=True, confirm=True, preview=lambda: {
           "title": "Give me full control of your screen?", "action": "Give control",

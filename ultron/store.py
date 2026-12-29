@@ -2,12 +2,16 @@
 
 from __future__ import annotations
 
+import logging
 import sqlite3
 import time
 from contextlib import contextmanager
 from typing import Any
 
 from ultron import config
+
+log = logging.getLogger(__name__)
+BACKUPS = 3
 
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS facts (id INTEGER PRIMARY KEY, text TEXT UNIQUE, learned INTEGER DEFAULT 0);
@@ -38,6 +42,59 @@ def _db():
             yield con
     finally:
         con.close()
+
+
+def _backups() -> list[Any]:
+    """The copies of the database, the newest first."""
+    return sorted(config.HOME.glob("ultron-*.backup"), reverse=True)
+
+
+def drop_backups() -> None:
+    """What you want forgotten must not live on in a copy."""
+    for f in (*_backups(), config.HOME / "ultron.damaged"):
+        f.unlink(missing_ok=True)
+
+
+def _sound(file: Any) -> bool:
+    try:
+        con = sqlite3.connect(file, timeout=1)
+        try:
+            return con.execute("PRAGMA quick_check").fetchone()[0] == "ok"
+        finally:
+            con.close()
+    except sqlite3.OperationalError:  # busy or not readable right now: that is no damage
+        return True
+    except sqlite3.DatabaseError:
+        return False
+
+
+def look_after() -> None:
+    """When Ultron starts: put a broken database aside for the newest good copy, and make one copy a day."""
+    file = config.HOME / "ultron.db"
+    if not file.exists():
+        return
+    if not _sound(file):
+        good = next((b for b in _backups() if _sound(b)), None)
+        log.warning("The memory was damaged, so I went back to %s", "the last copy" if good else "an empty one")
+        for part in ("-wal", "-shm", "-journal"):
+            file.with_name(file.name + part).unlink(missing_ok=True)
+        file.replace(config.HOME / "ultron.damaged")
+        if good:
+            file.write_bytes(good.read_bytes())
+        return
+    copy = config.HOME / f"ultron-{time.strftime('%Y-%m-%d')}.backup"
+    if not copy.exists():
+        tmp = copy.with_suffix(".tmp")
+        tmp.unlink(missing_ok=True)
+        old, new = sqlite3.connect(file), sqlite3.connect(tmp)
+        try:
+            old.backup(new)  # also right while something is being written, which copying the file isn't
+        finally:
+            old.close()
+            new.close()
+        tmp.replace(copy)
+    for f in _backups()[BACKUPS:]:
+        f.unlink(missing_ok=True)
 
 
 def query(sql: str, *args: Any) -> list[dict[str, Any]]:
