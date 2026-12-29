@@ -17,6 +17,10 @@ Every new model is checked for size, speed and licence first, and left out when 
 
 ## Part 2: Natural conversation
 
+- [ ] A small neural network of its own that decides what to do, trained on the example sentences and on your corrections, on your own computer.
+      Very sure and harmless: it acts at once. Unsure: the big AI decides, with its best guesses on top. Sending, calling and deleting always need a click.
+      First test, on 112 requests it had never seen: right on the first guess about 75% of the time, against 54% for the most similar example.
+      It goes in only if it makes the exam's score or the speed better.
 - [ ] "Has he finished?", judged from your tone
 - [ ] A page to click through the island's shapes and pick a look: red, blue or clean
 - [ ] The Conversation, Scan, Briefing, Target and Alert shapes, with quiet sounds
