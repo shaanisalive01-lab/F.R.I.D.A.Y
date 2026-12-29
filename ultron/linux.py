@@ -349,6 +349,9 @@ class X11(Eyes):
     def _pid(self, w: Any) -> int:
         return int((self._prop(w, "_NET_WM_PID") or [0])[0])
 
+    def pid(self, win: Any) -> int:
+        return self._pid(self._w(win.hwnd))
+
     def _listed(self) -> list[int]:
         """Front to back."""
         found = self._prop(self.root, "_NET_CLIENT_LIST_STACKING")

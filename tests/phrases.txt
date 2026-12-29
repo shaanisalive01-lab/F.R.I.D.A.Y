@@ -345,3 +345,32 @@ run_routine | start study mode
 - | you talk too much
 - | search engines are getting worse
 - | print is dead they say
+# a browser of its own
+!own_browser action~show | show me your browser
+!own_browser action~show | bro show me ur browser
+!own_browser action~hide | hide your browser please
+!own_browser action~take | let me take over your browser
+!own_browser action~go | ok go on in your browser
+!own_browser action~close | close your fucking browser
+!open_here url~canvas.example.edu | open canvas.example.edu in your browser
+!open_here url~mail.google | log in to gmail in your browser
+!use_browser task~timetable | in your browser, download my timetable from the college site
+!use_browser task~cheapest | bro use your own browser to find the cheapest usb c cable on amazon
+!use_browser task~compare | compare these two phones in your own browser
+!play_course page~learn.example.org | play the course videos on learn.example.org/bio in your browser
+!play_course | play my course videos in ur browser
+!play_course together~4 | play all the lectures 4 at a time in your browser
+!play_course page~tabs | play the videos in all my 52 tabs in your browser
+!play_course | bro just run the course videos
+use_browser | go fill out the volunteer form on that website while i play
+!open_website url~youtube | open youtube please bro
+!play_tabs | play the videos in all my tabs bro
+!close_app app~browser | close my browser
+- | whats your favourite browser
+- | is your browser any good
+- | do you use your own browser
+- | my course is so boring bro
+- | of course you can
+- | why is chrome eating all my ram in the browser
+- | should i take over the family business
+- | what do you see in your browser

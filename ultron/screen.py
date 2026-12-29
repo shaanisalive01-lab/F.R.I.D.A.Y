@@ -289,6 +289,15 @@ class Desktop(Pointer):
         self.u.GetWindowThreadProcessId(hwnd, ctypes.byref(pid))
         return pid.value
 
+    def pid(self, win: Window) -> int:
+        return self._pid(win.hwnd)
+
+    def behind(self, pid: int) -> None:
+        """Put a program's windows behind everything else, without touching the keyboard."""
+        for win in self.windows():
+            if self._pid(win.hwnd) == pid:
+                self.u.SetWindowPos(win.hwnd, 1, 0, 0, 0, 0, 0x0013)
+
     def _app(self, hwnd: int) -> str:
         handle = self.k.OpenProcess(0x1000, False, self._pid(hwnd))
         if not handle:

@@ -78,14 +78,25 @@ def look(desk: Any, win: Window) -> Page:
     return page
 
 
+def own(desk: Any, win: Window) -> bool:
+    """Ultron's own browser, which "my tabs" never means."""
+    from ultron.browser import running
+
+    return bool((b := running()) and hasattr(desk, "pid") and desk.pid(win) == b.pipe.pid)
+
+
 def browser(desk: Any, name: str = "") -> Window:
     """The browser you name, or the one nearest to the front."""
     if name:
         win = desk.find(name)
+        if own(desk, win):
+            win = next((w for w in desk.windows() if w.app == win.app and not own(desk, w)), None)
+            if not win:
+                raise ToolError(f"The only {name} window open is my own.")
         if win.app not in BROWSERS:
             raise ToolError(f"{name} isn't a browser I know.")
         return win
-    win = next((w for w in desk.windows() if w.app in BROWSERS), None)
+    win = next((w for w in desk.windows() if w.app in BROWSERS and not own(desk, w)), None)
     if not win:
         raise ToolError("I don't see a browser window. Open the one with your tabs first.")
     return win
@@ -298,6 +309,36 @@ def _close(desk: Any, watch: Watch, win: Window, wanted: Any, most: int) -> tupl
     return closed, ""
 
 
+def addresses(name: str = "", count: int = 0) -> list[str]:
+    """The address of every tab in your browser, read one by one."""
+    halt.clear()
+    desk = _on(screen.desktop)
+    if not getattr(desk, "ESC", True):
+        raise CantDo("On Wayland I can't switch tabs, so I can't read their addresses.")
+    win, out, first = _on(browser, desk, name), [], None
+    _on(desk.focus, win)
+    with _on(Watch, desk) as watch:
+        for n in range(count or MOST):
+            if halt.is_set() or watch.why:
+                raise ToolError(watch.why or "Stopped.")
+            for _ in range(5):
+                now = _on(desk.find, "")
+                if now.hwnd != win.hwnd:
+                    raise ToolError("Another window came to the front.")
+                page = _on(look, desk, now)
+                if page.address:
+                    break
+                time.sleep(0.2 * WAIT)
+            if first and not count and page.same(first):
+                break
+            first = first or page
+            if page.address and not pilot.OFF_TITLE.search(page.title):
+                out.append(page.address if "://" in page.address else f"https://{page.address}")
+            _on(watch.act, desk.press, "ctrl+pagedown")
+            time.sleep(0.15 * WAIT)
+    return list(dict.fromkeys(out))
+
+
 @tool("Close browser tabs, straight away and without asking. which is all, this, other (all but the one in front), or words from the title or address of the ones to close, e.g. youtube. "
       "browser is only for a named browser. count is only for 'close 3 tabs'.", {"which": "string", "browser": "string?", "count": "number?"}, effect=True)
 def close_tabs(which: str = "all", browser: str = "", count: float = 0) -> str:
@@ -319,7 +360,7 @@ def close_tabs(which: str = "all", browser: str = "", count: float = 0) -> str:
             while True:
                 n, why = _close(desk, watch, win, wanted, most - total)
                 total += n
-                more = [w for w in _on(desk.windows) if w.app == win.app and w.hwnd != win.hwnd] if which == "all" and not count and not why else []
+                more = [w for w in _on(desk.windows) if w.app == win.app and w.hwnd != win.hwnd and not _on(own, desk, w)] if which == "all" and not count and not why else []
                 if not more or any(w.hwnd == win.hwnd for w in _on(desk.windows)):  # its other windows are only done when this one is gone
                     break
                 win = more[0]

@@ -89,7 +89,6 @@ TOOLS = [
     _tool("place_window", "Move or resize the window in front.", {"place": "|".join([*PLACES, *STATES])}, ["place"]),
     _tool("finish", "The task is done, or can't be done.", {"success": "boolean", "summary": "string"}, ["success", "summary"]),
 ]
-NAMES = {t["function"]["name"] for t in TOOLS}
 
 
 @dataclass
@@ -230,6 +229,8 @@ def needs_yes(step: Step, items: list[Item], focus: Item | None, booking: bool =
 
 
 class Pilot:
+    prompt, tools, longest = PROMPT, TOOLS, 300  # browser tasks have their own; longest is how much it may say at the end
+
     def __init__(self, emit: Callable[[dict[str, Any]], Awaitable[None]], cut: Callable[[], bool]):
         self.emit, self.cut = emit, cut
         self.mouse = False  # press with the real mouse, because pressing directly did nothing
@@ -238,6 +239,19 @@ class Pilot:
 
     async def _on(self, fn: Any, *args: Any) -> Any:
         return await asyncio.get_running_loop().run_in_executor(screen.THREAD, lambda: fn(*args))
+
+    def _most(self) -> int:
+        return looks()
+
+    def _check(self, name: str, args: dict[str, Any], items: list[Item], win: Window) -> Step:
+        return describe(name, args, items, win)
+
+    def _asks(self, step: Step, items: list[Item], focus: Item | None, job: Job) -> bool:
+        return needs_yes(step, items, focus, bool(job.booking), job)
+
+    async def _more(self, desk: Any) -> str:
+        """What else the AI should know about this screen."""
+        return ""
 
     async def _show(self, job: Job, text: str) -> None:
         await self.emit({"type": "driving", "text": text, "step": len(job.done) + 1, "esc": self.esc})
@@ -273,7 +287,7 @@ class Pilot:
             if job.only:
                 return Outcome("done", f'I clicked "{approved.target.name}".')
         before, mouse = "", None
-        while job.looks < looks():
+        while job.looks < self._most():
             job.looks += 1
             if self.cut() or watch.why:
                 return Outcome("stopped", watch.why or "Stopped.")
@@ -294,9 +308,9 @@ class Pilot:
             others = ", ".join(w.title[:40] for w in (await self._on(desk.windows))[:8])
             asked = (f"Task: {job.task}\n\nDone so far:\n" + ("\n".join(job.done[-12:]) or "(nothing yet)")
                      + f"\n\nWindow in front: {win.title} ({win.app})\nOpen windows: {others}"
-                     + (f'\nThe user\'s mouse is on: #{mouse.id} "{mouse.name}"' if mouse and job.looks == 1 else "") + f"\nControls:\n{view}")
-            messages = [{"role": "system", "content": PROMPT}, {"role": "user", "content": redact(asked)}]
-            thinking = asyncio.create_task(llm.chat(messages, TOOLS, _ignore, pilot=True))
+                     + (f'\nThe user\'s mouse is on: #{mouse.id} "{mouse.name}"' if mouse and job.looks == 1 else "") + f"\nControls:\n{view}" + await self._more(desk))
+            messages = [{"role": "system", "content": self.prompt}, {"role": "user", "content": redact(asked)}]
+            thinking = asyncio.create_task(llm.chat(messages, self.tools, _ignore, pilot=True))
             while not thinking.done():
                 await asyncio.wait({thinking}, timeout=0.1)
                 if self.cut() or watch.why:
@@ -313,15 +327,15 @@ class Pilot:
                     args = json.loads(call["function"].get("arguments") or "{}")
                 except ValueError:
                     args = {}
-                if name not in NAMES or not isinstance(args, dict):
+                if name not in {t["function"]["name"] for t in self.tools} or not isinstance(args, dict):
                     continue
                 if name == "finish":
                     if acted:
                         break  # it hasn't seen the result yet: look first
-                    return Outcome("done" if args.get("success") is True else "failed", str(args.get("summary") or "").strip()[:300]
+                    return Outcome("done" if args.get("success") is True else "failed", str(args.get("summary") or "").strip()[:self.longest]
                                    or "I couldn't finish that.")
                 try:
-                    step = describe(name, args, items, win)
+                    step = self._check(name, args, items, win)
                     focus = await self._on(desk.focused) if name in ("type_text", "press_keys") else None
                     now = items
                     if name == "press_keys":  # typing may have brought up a Send button since
@@ -330,7 +344,7 @@ class Pilot:
                         step.window, now = win, await self._on(desk.items, win)
                     if name == "type_text":
                         self._no_password(step, items, focus)
-                    if needs_yes(step, now, focus, bool(job.booking), job):
+                    if self._asks(step, now, focus, job):
                         return Outcome("ask", step.label, step)
                     changed = await self._do(desk, watch, job, step)
                 except NotAllowed:

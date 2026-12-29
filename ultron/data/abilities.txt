@@ -74,3 +74,7 @@ shortcut: scroll down; go back; refresh the page; open a new tab; copy this; pas
 search_site: search for lofi beats on YouTube; google the nearest pharmacy; look up running shoes on Amazon; find the station on Google Maps; play some jazz on Spotify
 google_translate: open Google Translate and type good morning; put this into Google Translate; use Google Translate for this sentence
 write_document: draft a cover letter; write an essay about rivers; make a document with these points; write my notes into a file; start a Google Doc with a summary; draft an application for leave
+use_browser: do this in your own browser while I work; fill in that form on the website for me in the background; go to the site and download my timetable; compare the prices on those shops yourself; check my grades on the portal
+play_course: play my whole course in your browser; go through all the lessons of this course eight at a time; run the lecture list by yourself
+open_here: open the college portal in your browser so I can sign in; let me log in on your browser
+own_browser: show me your browser; hide your browser; let me take over your window; go on in your browser; close your browser

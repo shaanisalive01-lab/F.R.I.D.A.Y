@@ -25,7 +25,6 @@
 | | How much it would matter for Ultron |
 |---|---|
 | More than 20 chat apps (WhatsApp, Discord, Slack, Signal, iMessage and more). Ultron has Telegram | High: a second one, such as Discord |
-| Its own browser that it controls page by page, separate from yours | High: faster and surer than clicking on the screen |
 | Phone apps, with camera and location | High, but a big project |
 | Skills and plugins that others write and share | Medium. It is also its weak spot, see below |
 | Scheduled jobs of any kind, web hooks, several helpers at once | Medium: Ultron has repeating reminders, watches and 3 background jobs, but can't yet do any task on a schedule |
@@ -51,6 +50,5 @@ They all have stronger AI, more languages and phone apps. Ultron is free, open, 
 
 ## What to take from this, in this order
 
-1. A browser of its own that is controlled directly, for tasks on websites.
-2. Any task on a schedule: "every Monday, look up...".
-3. Discord as a second way to reach it.
+1. Any task on a schedule: "every Monday, look up...".
+2. Discord as a second way to reach it.

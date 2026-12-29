@@ -23,7 +23,7 @@ from uuid import uuid4
 from weakref import WeakSet
 
 from ultron import (  # noqa: F401  (importing them registers their tools)
-    abilities, apps, booking, calls, day, files, fitness, habits, house, ideas, instant, jobs, languages, learning, lessons, llm, look, lookout, memory, people, pilot, playing, quick, recall, routines,
+    abilities, apps, booking, browser, calls, day, errands, files, fitness, habits, house, ideas, instant, jobs, languages, learning, lessons, llm, look, lookout, memory, people, pilot, playing, quick, recall, routines,
     settings, spoken, status, store, tabs, undo)
 from ultron.safety import redact
 from ultron.tools import PROBLEMS, TOOLS, ToolError
@@ -74,6 +74,7 @@ with the whole task. For moving windows use arrange_window, for closing browser 
 "This error", "this page", "this paragraph", "this message" or "what's on my screen" means look_at_screen; look_at_picture only
 if that found no text. "Tell me when" a program, download or web page is done or changes means keep_watch. "Where is" or "show me" something on the screen means point_at. After drafting a reply to a message on the screen, read it out and offer copy_text.
 To write a whole text (a letter, an essay, notes) use write_document. Keys such as copy, paste, scroll or go back: shortcut. To open a search on a site: search_site.
+For a task on websites that can run while the user goes on working, use_browser: that is your own browser, not theirs.
 For questions about their own notes or documents use search_files, and say which file it came from.
 For a table, call book_table. To phone someone: call_contact if the user wants to talk, call_for_me if you should.
 
@@ -125,6 +126,8 @@ class Card:
     take: Callable[[], Awaitable[str]] | None = None  # a ringing call
     refuse: Callable[[], Awaitable[str]] | None = None
     booking: dict[str, Any] | None = None
+    answer: Callable[[bool | None], None] | None = None  # a background job waits for this: yes, no, or not now (None)
+    seconds: int = 0  # how long it stays; 0 is the usual time
     id: str = field(default_factory=lambda: uuid4().hex)
     made: float = field(default_factory=time.time)
 
@@ -205,8 +208,9 @@ class Brain:
                     return await self._reply("Say \"yes, go ahead and do it\" so I know it's you, or press the button.")
                 return await self._reply(await self._accept(card))
             if card:
-                await self._drop(card)
-                if NO.fullmatch(text) or languages.is_no(text):
+                no = bool(NO.fullmatch(text) or languages.is_no(text))
+                await self._drop(card, no)
+                if no:
                     return await self._reply("Okay.")
             try:
                 return await self._reply(await self._answer(text, learn=owner is not False))
@@ -222,7 +226,7 @@ class Brain:
             if not card or card.id != card_id:
                 return await self._reply("That one has expired. Ask me again.")
             if not accept:
-                await self._drop(card)
+                await self._drop(card, no=True)
                 return await self._reply(await card.refuse() if card.refuse else "")
             if edited is not None and card.view.get("edit"):
                 card.args[card.view["edit"]] = edited
@@ -231,16 +235,20 @@ class Brain:
     # -- cards ----------------------------------------------------------------
 
     def _waiting(self) -> Card | None:
-        if self.card and time.time() - self.card.made > self.card_seconds:
-            self.card = None
+        if self.card and time.time() - self.card.made > (self.card.seconds or self.card_seconds):
+            gone, self.card = self.card, None
+            if gone.answer:
+                gone.answer(None)
         return self.card
 
     async def _show(self, card: Card) -> None:
         self.card = card
-        await self.emit({"type": card.kind, "id": card.id, "seconds": self.card_seconds, **card.view})
+        await self.emit({"type": card.kind, "id": card.id, "seconds": card.seconds or self.card_seconds, **card.view})
 
-    async def _drop(self, card: Card) -> None:
+    async def _drop(self, card: Card, no: bool = False) -> None:
         self.card = None
+        if card.answer:
+            card.answer(False if no else None)
         if card.kind == "suggest":
             store.record_habit(card.habit, accepted=False)
             learning.offered(card.habit, False)
@@ -255,6 +263,9 @@ class Brain:
             result, _ = await self._call(card.tool, card.args, tainted=card.tainted)
         elif card.take:
             return await card.take()
+        elif card.answer:
+            card.answer(True)
+            return ""
         elif card.step:
             result = await self._drive(card.job, card.step)
         elif card.tool == "book_table":
@@ -292,6 +303,11 @@ class Brain:
             return "Not offered: the user keeps turning this one down."
         await self._show(card)
         return "Offered."
+
+    async def hold(self, view: dict[str, str], tool: str, args: dict[str, Any], speech: str, answer: Callable[[bool | None], None], seconds: int) -> None:
+        """A background job shows what it wants to do and waits for your click."""
+        await self.emit({"type": "alert", "title": "Needs you", "text": "", "speech": speech})
+        await self._show(Card("confirm", tool, args, view, answer=answer, seconds=seconds))
 
     async def nudge(self, text: str, question: str, tool: str, args: dict[str, Any], about: str, tainted: bool = False) -> bool:
         """Something useful to say without being asked. False when this isn't the moment."""

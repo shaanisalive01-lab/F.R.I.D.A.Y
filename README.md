@@ -110,6 +110,18 @@ Say "Ultron", ask, and it answers. It takes after JARVIS and FRIDAY: it briefs y
   "How is it going?" and "stop the job" work too. Jobs end when Ultron closes.
 - **Your habits.** It notices what you ask it for at the same time of day, and what you always do together, and offers to do it or to make it one phrase.
 
+### A browser of its own
+
+It uses the Edge or Chrome you already have, in a separate window with its own sign-ins. Your normal browser stays the one that opens for "open YouTube".
+
+- **Tasks on websites.** "In your browser, find the cheapest USB-C cable on Amazon", "use your browser to download my timetable from the college site". It works in the background and tells you when it is done.
+  Sending off a form, buying and deleting wait for your click. Downloads go to your Downloads folder; programs aren't kept.
+- **Signing in.** "Open canvas.example.edu in your browser" and sign in there yourself, once. It never types passwords. When a site wants you in the middle of a task, it shows the page and waits.
+- **Course videos.** "Play my course videos in your browser" plays the lessons on the page that is open there, 8 at a time and without sound, and starts the next when one ends. "Play the videos in all my tabs in your browser" takes
+  the addresses from your own tabs. It only presses play and next, leaves quizzes alone and tells you which pages need you. Keep its windows open behind yours: hidden videos stop.
+- **The window is yours too.** "Show me your browser", "hide your browser", "let me take over your browser", "go on in your browser", "close your browser".
+- **Some sites say no** to a controlled browser, and Ultron doesn't hide that it is one. It then tells you, and offers to try on your screen in your own browser.
+
 ### Food and training
 
 - **Food.** "I had two dosas" logs it with estimated calories and shows today's gauge. "My target is 2,200 calories and 120 grams of protein" sets your goal.
@@ -169,6 +181,7 @@ their buttons when Ultron opened them. Chrome and Chromium only do when started 
 |---|---|---|---|
 | Talking, the island, reminders, memory, files, calendar, mail, phone, connected apps | ✓ | ✓ | ✓ |
 | Opening apps, volume, music keys, dark mode | ✓ | ✓ | ✓ |
+| A browser of its own | ✓ | ✓ | ✓ |
 | Closing apps by voice | ✓ | ✓ | ✓ with X11 |
 | Song on the island | ✓ | – | ✓ |
 | Reading the window in front | ✓ | – | ✓ |
@@ -346,6 +359,7 @@ Settings for `~/.ultron/.env`, all optional. The tray menu wins over these for m
 | `ULTRON_VOICE=michael` | `michael`, `george` (British) or `heart`. In other languages `atlas` or `maya` |
 | `ULTRON_FX=1` | Adds a metallic edge; `2` is heavy. No voice has one unless you set this |
 | `ULTRON_SPEED=1.0` | How fast it talks |
+| `ULTRON_BROWSER=C:\path\chrome.exe` | Which Edge or Chrome its own browser uses |
 | `ULTRON_THINK=1` | Let the AI think before it answers: slower, sometimes smarter |
 
 ## If links open in a small window in Zen
@@ -384,6 +398,8 @@ set `ULTRON_PILOT_MODEL` to use a stronger one just for this.
 | `ultron/linux.py` | The same on Linux, and its music and clipboard |
 | `ultron/pilot.py` | Using apps step by step, and the rules for what needs your yes |
 | `ultron/jobs.py`, `ultron/tabs.py` | Background jobs, and playing the videos in every tab |
+| `ultron/browser.py`, `ultron/web/page.js` | Its own browser: starting it and talking to it |
+| `ultron/errands.py` | Tasks and course videos in that browser, and their rules |
 | `ultron/habits.py` | What you usually do, and when |
 | `ultron/fitness.py` | Food and training |
 | `ultron/house.py` | The smart home |
@@ -413,6 +429,7 @@ set `ULTRON_PILOT_MODEL` to use a stronger one just for this.
 | `ultron/booking.py` | Finding a booking page or phone number |
 | `ultron/calls.py` | Your phone, Ultron's own calls, and noticing incoming ones |
 | `ultron/sip.py` | The internet phone line |
+| `tests/windows_desktop.py` | Tries it all on a real Windows desktop, on GitHub |
 | `tests/linux_desktop.py` | Tries its eyes and hands on a real Linux desktop |
 | `tests/speak_and_hear.py` | Lets the finished app speak and understand itself, on every system |
 | `ultron/llm.py` | Talking to your AI providers, and going on to the next one |
@@ -441,6 +458,8 @@ To build one yourself, in `shell`: `npm run bundle && npm run dist`, on the syst
 - On screen, sending, buying, deleting, installing and similar steps wait for your click, each time. It
   recognises these by the names of buttons, so watch it with anything important. It never types
   passwords or card numbers, and stays out of terminals, password managers and banking windows.
+- Its own browser listens to Ultron only, through a private pipe and not through a network port. Its sign-ins are in `~/.ultron/browser`; delete that folder to sign out everywhere. The text and buttons of the pages it works on go to
+  your AI model. It stays away from banking, quizzes, and addresses inside your home network.
 - Some Linux apps (GTK 4) give out hidden passwords like ordinary text. So there Ultron never reads what is written in their one-line boxes.
 - To use an app, the names of the controls and text in that window go to your AI model. The tray menu can turn this off.
 - With "its own ideas" on, the text of the window in front goes to your AI model at most every 15 minutes, and only when you stay in it and

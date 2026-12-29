@@ -11,6 +11,7 @@ import time
 from pathlib import Path
 
 HOME = Path(tempfile.mkdtemp())
+sys.path.insert(0, str(Path(__file__).parent))
 os.environ["ULTRON_HOME"] = str(HOME)
 import asyncio  # noqa: E402
 
@@ -132,6 +133,59 @@ def browser(desk) -> None:
         subprocess.run(["taskkill", "/im", "msedge.exe", "/f"], capture_output=True)
 
 
+def own_browser(desk) -> None:
+    """A browser of its own: Edge without any download, controlled through a pipe, its windows behind yours."""
+    from ultron import browser as own, errands
+    from website import Site
+
+    site, errands.LOCAL = Site(), True
+    note = subprocess.Popen(["powershell", "-NoProfile", "-STA", "-Command", "Add-Type -AssemblyName System.Windows.Forms; $f=New-Object Windows.Forms.Form; $f.Text='My work'; [Windows.Forms.Application]::Run($f)"], creationflags=0x08000000)
+    try:
+        mine = until(lambda: next((w for w in run(desk.windows) if w.title == "My work"), None), 40)
+        run(desk.focus, mine)
+        b = timed("starting its own browser", own.get)
+        print("  ", b.name, own.find())
+        assert not (own.config.HOME / "browser" / "DevToolsActivePort").exists() and not [c for c in own_connections(b.pipe.pid) if c.status == "LISTEN"], "no door for other programs"
+
+        def lesson(n):
+            tab = b.open(f"{site.url}/lesson/{n}?long", errands._places(5)[n])
+            tab.ready()
+            return tab, tab.run("ultron.play(true)")
+
+        began = time.perf_counter()
+        five = list(own.POOL.map(lesson, range(5)))
+        print(f"  5 lessons playing in its own browser: {time.perf_counter() - began:.2f} s")
+        assert [how for _, how in five] == ["ok"] * 5
+        print("  in front:", run(desk.find, "").title)
+        run(desk.behind, b.pipe.pid)
+        run(desk.focus, mine)
+        time.sleep(2)
+        assert run(desk.windows)[0].title == "My work"
+        at = [t.run("ultron.video()")["at"] for t, _ in five]
+        time.sleep(1)
+        assert all(t.run("ultron.video()")["at"] > a for t, a in zip([t for t, _ in five], at)), "what plays behind your window goes on"
+        form = b.open(f"{site.url}/form")
+        form.ready()
+        name = next(i for i in form.items() if i.name == "Your name")
+        form.fill(name, "Asha नमस्ते")
+        form.press("enter")
+        until(lambda: site.sent == [("/join", {"name": "Asha नमस्ते", "city": "Pune"})])
+        assert run(desk.find, "").title == "My work", "it must never take the keyboard"
+        assert tabs.own(desk, next(w for w in run(desk.windows) if w.app == "msedge"))
+        timed("closing it", own.stop)
+        until(lambda: not any(w.app == "msedge" for w in run(desk.windows)))
+    finally:
+        own.stop()
+        note.kill()
+        site.close()
+
+
+def own_connections(pid):
+    import psutil
+
+    return [c for p in [psutil.Process(pid), *psutil.Process(pid).children(recursive=True)] for c in p.net_connections()]
+
+
 def memory() -> None:
     from ultron import store
 
@@ -148,5 +202,6 @@ if __name__ == "__main__":
     desk = run(screen.desktop)
     print("On screen:", [(w.app, w.title) for w in run(desk.windows)])
     form(desk)
+    own_browser(desk)
     browser(desk)
     print("Everything works on Windows", sys.getwindowsversion()[:3])

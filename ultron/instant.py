@@ -129,7 +129,36 @@ _LEFT, _RIGHT = (rf"(?:to|on|at|in) (?:the |my )?{side}{_ON_SCREEN}" for side in
 _LEFT2, _RIGHT2 = (rf"(?:to|on|at|in) (?:the |my )?{side}{_ON_SCREEN}" for side in ("(?:left|other(?: side| half)?)", "right"))
 _THEN = rf"(?:,| and|, and)(?: then)?(?: {_PUT})?"
 
+_ITS = r"(?:your|ultron'?s)(?: own)? (?:browser|window)"
+_COURSE = r"(?:all )?(?:of )?(?:the |my |this |these )?(?:course|class|lecture|lesson)(?:'?s)?(?: (?:videos?|lectures?|lessons?))?|(?:all )?(?:the |my )?(?:lectures|lessons)|(?:all )?(?:the |my )?videos"
+
+
+def _course(m: re.Match[str]):
+    where = (m["at"] or "").strip()
+    if where and not re.fullmatch(r"(?:https?://)?[\w-]+(?:\.[\w-]+)+(?:[/?#]\S*)?", where):
+        return None
+    n = m["n"] or ""
+    return "play_course", {**({"page": where} if where else {}), **({"together": float(n)} if n else {})}
+
+
+def _errand(task: str):
+    task = task.strip(" ,.:")
+    return ("use_browser", {"task": task}) if len(task.split()) > 1 else None
+
+
 RULES: list[tuple[str, Any]] = [
+    (rf"{_LEAD}(?:show|open|bring up|let me see|see|watch)(?: me)? {_ITS}(?: up| again)?|(?:what|where)(?:'s| is) {_ITS}(?: doing)?", lambda m: ("own_browser", {"action": "show"})),
+    (rf"{_LEAD}(?:hide|minimi[sz]e|put away) {_ITS}(?: away)?", lambda m: ("own_browser", {"action": "hide"})),
+    (rf"{_LEAD}(?:close|quit|exit|shut)(?: down)? {_ITS}", lambda m: ("own_browser", {"action": "close"})),
+    (rf"{_LEAD}(?:let me |i'?ll |i will |i want to )?(?:take over|use|drive|control) {_ITS}(?: myself)?", lambda m: ("own_browser", {"action": "take over"})),
+    (rf"{_LEAD}(?:go on|carry on|continue|keep going|take it back)(?: (?:in|with) {_ITS})", lambda m: ("own_browser", {"action": "go on"})),
+    (rf"{_LEAD}(?:play|start|run|watch) (?:the )?videos? (?:in|from|of) (?:all )?(?:of )?my(?: \d+)? (?:open )?tabs (?:in|on|with) {_ITS}", lambda m: ("play_course", {"page": "my tabs"})),
+    (rf"{_LEAD}(?:play|start|run|watch|go through) (?:{_COURSE})(?: (?:on|at|from) (?P<at>\S+))?(?: (?P<n>\d+) at (?:a|the same) time)?(?: (?:in|on|with) {_ITS})", _course),
+    (rf"{_LEAD}(?:play|start|run|go through) (?:all )?(?:of )?(?:the |my |this )?(?:course(?:'?s)?(?: (?:videos?|lectures?|lessons?))|course)(?: (?:on|at|from) (?P<at>\S+))?(?: (?P<n>\d+) at (?:a|the same) time)?", _course),
+    (rf"{_LEAD}(?:open|go to|sign in(?: ?to)?|log ?in(?: ?to)?) (\S+\.\S+|\w+) (?:in|on|with) {_ITS}", lambda m: ("open_here", {"url": SITES.get(m[1].lower(), m[1])}) if "." in SITES.get(m[1].lower(), m[1]) else None),
+    (rf"(?:in|on|with) {_ITS}[, ]+(?:and )?(.{{5,1000}})", lambda m: _errand(m[1])),
+    (rf"{_LEAD}use {_ITS} (?:to|and|for) (.{{5,1000}})", lambda m: _errand(m[1])),
+    (rf"(.{{5,1000}}?),? (?:in|on|with|using) {_ITS}", lambda m: None if re.match(r"(?:what|why|how|who|is|are|do|does|did|which|when|you)\b|.*\btabs?\b", m[1], re.I) else _errand(m[1])),
     (r"(?:from now on,? )?(?:text only|writing only|silent mode|write(?: to me)? (?:from now on|instead of (?:speaking|talking))|(?:stop|don'?t|no more) (?:speaking|speak|talking|talk)(?: (?:to me|out loud|from now on|any ?more|and (?:just |only )?(?:write|text|type)))+(?:,? (?:and )?(?:just |only )?(?:write|text|type)(?: (?:to )?me)?)?|"
      r"(?:just |only )(?:write|text)(?: (?:to )?me)?(?: from now on| only)?)(?: mode)?(?: on)?(?: from now on)?", _voice("write")),
     (r"(?:you can )?(?:speak|talk)(?: to me)? again|(?:turn (?:on )?)?your voice (?:back )?on|(?:turn off|stop|end) (?:silent mode|text only|writing only)|use your voice(?: again)?", _voice("speak")),

@@ -29,11 +29,7 @@ Every new model is checked for size, speed and licence first, and left out when 
 - [x] Background jobs, with the Mission shape
 - [x] Your habits, and speaking up with linked ideas
 - [ ] Any task on a schedule, like "every Monday, look up..."
-- [ ] A browser of its own for tasks on websites ([why](docs/comparison.md))
-  - Edge with a profile of its own, controlled directly, in a window you can watch, hide or take over. Your normal browser stays the default
-  - Open, read, click, type, download, and course videos about 8 at a time (52 tabs took some 5.5 GB of memory)
-  - The same rules: asks before sending, paying or deleting, never types passwords, leaves quizzes to you
-  - Measured on test pages: 5 tabs in 0.13 seconds, against 7.9 on the screen
+- [x] A browser of its own for tasks on websites, and for course videos 8 at a time ([what was measured](docs/research.md))
 
 ## Part 4: Fitness
 

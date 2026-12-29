@@ -54,6 +54,21 @@ The one-layer network was chosen because the bigger one was no better overall. A
 - **Copies of the memory. Built.** One a day, three kept, made the way [SQLite recommends](https://sqlite.org/backup.html). A damaged memory goes back to the last good copy. "Forget" deletes the copies too.
 - **Tricks hidden in web pages.** Researchers broke 12 recent defences, most of them over 90% of the time ([The Attacker Moves Second](https://arxiv.org/abs/2510.09023)). What helps is limiting what the AI may do after reading strangers' text ([design patterns](https://arxiv.org/html/2506.08837v3)). Ultron already does that: such actions wait for your click. This is why full control still asks before sending, paying, deleting or installing.
 
+**A browser of its own. Built.** Edge or Chrome is controlled through a private pipe, the way [Chrome's DevTools protocol](https://chromedevtools.github.io/devtools-protocol/) offers it. No port is opened, so other programs have
+nothing to connect to, and closing the pipe closes the browser. Measured on Linux with Chrome 159 and small test pages:
+
+| | Seconds |
+|---|---|
+| Starting the browser | 0.2 |
+| 5 lessons open and playing | 0.76 |
+| 8 lessons open and playing | 0.69 |
+| The next lesson in the same 8 windows | 0.25 |
+| 5 tabs on the screen, the old way (Windows) | 7.9 |
+
+It used 295 MB when empty and 811 MB with 8 of these tiny videos; real courses need more. **Tabs don't work for videos:** the browser doesn't load a video in a tab that was never visible, and pauses one without sound
+when it is hidden. Telling the page that it is being watched would get around that, but it is a lie to the website, so each lesson gets a small window of its own instead, which may be behind yours.
+Websites can also see that the browser is controlled, and some will say no. Ultron doesn't hide it.
+
 ## What to do next, in this order
 
 1. Hold a key to dictate anywhere.

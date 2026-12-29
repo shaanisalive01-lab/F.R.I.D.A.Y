@@ -162,6 +162,11 @@ web_search query~train/strike | are the trains on strike tomorrow
 ## working by itself
 play_tabs | go through my browser tabs and start each lecture video
 play_tabs tabs~40 | I have 40 tabs open, press play on the video in every one
+use_browser task~syllabus | grab the syllabus pdf off my college site using that separate browser of yours, I'm busy here
+use_browser task~flight/flights | on your side, go through the airline's page and see what flights to Goa cost on Friday
+play_course page~learn.example.org | work through every lecture at learn.example.org/biology in your separate browser window
+open_here url~canvas | bring canvas.example.edu up on your browser, I'll type my login
+own_browser action~hide | get that browser of yours out of sight
 look_into what~headphones/earbuds | do some digging on good headphones under 5000 rupees while I finish this essay
 list_jobs | how's that background thing coming along
 log_food what~dosa | just finished two masala dosas

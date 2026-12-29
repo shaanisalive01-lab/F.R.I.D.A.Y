@@ -18,6 +18,7 @@ from ultron import linux, look, pilot, screen, spoken  # noqa: E402, F401
 from ultron.system import CantDo  # noqa: E402
 
 HERE = Path(__file__).parent
+sys.path.insert(0, str(HERE))
 PYTHON = next(p for p in ("/usr/bin/python3", *sorted(map(str, Path("/usr/bin").glob("python3.1?")))) if shutil.which(p) and
               subprocess.run([p, "-c", "import gi"], capture_output=True).returncode == 0)
 run = lambda f: screen.THREAD.submit(f).result()  # noqa: E731
@@ -128,8 +129,35 @@ def x11(desk, win) -> None:
         term.kill()
 
 
+def own_browser() -> None:
+    """Hiding and showing Ultron's own browser needs a real window manager."""
+    from ultron import browser, errands
+    from website import Site
+
+    if linux.wayland() or not browser.find():
+        return
+    if os.geteuid() == 0:
+        browser.EXTRA.append("--no-sandbox")
+    site, errands.LOCAL = Site(), True
+    try:
+        errands.open_here(f"{site.url}/form")
+        state = lambda: browser.get().send("Browser.getWindowForTarget", {"targetId": next(iter(browser.get().targets))})["bounds"]["windowState"]  # noqa: E731
+        for how, want in (("hide", "minimized"), ("show", "normal")):
+            errands.own_browser(how)
+            for _ in range(50):
+                if state() == want:
+                    break
+                time.sleep(0.1)
+            assert state() == want, how
+        print("Its own browser:", browser.get().name)
+    finally:
+        browser.stop()
+        site.close()
+
+
 assert screen.AVAILABLE
 for v in sys.argv[1:] or ("3.0", "4.0"):
     try_app(v)
+own_browser()
 assert linux.copy("Übung")
 print("All good.")
