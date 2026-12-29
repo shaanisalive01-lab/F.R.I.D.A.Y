@@ -172,6 +172,8 @@ schedule_task task~heater/heating | tonight at eleven switch the heater off by y
 list_schedules | which jobs run on their own at the moment
 change_schedule words~scholarship action~pause | put the scholarship hunt on hold for now
 change_schedule words~traffic action~delete | I don't need that traffic check on weekdays any longer
+island_look look~blue | I would like your little orb better if it glowed blue
+island_look sounds~off | those little chimes you make are annoying, drop them
 own_browser action~hide | get that browser of yours out of sight
 look_into what~headphones/earbuds | do some digging on good headphones under 5000 rupees while I finish this essay
 list_jobs | how's that background thing coming along

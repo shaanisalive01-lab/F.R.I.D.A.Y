@@ -216,7 +216,9 @@ class Browser:
             how = {"newWindow": True, **dict(zip(("left", "top", "width", "height"), place))}
         elif not self.targets:
             how = {"newWindow": True, "windowState": "minimized" if store.note("browser hidden") else "normal"}
-        return self.tab(self.send("Target.createTarget", {"url": address, "background": True, **how})["targetId"])
+        tab = self.tab(self.send("Target.createTarget", {"url": address, "background": True, **how})["targetId"])
+        tab.blank = address != "about:blank"
+        return tab
 
     def tab(self, target: str) -> Tab:
         if target not in self.tabs:
@@ -271,6 +273,7 @@ def answer(f: Future, wait: float = WAIT) -> dict[str, Any]:
 class Tab:
     def __init__(self, browser: Browser, target: str, session: str) -> None:
         self.browser, self.target, self.session = browser, target, session
+        self.blank = False  # just opened: it is an empty page until the real one arrives
         self.address, self.title = browser.targets.get(target, {}).get("url", ""), ""  # as the page itself said at the last look
         browser.ask("Target.setAutoAttach", {"autoAttach": True, "waitForDebuggerOnStart": False, "flatten": True}, session)
 
@@ -343,7 +346,8 @@ class Tab:
             try:
                 state = self.run("document.readyState")
                 if state == "complete" or (state == "interactive" and until - time.monotonic() < seconds - 4):
-                    if self.address == address:
+                    if self.address == address and not (self.blank and address in ("", "about:blank")):
+                        self.blank = False
                         return
                     address = self.address
             except CantDo:

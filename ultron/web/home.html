@@ -10,8 +10,8 @@
   body { background: var(--bg); color: var(--ink); font: 15px/1.5 "Segoe UI Variable Text", "Segoe UI", "SF Pro Text", system-ui, sans-serif; }
   [hidden] { display: none !important; }
   main { max-width: 660px; margin: 0 auto; padding: 28px 24px 60px; }
-  nav { display: flex; gap: 4px; margin-bottom: 26px; }
-  nav button { background: none; color: var(--dim); }
+  nav { display: flex; flex-wrap: wrap; gap: 2px; margin-bottom: 26px; }
+  nav button { background: none; color: var(--dim); padding: 0 11px; }
   nav button[aria-selected=true] { background: var(--lift); color: var(--ink); }
   h1 { font-size: 24px; line-height: 1.25; letter-spacing: -.01em; }
   p.about { color: var(--dim); margin: 6px 0 20px; max-width: 56ch; }
@@ -46,13 +46,18 @@
   form.add { display: flex; gap: 8px; margin-bottom: 14px; } form.add input { flex: 1; }
   label.check { display: flex; gap: 10px; align-items: center; margin-bottom: 18px; } label.check input { min-height: 0; width: 18px; height: 18px; accent-color: var(--core); }
   #error { position: fixed; left: 50%; bottom: 20px; translate: -50% 0; background: var(--ink); color: #000; padding: 10px 18px; border-radius: 14px; max-width: calc(100% - 40px); font-weight: 600; }
+  #stage { position: relative; height: 330px; border-radius: 22px; overflow: hidden; background: linear-gradient(160deg, #54606e, #262c35 60%, #1a1e25); }
+  #stage iframe { border: 0; color-scheme: light; width: 520px; height: 420px; position: absolute; top: 12px; left: 50%; translate: -50% 0; }
+  #turn { display: flex; align-items: center; justify-content: space-between; margin: 14px 0 4px; } #turn div { text-align: center; } #turn h2 { margin: 0; font-size: 20px; text-transform: capitalize; }
+  #turn p { color: var(--dim); } #turn button { width: 52px; padding: 0; font-size: 20px; }
+  .choice { display: flex; flex-wrap: wrap; gap: 8px; margin: 14px 0; } .choice button[aria-pressed=true] { background: var(--ink); color: #000; }
   @media (max-width: 560px) { .step { grid-template-columns: 1fr auto; } .step .fields { grid-column: 1 / -1; grid-row: 2; } }
 </style>
 </head>
 <body>
 <main>
   <nav role="tablist">
-    <button role="tab" data-tab="modes">Modes</button><button role="tab" data-tab="schedule">Schedule</button><button role="tab" data-tab="memory">Memory</button><button role="tab" data-tab="ai">AI</button><button role="tab" data-tab="calendar">Calendar</button><button role="tab" data-tab="check">Check</button><button role="tab" data-tab="report">Report</button>
+    <button role="tab" data-tab="modes">Modes</button><button role="tab" data-tab="schedule">Schedule</button><button role="tab" data-tab="looks">Looks</button><button role="tab" data-tab="memory">Memory</button><button role="tab" data-tab="ai">AI</button><button role="tab" data-tab="calendar">Calendar</button><button role="tab" data-tab="check">Check</button><button role="tab" data-tab="report">Report</button>
   </nav>
 
   <section id="modes">
@@ -81,6 +86,16 @@
     </form>
     <div id="plans"></div>
     <div class="row"><button class="main" id="newPlan">New task</button></div>
+  </section>
+
+  <section id="looks" hidden>
+    <h1>How the island looks</h1>
+    <p class="about">This is the real island with made-up samples. Go through the looks with the arrows, and press a situation to see the shape it takes then.</p>
+    <div id="stage"><iframe id="sample" title="The island" src="/island?demo"></iframe></div>
+    <div id="turn"><button id="before" aria-label="The look before">←</button><div><h2 id="lookName"></h2><p id="lookNote"></p></div><button id="after" aria-label="The next look">→</button></div>
+    <div class="choice" id="shapes" role="group" aria-label="Situations"></div>
+    <div class="row"><button class="main" id="useLook">Use this look</button><button id="hear">Hear its sound</button></div>
+    <label class="check" style="margin-top:22px"><input type="checkbox" id="sounds"> Quiet sounds when the island changes shape</label>
   </section>
 
   <section id="memory" hidden>
@@ -243,6 +258,29 @@ const sure = (button, act) => { // a second click confirms
   setTimeout(() => { delete button.dataset.sure; button.textContent = before; }, 3000);
 };
 
+// -- looks --
+const LOOKS = { red: 'Glowing embers, the way it came', blue: 'Cool light and a calmer night', clean: 'White on black, nothing extra' };
+const SHAPES = { conversation: 'Conversation', scan: 'Scan', briefing: 'Briefing', target: 'Target', alert: 'Alert', mission: 'Mission' };
+let look = 'red', shape = 'conversation', looked = false;
+const sample = (sound) => $('sample').contentWindow.postMessage({ look, shape, sound }, location.origin);
+function drawLook(sound) {
+  const using = look === data.look;
+  $('lookName').textContent = look;
+  $('lookNote').textContent = LOOKS[look] + (using ? '. You use this one' : '');
+  $('useLook').disabled = using;
+  $('useLook').textContent = using ? 'In use' : 'Use this look';
+  $('hear').hidden = shape === 'mission';
+  $('shapes').replaceChildren(...Object.entries(SHAPES).map(([k, name]) => el('button', { textContent: name, ariaPressed: k === shape, onclick: () => { shape = k; drawLook($('sounds').checked); } })));
+  sample(sound);
+}
+const turn = (by) => { const all = Object.keys(LOOKS); look = all[(all.indexOf(look) + by + all.length) % all.length]; drawLook(); };
+$('before').onclick = () => turn(-1);
+$('after').onclick = () => turn(1);
+$('hear').onclick = () => sample(true);
+$('useLook').onclick = async () => { await talk({ look }, '/settings'); await talk(); drawLook(); };
+$('sounds').onchange = () => talk({ sounds: $('sounds').checked }, '/settings');
+addEventListener('message', (e) => e.origin === location.origin && e.data === 'ready' && drawLook());
+
 let planned = 0;
 function plan(p) {
   planned = p?.id || 0;
@@ -277,6 +315,9 @@ function draw() {
   $('starters').replaceChildren(el('button', { className: 'main', textContent: 'New mode', onclick: () => edit('', [['open_app', {}]]) }),
     ...Object.entries(STARTERS).filter(([n]) => !have.includes(n)).map(([n, steps]) => el('button', { textContent: `Start from ${n}`, onclick: () => edit(n, steps) })));
   $('learn').checked = data.learn;
+  $('sounds').checked = data.sounds;
+  if (!looked && data.look) { looked = true; look = data.look; }
+  if (!$('looks').hidden) drawLook();
   $('facts').replaceChildren(...(data.facts.length ? data.facts.map((f) => el('li', { className: 'fact' }, el('span', { textContent: f.text }), el('small', { textContent: f.learned ? 'noticed' : 'you told me' }),
     el('button', { className: 'x', textContent: '×', ariaLabel: `Forget: ${f.text}`, onclick: () => talk({ do: 'delete fact', id: f.id }) }))) : [el('li', { textContent: 'Nothing yet. Tell me something above, or just talk to me.' })]));
   $('forget').hidden = !data.facts.length;
@@ -347,6 +388,7 @@ function show(tab) {
     b.ariaSelected = b.dataset.tab === tab;
     $(b.dataset.tab).hidden = b.dataset.tab !== tab;
   }
+  if (tab === 'looks') drawLook();
 }
 for (const b of document.querySelectorAll('[data-tab]')) b.onclick = () => show(b.dataset.tab);
 $('runCheck').onclick = async () => {
@@ -382,7 +424,7 @@ $('runExam').onclick = () => startExam({});
 $('allExam').onclick = () => startExam({ all: true });
 $('stopExam').onclick = () => startExam({ stop: true });
 lookAtExam();
-show(['modes', 'schedule', 'memory', 'ai', 'calendar', 'check', 'report'].includes(first) ? first : 'modes');
+show(['modes', 'schedule', 'looks', 'memory', 'ai', 'calendar', 'check', 'report'].includes(first) ? first : 'modes');
 talk();
 addEventListener('focus', () => $('editor').hidden && $('plan').hidden && talk());
 </script>

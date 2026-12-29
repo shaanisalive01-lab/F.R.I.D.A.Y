@@ -123,7 +123,7 @@ function createWindow() {
     skipTaskbar: true,
     alwaysOnTop: true,
     focusable: false,
-    webPreferences: { preload: path.join(__dirname, 'preload.js'), sandbox: true, contextIsolation: true, spellcheck: false },
+    webPreferences: { preload: path.join(__dirname, 'preload.js'), sandbox: true, contextIsolation: true, spellcheck: false, autoplayPolicy: 'no-user-gesture-required' },
   });
   win.setAlwaysOnTop(true, 'screen-saver');
   win.setVisibleOnAllWorkspaces(true, { visibleOnFullScreen: true });
@@ -234,6 +234,7 @@ function moreMenu(s, change) {
       ],
     },
     { label: 'Schedule…', click: () => openHome('schedule') },
+    { label: 'How the island looks…', click: () => openHome('looks') },
     { label: 'What Ultron knows about me…', click: () => openHome('memory') },
     { label: 'AI key…', click: () => openHome('ai') },
     { label: 'Connect my calendar…', click: () => openHome('calendar') },

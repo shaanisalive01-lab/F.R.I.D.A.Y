@@ -130,7 +130,7 @@ def test_an_island_opened_while_asleep_knows_it():
         asyncio.run(app.state.hub.emit({"type": "asleep", "on": True}))
         url = f"/ws?token={config.token()}"
         with c.websocket_connect(url, headers={"origin": f"http://127.0.0.1:{config.PORT}"}) as ws:
-            seen = [ws.receive_json() for _ in range(2)]
+            seen = [ws.receive_json() for _ in range(3)]
     assert {"type": "asleep", "on": True} in seen
 
 

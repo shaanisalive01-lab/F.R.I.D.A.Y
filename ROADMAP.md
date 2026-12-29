@@ -21,8 +21,8 @@ Every new model is checked for size, speed and licence first, and left out when 
 - [ ] "Has he finished?", judged from your tone (Smart Turn was tried and cut people off: see [research](docs/research.md))
 - [x] Answers in writing when you ask for that
 - [x] Hold a key to dictate into any app
-- [ ] A page to click through the island's shapes and pick a look: red, blue or clean
-- [ ] The Conversation, Scan, Briefing, Target and Alert shapes, with quiet sounds
+- [x] A page to click through the island's shapes and pick a look: red, blue or clean
+- [x] The Conversation, Scan, Briefing, Target and Alert shapes, with quiet sounds
 
 ## Part 3: Working by itself
 

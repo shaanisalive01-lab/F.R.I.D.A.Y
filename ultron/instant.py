@@ -152,9 +152,14 @@ def _move(m: re.Match[str]):
     return schedule.move(m[1], m[2])
 
 
+_ISLAND = r"(?:island|orb|look|theme|colou?rs?|style)"
 _PLANNED = r"(?:schedules?|scheduled (?:task|job|thing)s?|task|automation)"
 
 RULES: list[tuple[str, Any]] = [
+    (rf"{_LEAD}(?:(?:change|switch|set|turn|make|use|go|show)(?: me)?(?: to)? )?(?:the |your )?(?:{_ISLAND} )?(?:to )?(?:the |your )?(red|blue|clean) {_ISLAND}|{_LEAD}(?:change|switch|set|turn|make) (?:the |your )(?:{_ISLAND} )+(?:to )?(red|blue|clean)",
+     lambda m: ("island_look", {"look": (m[1] or m[2]).lower()})),
+    (r"(?:turn|switch) (on|off) (?:the |your )?(?:island |quiet )?(?:sounds|sound effects|beeps|chimes)|(?:turn|switch) (?:the |your )?(?:island |quiet )?(?:sounds|sound effects|beeps|chimes) (on|off)", lambda m: ("island_look", {"sounds": (m[1] or m[2]).lower()})),
+    (r"(?:stop|no more)(?: making| with)?(?: the| those| your)? (?:beeps|beeping|chimes|sound effects)", lambda m: ("island_look", {"sounds": "off"})),
     (r"(?:show|list|tell me|read)(?: me)? (?:all )?(?:of )?(?:my |the |your )?(?:scheduled (?:tasks?|jobs?|things?)|schedules|automations)|what(?:'s| is| do you have| have i got| have i| did i)? (?:currently )?scheduled?(?: for you)?|"
      r"what (?:are my|are your|tasks are|are the) (?:scheduled(?: (?:tasks|jobs))?|schedules)", lambda m: ("list_schedules", {})),
     (rf"{_LEAD}(pause|resume|delete|cancel|remove|stop|run) (?:the |my |that )?(.{{2,80}}?) {_PLANNED}(?: (?:right )?now)?", lambda m: ("change_schedule", {"words": m[2], "action": {"cancel": "delete", "remove": "delete", "stop": "delete"}.get(m[1].lower(), m[1].lower())})),

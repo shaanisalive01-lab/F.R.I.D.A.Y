@@ -224,6 +224,7 @@ def test_socket_needs_token_and_origin():
                 pass
         with c.websocket_connect(f"/ws?token={config.token()}", headers=origin) as ws:
             assert ws.receive_json()["type"] == "timers"
+            assert ws.receive_json()["type"] == "look"
             ws.send_json({"type": "say", "text": "what time is it"})
             assert ws.receive_json()["type"] == "heard"
             assert ws.receive_json()["text"].startswith("It's ")
@@ -555,7 +556,7 @@ def test_settings_need_the_token_and_are_kept():
         out = c.post("/settings", json={"listening": False, "voice": "george", "mic": 5, "junk": 1}, headers=good).json()
         assert out["listening"] is False and out["voice"] == "george"
     assert settings.load() == {"listening": False, "mic": "", "voice": "george", "screen": True, "free": False, "aloud": True, "calls": True,
-                               "nudges": True, "ideas": False, "city": "", "call_me": "", "language": "en", "folders": [], "learn": True, "whatsapp": True, "playing": True, "dictate": "right ctrl", "light": False}
+                               "nudges": True, "ideas": False, "city": "", "call_me": "", "language": "en", "folders": [], "learn": True, "whatsapp": True, "playing": True, "dictate": "right ctrl", "light": False, "look": "red", "sounds": True}
 
 
 def test_mute_by_voice(monkeypatch):

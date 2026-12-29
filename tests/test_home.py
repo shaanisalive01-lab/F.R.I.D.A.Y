@@ -258,7 +258,7 @@ def test_music_and_charging(monkeypatch):
 def test_timer_can_be_stopped_from_the_island():
     with TestClient(create_app()) as c, c.websocket_connect(f"/ws?token={config.token()}", headers={"origin": f"http://127.0.0.1:{config.PORT}"}) as ws:
         tools.TOOLS["set_timer"].fn(minutes=5)
-        ws.receive_json()
+        assert [ws.receive_json()["type"] for _ in range(2)] == ["timers", "look"]
         ws.send_json({"type": "stop_timer", "id": store.query("SELECT id FROM reminders")[0]["id"]})
         assert ws.receive_json() == {"type": "timers", "timers": []}
 

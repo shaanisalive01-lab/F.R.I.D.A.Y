@@ -11,6 +11,7 @@ from collections import Counter
 from dataclasses import dataclass
 from datetime import datetime, timedelta
 from pathlib import Path
+from typing import Any
 
 import psutil
 
@@ -145,16 +146,35 @@ def briefing() -> str:
     hello = "Good morning" if 4 <= now.hour < 12 else "Good afternoon" if now.hour < 18 and now.hour >= 12 else "Good evening"
     name = settings.load()["call_me"]
     said = [f"{hello}{', ' + name if name else ''}. It's {_clock(now)} on {now:%A}."]
-    for part in (lambda _n: _weather(), _calendar, _reminders, _mail, _calls, _fitness, _computer):
+    rows = []
+    for what, part in (("Weather", lambda _n: _weather()), ("Calendar", _calendar), ("Reminders", _reminders), ("Mail", _mail), ("Calls", _calls), ("Fitness", _fitness), ("Computer", _computer)):
         try:
-            said.append(part(now))
+            words = part(now)
         except PROBLEMS as exc:
-            said.append(str(exc))
+            words = str(exc)
         except Exception as exc:  # no internet, for one: the rest still counts
             log.info("Briefing without one part: %s", type(exc).__name__)
+            continue
+        if words:
+            said.append(words)
+            rows.append((what, _short(what, words)))
     if not settings.load()["city"]:
         said.append("Tell me your city once, like: my city is Pune, and I'll add the weather.")
-    return " ".join(filter(None, said))
+    _shown.update(time=_clock(now), day=f"{hello}{', ' + name if name else ''}. {now:%A} {now.day} {now:%B}", rows=rows)
+    return " ".join(said)
+
+
+_shown: dict[str, Any] = {}  # the latest briefing, for the island
+
+
+def _short(what: str, words: str) -> str:
+    """The same without what the row is called: "Reminders: call the bank" is only "call the bank" there."""
+    words = words.removeprefix(f"{what}: ").removeprefix("Today you have ").removeprefix("One more thing: ").rstrip(".")
+    return words[:1].upper() + words[1:]
+
+
+def panel() -> dict[str, Any]:
+    return {"type": "panel", "panel": "briefing", **_shown}
 
 
 @tool("Set the user's city, for the weather in their briefing.", {"city": "string"}, effect=True)

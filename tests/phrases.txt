@@ -408,3 +408,15 @@ schedule_task | check the tickets for me each evening til i say stop
 - | find me a gym that is open every day
 - | check if the bank is open at 9
 - | i want to look up at the stars tonight
+# how the island looks
+!island_look look~blue | bro switch to the blue look
+!island_look look~clean | use the clean look
+!island_look look~red | make the island red
+!island_look look~blue | change your color to blue
+!island_look sounds~off | turn off your fucking beeps
+!island_look sounds~on | turn the sound effects on
+!island_look sounds~off | stop beeping
+!set_theme look~dark | dark mode pls
+- | i like the blue one more
+- | why is the sky blue
+- | clean your room they said

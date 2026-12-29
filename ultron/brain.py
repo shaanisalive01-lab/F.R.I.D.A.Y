@@ -23,7 +23,7 @@ from uuid import uuid4
 from weakref import WeakSet
 
 from ultron import (  # noqa: F401  (importing them registers their tools)
-    abilities, apps, booking, browser, calls, day, errands, files, fitness, habits, house, ideas, instant, jobs, languages, learning, lessons, llm, look, lookout, memory, people, pilot, playing, quick, recall, routines, schedule,
+    abilities, apps, booking, browser, calls, day, errands, files, fitness, habits, house, ideas, instant, jobs, languages, learning, lessons, llm, look, lookout, memory, panels, people, pilot, playing, quick, recall, routines, schedule,
     settings, spoken, status, store, tabs, undo)
 from ultron.safety import redact
 from ultron.tools import PROBLEMS, TOOLS, ToolError
@@ -355,8 +355,10 @@ class Brain:
             self._did.append((name, args))
             if TOOLS[name].effect and name != "undo_last" and undo.last() is newest:
                 undo.cannot(name)
-        if self._worked and name in fitness.PANELS and not self.blocked:
-            await self.emit(await asyncio.to_thread(fitness.PANELS[name]))
+        if self._worked and name in panels.PANELS and not self.blocked:
+            await self.emit(await asyncio.to_thread(panels.PANELS[name]))
+        if name in ("undo_last", "island_look"):
+            await self.emit(panels.look())
         if name in ("undo_last", "set_timer", "set_reminder", "cancel_reminder", "run_routine"):
             await self.emit(timers())
         return result

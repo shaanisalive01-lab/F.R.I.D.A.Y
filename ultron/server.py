@@ -17,7 +17,7 @@ from typing import Any
 from fastapi import FastAPI, HTTPException, Request, WebSocket, WebSocketDisconnect
 from fastapi.responses import FileResponse
 
-from ultron import apps, browser, calls, checks, config, day, dictate, exam, files, ideas, jobs as background, languages, learning, lessons, llm, lookout, meaning, memory, models, notice, playing, recall, report, routines, schedule, screen, settings, store, system, telegram
+from ultron import apps, browser, calls, checks, config, day, dictate, exam, files, ideas, jobs as background, languages, learning, lessons, llm, lookout, meaning, memory, models, notice, panels, playing, recall, report, routines, schedule, screen, settings, store, system, telegram
 from ultron.brain import Brain, timers
 from ultron.tools import PROBLEMS, ToolError
 
@@ -183,7 +183,7 @@ def create_app(voice: bool = False, voice_problem: str = "") -> FastAPI:
     async def set_settings(request: Request) -> dict[str, Any]:
         check(request)
         changes = await request.json()
-        if not isinstance(changes, dict) or changes.get("voice") not in (None, "", *models.VOICES) or changes.get("language", "en") not in languages.ALL or changes.get("dictate", "off") not in ("off", *dictate.KEYS):
+        if not isinstance(changes, dict) or changes.get("voice") not in (None, "", *models.VOICES) or changes.get("language", "en") not in languages.ALL or changes.get("dictate", "off") not in ("off", *dictate.KEYS) or changes.get("look", "red") not in panels.LOOKS:
             raise HTTPException(400)
         if "folders" in changes and not (isinstance(changes["folders"], list) and all(
                 isinstance(f, str) and (f in settings.load()["folders"] or os.path.isdir(f)) for f in changes["folders"])):
@@ -197,6 +197,8 @@ def create_app(voice: bool = False, voice_problem: str = "") -> FastAPI:
                 changes["listening"] = True
             await hub.emit({"type": "voice", "action": "learn"})
         await asyncio.to_thread(ears.apply if ears else settings.save, changes)
+        if {"look", "sounds"} & set(changes):
+            await hub.emit(panels.look())
         if "folders" in changes:
             threading.Thread(target=files.refresh, daemon=True).start()
         return await asyncio.to_thread(menu)
@@ -224,7 +226,7 @@ def create_app(voice: bool = False, voice_problem: str = "") -> FastAPI:
         return {"modes": [{"name": r["name"], "steps": routines.check(r["steps"]), "words": [routines.words(s) for s in routines.check(r["steps"])]}
                           for r in store.query("SELECT * FROM routines ORDER BY name")],
                 "mistakes": [{"id": x["id"], "said": x["said"], "meant": x["meant"]} for x in lessons.every()],
-                "facts": memory.facts()[::-1], "learn": settings.load()["learn"], "ai": "" if first.local else first.host,
+                "facts": memory.facts()[::-1], "learn": settings.load()["learn"], "look": panels.look()["look"], "sounds": panels.look()["sounds"], "ai": "" if first.local else first.host,
                 "providers": {k: bool(os.environ.get(v[1])) for k, v in config.PROVIDERS.items()},
                 "calendar": bool(os.environ.get("GOOGLE_CALENDAR_ICS")),
                 "schedules": [{k: r[k] for k in ("id", "task", "every", "due", "paused", "often")} for r in schedule.every_one()],
@@ -350,6 +352,7 @@ def create_app(voice: bool = False, voice_problem: str = "") -> FastAPI:
         hub.sockets.add(sock)
         try:
             await sock.send_json(timers())
+            await sock.send_json(panels.look())
             if hub.voice_status:
                 await sock.send_json(hub.voice_status)
             if hub.asleep:

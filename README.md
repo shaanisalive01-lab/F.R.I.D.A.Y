@@ -27,6 +27,8 @@ Say "Ultron", ask, and it answers. It takes after JARVIS and FRIDAY: it briefs y
 - **The island** opens when it hears its name and then gets out of the way. It shows your timer and, on Windows and Linux, the song that's playing;
   hover for the buttons. When both are on, one drops off as a bubble: click it to swap.
 - **The orb** in it is red while Ultron listens and talks, gold while it thinks, a ring while it uses your screen, and purple when it missed something.
+- **Looks and shapes.** The island can be red, blue or clean: "use the blue look", or click through them under **How the island looks** in the tray. It changes shape with what it does: your words above the answer, a light over the lines while it reads,
+  a sight when it points at something, your day in rows for the briefing, and a bell when it needs your attention. "Turn off the beeps" silences its quiet sounds.
 - **Your voice stays on your computer.** Wake word, speech to text, Voice ID and speech all run locally. It speaks as Michael, George (British) or Heart.
 - **It answers soon, but lets you finish.** It works out your words while you pause: "volume up" is acted on after about half a second, while
   "remind me to…" gets time.
@@ -445,6 +447,7 @@ set `ULTRON_PILOT_MODEL` to use a stronger one just for this.
 | `ultron/web/island.html` | The island |
 | `ultron/web/home.html` | The window for modes, memory and your AI key |
 | `ultron/settings.py` | Tray menu choices |
+| `ultron/panels.py` | The island's looks, and what it can show |
 | `ultron/system.py` | What differs per system: finding and opening apps, sound, dark mode |
 | `ultron/safety.py` | Hiding keys, card numbers and codes |
 | `ultron/store.py` | The local database |
