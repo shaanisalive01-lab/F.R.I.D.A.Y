@@ -1,6 +1,7 @@
 """Everything people may ask: phrases.txt holds a few hundred requests in everyday words. And the quick things that need no AI."""
 
 import json
+import sys
 import time
 from datetime import datetime
 from pathlib import Path
@@ -130,6 +131,7 @@ def test_shortcuts(monkeypatch):
     assert not d.did and not any(k in ("ctrl+w", "alt+f4", "delete", "enter") for k in quick.KEYS.values())
 
 
+@pytest.mark.skipif(sys.platform == "darwin", reason="there it would really quit Chrome")
 def test_closing_an_app_you_name_does_not_ask(monkeypatch):
     d = FakeDesk()
     monkeypatch.setattr(screen, "desktop", lambda: d)
