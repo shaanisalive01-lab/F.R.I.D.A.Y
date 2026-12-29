@@ -27,3 +27,4 @@ packages = ["ultron"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
+faulthandler_timeout = 90  # a test that hangs says where

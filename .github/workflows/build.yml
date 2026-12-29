@@ -28,10 +28,12 @@ jobs:
       matrix:
         on: [macos-latest, windows-latest]
     runs-on: ${{ matrix.on }}
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@v4
       - uses: astral-sh/setup-uv@v6
-      - run: uv run --frozen --extra voice --extra dev --python 3.13 python -X utf8 -m pytest -q
+      - timeout-minutes: 5
+        run: uv run --frozen --extra voice --extra dev --python 3.13 python -X utf8 -u -m pytest -v
       - name: On a real Windows desktop
         if: runner.os == 'Windows'
         timeout-minutes: 6

@@ -5,6 +5,7 @@ import sys
 import time
 from datetime import datetime
 from pathlib import Path
+from types import SimpleNamespace
 
 import pytest
 
@@ -105,12 +106,13 @@ def test_a_google_doc_is_only_pasted_into_when_it_is_in_front(monkeypatch, home)
     copied = []
     monkeypatch.setattr(look, "copy_text", lambda text: copied.append(text))
     monkeypatch.setattr(quick.screen, "AVAILABLE", True)
-    monkeypatch.setattr(quick.time, "sleep", lambda s: None)
+    clock = iter(range(0, 1000, 5))
+    monkeypatch.setattr(quick, "time", SimpleNamespace(sleep=lambda s: None, monotonic=lambda: 0))  # only its own clock, never everybody's
     d = FakeDesk(title="Untitled document - Google Docs")
     monkeypatch.setattr(screen, "desktop", lambda: d)
     assert "is in a new Google Doc" in quick.write_document("Essay", "Words", "docs") and d.did == [("press", "ctrl+v")] and copied == ["Words"]
     d = FakeDesk(title="Bank")
-    monkeypatch.setattr(quick.time, "monotonic", iter(range(0, 1000, 5)).__next__)
+    quick.time.monotonic = clock.__next__
     assert "press Control V" in quick.write_document("Essay", "Words", "docs") and not d.did
 
 
@@ -186,7 +188,7 @@ def test_a_reminder_comes_back(monkeypatch):
     assert [r["text"] for r in store.take_due()] == ["water"] and not store.take_due()
     assert store.query("SELECT * FROM reminders WHERE done=0")[0]["due"] > time.time()
     friday = datetime(2030, 1, 4, 7, 0).timestamp()
-    monkeypatch.setattr(store.time, "time", lambda: friday + 1)
+    monkeypatch.setattr(store, "time", SimpleNamespace(time=lambda: friday + 1))
     assert datetime.fromtimestamp(store.next_time(friday, "weekday")).strftime("%a %H:%M") == "Mon 07:00"
     with pytest.raises(ToolError):
         tools.set_reminder("x", in_minutes=5, every="full moon")
