@@ -48,11 +48,18 @@ try:
     time.sleep(4)
     run(desk.focus, run(tabs.browser, desk, ""))
     for address in pages:
-        run(desk.press, "ctrl+t")
-        time.sleep(0.6)
-        run(desk.type, address)
-        run(desk.press, "enter")
-        time.sleep(1)
+        for _ in range(3):  # a slow computer may miss the first letters
+            run(desk.press, "ctrl+t")
+            time.sleep(0.8)
+            run(desk.type, address)
+            run(desk.press, "enter")
+            end = time.monotonic() + 8
+            while time.monotonic() < end and not (there := run(tabs._address, desk, run(desk.find, "")) == address):
+                time.sleep(0.3)
+            if there:
+                break
+        else:
+            raise SystemExit(f"The test couldn't open {address}")
     print("On screen:", [(w.app, w.title) for w in run(desk.windows)])
     win = run(tabs.browser, desk, "")
     run(desk.focus, win)
