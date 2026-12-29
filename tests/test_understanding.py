@@ -7,6 +7,7 @@ import numpy as np
 import pytest
 
 from test_ultron import call, desk, do, go, home, make, script  # noqa: F401
+import ultron.server  # noqa: F401  (brings in every ability the app has)
 from ultron import abilities, brain, config, exam, files, instant, lessons, llm, meaning, memory, people, playing, recall, settings, store, tools, undo
 from ultron.tools import TOOLS, ToolError
 

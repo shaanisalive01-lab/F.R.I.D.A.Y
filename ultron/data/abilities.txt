@@ -51,3 +51,5 @@ set_call_me: call me boss; stop calling me sir; use my nickname
 undo_last: undo that; take it back; put it back how it was; revert the last thing; that was a mistake, reverse it
 know_person: Tom is my brother; my sister is called Tara; my boss's name is Mr Lee; when I say mum I mean Anita
 search_chats: what did we talk about yesterday; what did I say about the trip last week; that idea I told you about; what did you suggest for dinner before; remember when we discussed
+connect_phone: connect my phone; link Telegram; pair my mobile; I want to use you from my phone
+disconnect_phone: disconnect my phone; unlink Telegram; remove my mobile

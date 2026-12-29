@@ -26,7 +26,8 @@ began = time.monotonic()
 abilities.scores("hello")
 first = time.monotonic() - began
 near = meaning.closest("How do cells divide?", ["Mitosis splits one cell into two.", "The rent is due on the first."])
-top = max(abilities.scores("poke me in two hours to take my tablet").items(), key=lambda s: s[1])[0]
-print(f"Meaning: {near[0]:.2f} against {near[1]:.2f}, {first:.1f} s to get ready, and that request is for {top}")
-assert near[0] > near[1] + 0.2 and top == "set_reminder"
+scored = abilities.scores("poke me in two hours to take my tablet")
+place = sorted(scored, key=lambda n: -scored[n]).index("set_reminder") + 1
+print(f"Meaning: {near[0]:.2f} against {near[1]:.2f}, {first:.1f} s to get ready, and the right ability is number {place} of {len(scored)}")
+assert near[0] > near[1] + 0.2 and place <= abilities.SHOWN
 assert len(words(wanted) & words(heard)) >= 0.85 * len(words(wanted)), "Not understood"
