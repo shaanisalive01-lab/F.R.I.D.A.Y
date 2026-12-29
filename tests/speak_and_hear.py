@@ -26,8 +26,7 @@ began = time.monotonic()
 abilities.scores("hello")
 first = time.monotonic() - began
 near = meaning.closest("How do cells divide?", ["Mitosis splits one cell into two.", "The rent is due on the first."])
-scored = abilities.scores("poke me in two hours to take my tablet")
-place = sorted(scored, key=lambda n: -scored[n]).index("set_reminder") + 1
-print(f"Meaning: {near[0]:.2f} against {near[1]:.2f}, {first:.1f} s to get ready, and the right ability is number {place} of {len(scored)}")
-assert near[0] > near[1] + 0.2 and place <= abilities.SHOWN
+some = {q: abilities.fitting(q) for q in ("get us a table at the Italian place", "poke me in two hours to take my tablet", "why is this laptop so sluggish")}
+print(f"Meaning: {near[0]:.2f} against {near[1]:.2f}, {first:.1f} s to get ready, and {[len(s) for s in some.values()]} abilities shown")
+assert near[0] > near[1] + 0.2 and all(n in s for n, s in zip(("book_table", "set_reminder", "diagnose"), some.values()))
 assert len(words(wanted) & words(heard)) >= 0.85 * len(words(wanted)), "Not understood"

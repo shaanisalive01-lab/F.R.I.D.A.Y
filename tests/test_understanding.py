@@ -75,6 +75,8 @@ def test_details_count():
 
 
 def taken(monkeypatch, chat, **k):
+    for _, env, _ in config.PROVIDERS.values():
+        monkeypatch.delenv(env, raising=False)
     monkeypatch.setenv("OPENAI_API_KEY", "a-secret-key-of-mine")
     monkeypatch.setenv("ULTRON_PROVIDER", "openai")
     monkeypatch.setenv("ULTRON_ORDER", "openai")
