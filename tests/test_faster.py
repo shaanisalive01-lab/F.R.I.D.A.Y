@@ -2,6 +2,7 @@
 
 import asyncio
 import json
+import time
 from concurrent.futures import Future
 from types import SimpleNamespace
 
@@ -173,3 +174,33 @@ def test_the_model_is_not_offered_eyes_it_does_not_have(monkeypatch):
     assert not names() & brain.NEEDS_SCREEN
     monkeypatch.setattr(brain.pilot.screen, "AVAILABLE", True)
     assert brain.NEEDS_SCREEN <= names()
+
+
+@pytest.mark.parametrize("request_,heard,want", [
+    ("text Rahul that I'm late", "Ultron, text Rahul that I'm late.", listening.SENTENCE), ("I was wondering about the difference", "I was wondering about the difference", listening.HANGING),
+    ("the problem is, well", "The problem is, well.", listening.HANGING), ("what do you think", "What do you think?", listening.SENTENCE), ("is everything going well", "Is everything going well?", listening.SENTENCE),
+    ("volume up", "Volume up", listening.COMPLETE), ("he said no", 'He said "no."', listening.SENTENCE), ("tell me about Rome", "", listening.SENTENCE)])
+def test_the_full_stop_says_whether_you_are_done(request_, heard, want):
+    assert listening.patience(request_, heard) == want
+
+
+def test_the_small_model_writes_no_full_stops_so_there_they_do_not_count(monkeypatch):
+    import numpy as np
+
+    from test_ultron import FakeEngine, listen, voice
+
+    def silence(small):
+        monkeypatch.setattr(listening.models, "small", lambda: small)
+        said = []
+        _, _, ears = listen(FakeEngine("tell me something about old Rome", wakes=False), seconds=0)
+        ears.say = lambda text, owner: said.append(text)
+        ears.listen()
+        for _ in range(int(1.5 * voice.SEC)):
+            ears.feed(np.full(voice.BLOCK, 0.1, np.float32))
+        for n in range(60):
+            ears.feed(np.zeros(voice.BLOCK, np.float32))
+            time.sleep(0.002)
+            if said:
+                return n / voice.SEC
+
+    assert silence(True) < 1.0 < silence(False)

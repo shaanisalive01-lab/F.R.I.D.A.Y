@@ -18,7 +18,7 @@ Every new model is checked for size, speed and licence first, and left out when 
 
 ## Part 2: Natural conversation
 
-- [ ] "Has he finished?", judged from your tone (Smart Turn was tried and cut people off. Free recordings of real talk to measure the next idea on were found: see [research](docs/research.md))
+- [x] "Has he finished?", judged from the full stop the speech model writes when your tone says so ([what was measured](docs/research.md))
 - [x] Answers in writing when you ask for that
 - [x] Hold a key to dictate into any app
 - [x] A page to click through the island's shapes and pick a look: red, blue or clean

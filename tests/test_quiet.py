@@ -58,7 +58,7 @@ def test_you_can_still_follow_up_in_a_quiet_room():
 
 def test_only_the_owner_may_follow_up_while_others_talk():
     for who, n in ((ME, 3), (OTHER, 0)):
-        ears, asked, _ = room("and what about tomorrow", known=True, who=who)
+        ears, asked, _ = room("And what about tomorrow?", known=True, who=who)
         play(ears, (TALK, 12), (HUSH, 1.5))
         for _ in range(3):
             answered(ears)

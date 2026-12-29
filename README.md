@@ -33,7 +33,7 @@ Say "Ultron", ask, and it answers. It takes after JARVIS and FRIDAY: it briefs y
 
 - **Your voice stays on your computer.** Wake word, speech to text, Voice ID and speech all run locally. It speaks as Michael, George (British) or Heart.
 - **It answers soon, but lets you finish.** It works out your words while you pause: "volume up" is acted on after about half a second, while
-  "remind me to…" gets time.
+  "remind me to…" gets time. It also hears from your tone whether a sentence is over (not in light mode).
 - **Interrupt it** with "Ultron", "stop", or by just talking.
 - **In writing.** "Don't speak, just give it to me in writing" shows that answer on the island without a word. "Text only" keeps it that way until "speak again".
 - **Writing for you.** "Draft a leave application" writes it, saves it in Documents, Ultron, and opens it. "In Google Docs" puts it in a new Google Doc.

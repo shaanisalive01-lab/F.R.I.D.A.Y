@@ -10,7 +10,7 @@ How Ultron compares with OpenClaw, Alexa, Siri and Copilot: [comparison](compari
 
 - A tiny trained network is worth it for understanding requests. A decision tree is not, but it suits tables such as when to interrupt you.
 - Training a language model at home is not worth it on a laptop: small models on top of the meaning model get most of the gain in a fraction of a second.
-- A model that hears whether you have finished talking was tried, and was not good enough to use.
+- A separate model that hears whether you have finished talking was not good enough. The full stop that the speech model writes already says it, and halves the times you are cut off.
 - The database is not what makes Ultron slow. The AI provider is.
 
 ## 1. Machine learning on your own computer
@@ -34,7 +34,19 @@ The one-layer network was chosen because the bigger one was no better overall. A
 **Which app you open next: keep counting.** One study found that simple frequency had the highest precision ([Context-Based Prediction of App Usage](https://ar5iv.arxiv.org/html/1512.07851)). Ultron's habits already work that way. No direct comparison with trees was found.
 
 **Have you finished talking? Tried, and left out.** [Smart Turn](https://github.com/pipecat-ai/smart-turn) (read in full) hears it from your tone: free (BSD), 8 MB, 23 languages. Measured here on 211 recordings of people reading aloud (LibriSpeech), it called 80% of whole sentences finished, but also 64% of sentences cut off at a pause, at 57 ms each. Pauses in reading are not quite pauses in talking, so this is a hard test, but it would have cut people off. Ultron goes on deciding by your words.
-Better recordings to measure the next idea on exist: [real people talking](https://huggingface.co/datasets/pipecat-ai/human_5_all), 3,862 pieces marked as finished or not (BSD). They haven't been used yet.
+
+**What works instead, and is free. Built.** The speech model puts a full stop only when a sentence sounds over. Without one, Ultron now waits 1.7 seconds instead of 0.6. Measured on [real people talking](https://huggingface.co/datasets/pipecat-ai/human_5_all) (BSD),
+600 recordings that were not looked at while making the rule, half of them cut off in the middle:
+
+| | Before | Now |
+|---|---|---|
+| Cut off in the middle of a sentence | 30.7% | 17.0% |
+| Finished, but kept waiting | 1.3% | 2.7% |
+| Average wait after a finished sentence | 0.61 s | 0.63 s |
+
+"Cut off" means that it would wait less than 1.2 seconds; how long these people really paused isn't known. The rule was made on 2,121 other recordings, 721 of them from [a second collection](https://huggingface.co/datasets/pipecat-ai/human_convcollector_1) (CC BY 4.0) with more hesitant talk: 59% before, 28% with the full stop alone.
+Of 32 everyday requests in Ultron's own voice, one waits longer, and plain commands never do. The small model of light mode writes no full stops, so there the old rules stay. Smart Turn did better on these recordings (1 to 12% cut off), but its makers publish them as training
+data, so that says little; on recordings it didn't know it failed, see above.
 
 **A wake word tuned to your voice. Later.** [openWakeWord](https://github.com/dscripka/openWakeWord/blob/main/docs/custom_verifier_models.md) (read in full) adds a small logistic regression trained on three recordings of you and ten seconds of other speech. It publishes no figure for how much that helps, and it has to be redone in a room that sounds different.
 

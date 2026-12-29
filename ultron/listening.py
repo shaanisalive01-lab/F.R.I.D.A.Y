@@ -52,16 +52,20 @@ _MORE_FITS = {"open_app", "open_website", "control_screen", "point_at", "call_co
 AHEAD = ThreadPoolExecutor(1, thread_name_prefix="read-ahead")
 
 
-def patience(request: str) -> float:
-    """How much silence to wait for after these words."""
+_WELL = re.compile(r"(?:[,.] ?(?:well|you know|i mean|so|like)|^(?:well|so|like))[,.]?\W*$", re.I)  # "the problem is, well"
+
+
+def patience(request: str, heard: str = "") -> float:
+    """How much silence to wait for after these words. heard is the same as the speech model wrote it: it hears from the tone whether a
+    sentence is over, and only then puts a full stop. Measured on real people: docs/research.md."""
     if languages.code() != "en" or not request:
         return DONE
-    if _HANGS.search(request) or request.rstrip().endswith(","):
+    if _HANGS.search(request) or (heard or request).rstrip().endswith(",") or _WELL.search(heard):
         return HANGING
     if quick := instant.match(request):
         more = isinstance(quick, tuple) and (quick[0] in _MORE_FITS or quick[1].get("action") == "play_pause")  # "play ... some jazz"
         return PERHAPS if more else COMPLETE
-    return SENTENCE
+    return HANGING if heard and not re.search(r"[.!?][\"')]*$", heard.rstrip()) else SENTENCE
 
 
 # Ways the small wake model may hear "Ultron", as its word pieces. It is tuned to be
@@ -512,7 +516,7 @@ class Ears:
         if self.ahead and self.ahead.done() and not self.ahead.exception():
             named, request = split_wake(self.ahead.result()[0], 0.65)
             if request and (named or not self.need_name):
-                self.wait = wait = self.wait or patience(request)
+                self.wait = wait = self.wait or patience(request, "" if models.small() else self.ahead.result()[0])  # the small model writes no full stops
                 spoke = self.yours = True
         if talking:
             pass
