@@ -17,7 +17,7 @@ from typing import Any
 from fastapi import FastAPI, HTTPException, Request, WebSocket, WebSocketDisconnect
 from fastapi.responses import FileResponse
 
-from ultron import apps, calls, checks, config, day, files, ideas, languages, llm, lookout, memory, models, notice, playing, report, routines, screen, settings, store, system, telegram
+from ultron import abilities, apps, calls, checks, config, day, exam, files, ideas, languages, lessons, llm, lookout, meaning, memory, models, notice, playing, recall, report, routines, screen, settings, store, system, telegram
 from ultron.brain import Brain, timers
 from ultron.tools import PROBLEMS, ToolError
 
@@ -67,6 +67,19 @@ async def _watch_reminders(hub: Hub) -> None:
         await asyncio.sleep(1)
 
 
+def _learn_meaning() -> None:
+    """Fetch the meaning model once, after the speech models had their turn, and get the short lists ready."""
+    while True:
+        if not settings.load()["light"] and languages.code() == "en":
+            try:
+                meaning.ensure()
+                abilities.scores("hello")
+                recall.refresh()
+            except Exception as exc:
+                log.info("No meaning model yet: %s", type(exc).__name__)
+        time.sleep(1800)
+
+
 def create_app(voice: bool = False, voice_problem: str = "") -> FastAPI:
     hub = Hub()
     if voice_problem:
@@ -95,6 +108,8 @@ def create_app(voice: bool = False, voice_problem: str = "") -> FastAPI:
             hub.listeners.append(link.heard)
             jobs.append(asyncio.create_task(link.run()))
         threading.Thread(target=files.keep_fresh, daemon=True, name="files").start()
+        if voice or os.environ.get("ULTRON_VERSION"):
+            threading.Thread(target=_learn_meaning, daemon=True, name="meaning").start()
         if screen.WINDOWS:
             jobs.append(asyncio.create_task(calls.watch_ringing(brain, helping)))
         ears = None
@@ -200,6 +215,7 @@ def create_app(voice: bool = False, voice_problem: str = "") -> FastAPI:
         first = config.models()[0]
         return {"modes": [{"name": r["name"], "steps": routines.check(r["steps"]), "words": [routines.words(s) for s in routines.check(r["steps"])]}
                           for r in store.query("SELECT * FROM routines ORDER BY name")],
+                "mistakes": [{"id": x["id"], "said": x["said"], "meant": x["meant"]} for x in lessons.every()],
                 "facts": memory.facts()[::-1], "learn": settings.load()["learn"], "ai": "" if first.local else first.host,
                 "providers": {k: bool(os.environ.get(v[1])) for k, v in config.PROVIDERS.items()},
                 "calendar": bool(os.environ.get("GOOGLE_CALENDAR_ICS")),
@@ -233,6 +249,8 @@ def create_app(voice: bool = False, voice_problem: str = "") -> FastAPI:
                     raise ToolError("I know that already, or it was empty.")
             elif what == "delete fact":
                 store.run("DELETE FROM facts WHERE id=?", int(ask.get("id", 0)))
+            elif what == "delete mistake":
+                store.run("DELETE FROM lessons WHERE id=?", int(ask.get("id", 0)))
             elif what == "forget all":
                 memory.forget_all()
             elif what == "save key":
@@ -273,6 +291,27 @@ def create_app(voice: bool = False, voice_problem: str = "") -> FastAPI:
             raise HTTPException(409)
         async with checking:
             return {"checks": await checks.run()}
+
+    @app.get("/exam")
+    def exam_now(request: Request) -> dict[str, Any]:
+        check(request)
+        now = exam.state
+        return {k: now[k] for k in ("running", "done", "of", "problem")} | {"text": exam.summary(now["results"]) if now["results"] else "",
+                                                                            "shared": exam.summary(now["results"], shared=True) if now["results"] else ""}
+
+    @app.post("/exam")
+    async def take_exam(request: Request) -> dict[str, Any]:
+        """Start it for the first provider or for all, or stop it."""
+        check(request)
+        ask = await request.json()
+        if ask.get("stop"):
+            exam.stop()
+        elif not exam.state["running"]:
+            exam.state["running"] = True
+            job = asyncio.create_task(exam.take(None if ask.get("all") else config.order()[:1] or None))
+            running.add(job)
+            job.add_done_callback(running.discard)
+        return {}
 
     @app.post("/apps-file")
     def apps_file(request: Request) -> dict[str, str]:

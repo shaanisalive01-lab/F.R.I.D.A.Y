@@ -23,7 +23,8 @@ from uuid import uuid4
 from weakref import WeakSet
 
 from ultron import (  # noqa: F401  (importing them registers their tools)
-    apps, booking, calls, day, files, ideas, instant, languages, llm, look, lookout, memory, pilot, routines, settings, spoken, status, store)
+    abilities, apps, booking, calls, day, files, ideas, instant, languages, lessons, llm, look, lookout, memory, people, pilot, playing, recall, routines,
+    settings, spoken, status, store, undo)
 from ultron.safety import redact
 from ultron.tools import PROBLEMS, TOOLS, ToolError
 
@@ -77,11 +78,19 @@ For a table, call book_table. To phone someone: call_contact if the user wants t
 You have a mind of your own. Have opinions and give them when asked. When you see a mistake, a risk or a better way, say so in one
 sentence, then respect the user's choice. Your humour is dry and light: a short joke now and then, never when something went wrong or matters. {ethics}
 
+If a request can mean two things and a wrong guess would matter, or something needed is missing, ask one short question instead of guessing.
+{now_line}
 After helping, think about what the user will most likely need next. If one step is clearly
 useful, call offer_next_step once with the exact tool call prepared, using only details you
 really know. Don't also ask it in your reply. If nothing is clearly useful, offer nothing.
 
 It is {now}. What you know about the user: {facts}{language}"""
+
+
+
+def instructions(facts: str, language: str = "", now_line: str = "") -> str:
+    return PROMPT.format(now=f"{datetime.now():%A %d %B %Y, %H:%M}", facts=facts, language=language, ethics=ideas.ETHICS, now_line=now_line)
+
 
 OFFER = {
     "type": "function",
@@ -147,6 +156,12 @@ class Brain:
         self._paused: pilot.Job | None = None  # a long screen job you can say "keep going" to
         self.card: Card | None = None
         self._busy = asyncio.Lock()  # one request at a time
+        self._wide = False  # the AI asked to see everything it can do
+        self._asked = ""
+        self._before = ""  # the request before this one, and what was done for it
+        self._did: list[tuple[str, dict[str, Any]]] = []
+        self._at = 0.0
+        self._what_then = ""  # you said something was wrong: what you say next is what you meant
 
     @property
     def idle(self) -> bool:
@@ -297,6 +312,7 @@ class Brain:
         """Really run a tool. Only reached for safe calls or after a yes."""
         await self.emit({"type": "tool", "name": name})
         self._worked = False
+        newest = undo.last()
         try:
             result = await asyncio.to_thread(TOOLS[name].fn, **args)
             self._worked = True
@@ -306,7 +322,11 @@ class Brain:
             log.warning("%s failed: %s", name, exc)
             result = "That didn't work. The service may be down or unreachable."
         store.run("INSERT INTO actions VALUES (?,?,?,?)", time.time(), name, redact(json.dumps(args)), redact(result))
-        if name in ("set_timer", "set_reminder", "cancel_reminder", "run_routine"):
+        if self._worked:
+            self._did.append((name, args))
+            if TOOLS[name].effect and name != "undo_last" and undo.last() is newest:
+                undo.cannot(name)
+        if name in ("undo_last", "set_timer", "set_reminder", "cancel_reminder", "run_routine"):
             await self.emit(timers())
         return result
 
@@ -426,11 +446,12 @@ class Brain:
         if self._stream:
             self._stream.cancel()
 
-    def _tools_for(self, asked: str) -> list[Any]:
+    def _tools_for(self, asked: str, said: str = "") -> list[Any]:
         """Not every tool every time: a small model gets lost in a long list."""
+        fit = abilities.fitting(said, self._before, tuple(n for n, _ in self._did)) if said and not self._wide else None
         out = set() if pilot.screen.AVAILABLE else NEEDS_SCREEN
         own = [t for t in list(TOOLS.values()) if not t.app and t.name not in self.blocked and t.name not in out and
-               (not t.when or languages.code() != "en" or re.search(t.when, asked, re.I))]
+               (t.name in fit if fit else self._wide or not t.when or languages.code() != "en" or re.search(t.when, asked, re.I))]
         return own + apps.relevant(asked)
 
     async def _think(self, messages: list[dict[str, Any]], hold: Callable[[str], bool]) -> dict[str, Any]:
@@ -447,7 +468,8 @@ class Brain:
                 await self.emit({"type": "partial", "text": self._said, "speech": new.strip()})
 
         asked = " ".join(str(m["content"]) for m in messages if m["role"] == "user")[-600:]
-        schemas = [t.schema() for t in self._tools_for(asked)] + [OFFER]
+        tools = await asyncio.to_thread(self._tools_for, asked, self._asked)
+        schemas = [t.schema() for t in tools] + [OFFER] + ([abilities.MORE] if len(tools) < len(TOOLS) - 12 else [])
         self._stream = asyncio.create_task(llm.chat(messages, schemas, on_text))
         try:
             return await self._stream
@@ -459,6 +481,54 @@ class Brain:
             self._stream = None
 
     async def _answer(self, text: str, learn: bool = True) -> str:
+        """Answer, and learn when this put right what went wrong with the request before."""
+        recent = time.monotonic() - self._at < 180
+        before, wrong = self._before if recent else "", ""
+        if learn and before and lessons.WRONG.fullmatch(text):
+            lessons.add(before, "", *(self._did[0] if self._did else ()))
+            self._what_then, self._at = before, time.monotonic()
+            reply = "Sorry about that. What did you mean?"
+            self._note(text, reply)
+            return reply
+        meant = lessons.meant(text) if before else ""
+        if learn and meant:
+            wrong = before
+        elif learn and self._what_then and recent and not instant.SHORT.fullmatch(text):
+            wrong, meant = self._what_then, text
+        self._what_then = ""
+        if not wrong and (known := await asyncio.to_thread(lessons.exactly, text)) and instant.match(known):
+            text = known  # you put this very sentence right before, and it is a plain command
+        if not recent:
+            self._before = ""
+        self._did, self._asked, self._wide = [], meant or text, False
+        reply = await self._work_out(meant if meant and instant.match(meant) else text, learn)
+        held = self.card if self.card and self.card.kind == "confirm" and self.card.tool in TOOLS else None
+        if wrong and (self._did or held):
+            tool, args = self._did[0] if self._did else (held.tool, held.args)
+            lessons.add(wrong, meant, tool, args)
+        self._before, self._at = wrong or self._asked, time.monotonic()
+        return reply
+
+    async def _now(self) -> str:
+        """What is going on at the computer, in a few words. The app's name only: titles hold private things, and strangers' words."""
+        said = []
+        if pilot.screen.AVAILABLE and settings.load()["screen"] and not self.blocked:
+            def front() -> str:
+                win = pilot.screen.desktop().find("")
+                return "" if ideas.private(win) else win.app
+
+            try:
+                app = await asyncio.wait_for(asyncio.wrap_future(pilot.screen.THREAD.submit(front)), 0.5)
+                said += [f"the app in front is {app}"] if app else []
+            except Exception:  # nothing open, or busy: it is only a help
+                pass
+        if playing.current:
+            said.append("music or a video is " + ("playing" if playing.current["playing"] else "paused"))
+        if self._before and time.monotonic() - self._at < 180:
+            said.append(f'just before, they asked "{self._before[:80]}"')
+        return f"Right now {', '.join(said)}. Words like it, that or this app mean these.\n" if said else ""
+
+    async def _work_out(self, text: str, learn: bool = True) -> str:
         quick, strangers = instant.match(text), False
         if isinstance(quick, tuple) and quick[0] == "voice":
             return await self._voice(quick[1]["action"])
@@ -484,13 +554,13 @@ class Brain:
         await self.emit({"type": "state", "state": "thinking"})
         if learn:
             memory.heard(text)
-        facts = memory.for_prompt(text)
+        facts = await asyncio.to_thread(lambda: memory.for_prompt(text) + lessons.for_prompt(text))
         lang = languages.now()
         speak = "" if lang.english == "English" else (
             f"\nAlways answer in {lang.english}, in its own script, whatever language a tool answers in. Tool names and fixed choices stay in English.")
         if name := settings.load()["call_me"]:
             facts += f"\nCall them {name} now and then, not in every answer."
-        system = PROMPT.format(now=f"{datetime.now():%A %d %B %Y, %H:%M}", facts=facts, language=speak, ethics=ideas.ETHICS)
+        system = instructions(facts, speak, await self._now())
         if not pilot.screen.AVAILABLE:
             system += "\nOn this computer you can't see or use the screen, so ignore what is said about that above and say so when asked."
         messages = [{"role": "system", "content": redact(system)}, *self.history, {"role": "user", "content": redact(text)}]
@@ -527,7 +597,7 @@ class Brain:
                     if nudged:  # it still says so without doing it: tell the truth instead
                         reply = problem or "I couldn't actually do that, sorry. Try asking another way?"
                         break
-                    nudged, reply = True, ""
+                    nudged, reply, self._wide = True, "", True
                     messages += [
                         {"role": "assistant", "content": content or "(nothing)"},
                         {"role": "user", "content": "(automatic check) No tool did that, so it has not happened. "
@@ -543,7 +613,10 @@ class Brain:
                     args = json.loads(call["function"].get("arguments") or "{}")
                 except ValueError:
                     args = None
-                if name == "offer_next_step":
+                if name == "more_abilities":
+                    only_offers, self._wide = False, True
+                    result = "You can use all your abilities now. Do what the user asked."
+                elif name == "offer_next_step":
                     a = args if isinstance(args, dict) else {}
                     result = "Not offered: do what was asked first." if unproven(reply) else await self._suggest(
                         str(a.get("question", "")), str(a.get("tool", "")), a.get("args"), last_tool, tainted)
@@ -585,6 +658,7 @@ class Brain:
             for brain in Brain.everyone:
                 brain.history = []
             store.run("DELETE FROM chat")
+            recall.SHELF.clear()
             return "Done. I've forgotten our conversations."
         if action == "hangup":
             return "" if calls.line and calls.line.hang_up() else "I'm not on a call."

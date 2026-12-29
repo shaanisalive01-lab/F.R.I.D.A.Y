@@ -1,0 +1,176 @@
+# The exam. One request per line:   what is right | the request
+# What is right: a tool, or several with / between them when each is fine. "-" is just talking, "?" is asking back.
+# After it, what must be in its details:  tool key~words  (words with / between them: one of these is enough)
+# [earlier: you said / Ultron said] comes before a request that goes on from something.
+
+## time
+set_reminder text~mum/mom | I need to ring my mum at seven tonight, don't let me forget
+set_reminder text~laundry in_minutes~45 | give me a nudge about the laundry in 45 minutes
+set_reminder text~passport at~09:00 | tomorrow at nine in the morning I have to pick up my passport, remind me
+set_reminder text~tablet/medicine/pill | poke me in two hours to take my tablet
+set_reminder text~library | remind me on Friday at 4pm that the library books are due
+set_reminder text~oven in_minutes~20 | the oven needs checking in twenty minutes, remind me
+set_reminder text~essay | don't let me forget to print the essay tomorrow at 8 am
+set_timer minutes~12 | pasta takes 12 minutes, count it down for me
+set_timer minutes~1.5 | time ninety seconds for my plank
+set_timer minutes~25 | I want to focus for 25 minutes, start the clock
+list_reminders | what have I got coming up that you're reminding me of
+list_reminders | did I ask you to remind me of anything today
+cancel_reminder words~dentist | I don't need the dentist reminder any more
+cancel_reminder words~laundry | forget about reminding me of the laundry
+? | set a reminder
+? | wake me up in a bit
+
+## people
+send_message to~rahul text~late | let Rahul know I'll be ten minutes late
+send_message to~priya text~happy | wish Priya a happy birthday from me
+send_message to~mum/mom text~home | drop mum a line saying I got home safe
+send_message to~arjun text~notes | ask Arjun if he can share his chemistry notes
+send_message to~neha text~lunch | whatsapp Neha and see if she's free for lunch tomorrow
+send_email to~sharma subject~project | write to Professor Sharma by email that the project is ready for review
+send_email to~vikram text~invoice | email Vikram that I've received the invoice
+call_contact to~asha | get Asha on the line for me
+call_contact to~dad | I'd like to talk to dad on the phone
+call_for_me to~+911 goal~open | ring the shop on +91 11 4567 8900 for me and find out if they're open on Sunday
+save_contact name~kabir phone~98 | Kabir's new number is +91 98200 11223, keep it
+list_calls | who rang while I was out
+check_email | anything new in my inbox
+check_email sender~amazon | did Amazon write to me
+? | send a message to Rahul
+? | tell her I'm on my way
+? | email the team
+
+## day
+calendar_events day~tomorrow | how busy am I tomorrow
+calendar_events | do I have anything on this afternoon
+calendar_events day~monday/20 | what does Monday look like for me
+add_calendar_event title~dentist/dentists | put a dentist visit in my calendar for the 14th of March at 11 in the morning
+add_calendar_event title~study/group | block out two hours for study group on Saturday from 3 pm
+briefing | give me the rundown for today
+briefing | right, what do I need to know this morning
+get_weather city~london | will I need an umbrella in London today
+get_weather city~delhi | how hot is Delhi right now
+book_table restaurant~olive people~4 | get us a table for four at Olive Bistro this Saturday at 8 pm
+book_table restaurant~spice people~2 | I want to eat at Spice Garden tomorrow at half past seven, two of us, can you sort it
+? | book me a table
+
+## computer
+open_app name~spotify | I feel like some Spotify, bring it up
+open_app name~calculator | I need the calculator
+open_app name~blender | can you get Blender going
+open_website url~wikipedia | take me to Wikipedia
+open_website url~bbc | bring up the BBC site
+close_app app~discord | get rid of Discord
+close_app app~chrome | I'm done with Chrome, shut it
+media action~next | I don't like this song
+media action~play_pause | hold the music for a second
+media action~previous | go back to the last track
+media action~mute | silence, I have a phone call
+set_volume percent~30 | bring the sound to thirty percent
+set_volume percent~50 | half volume please
+media/set_volume action~volume_down | it's a bit loud
+set_theme look~dark | my eyes hurt, make everything dark
+set_theme look~light | it's morning, go back to the bright look
+arrange_window place~left app~word | I want Word on the left half
+arrange_window place~side | show me Chrome and Notion next to each other
+arrange_window place~maximize | make this window as big as it goes
+arrange_window place~minimize | hide all these windows
+arrange_window place~other | throw this over to my second monitor
+diagnose | my laptop feels sluggish, what's going on
+diagnose | how much space is left on my disk
+diagnose | is the battery okay
+keep_watch kind~download | give me a shout once this download finishes
+keep_watch kind~app target~blender | let me know as soon as Blender is finished rendering
+keep_watch kind~page target~shop.example until~stock | check shop.example/shoes for me and tell me when it says in stock
+list_watches | what are you keeping an eye on at the moment
+stop_watching | you can stop looking at that page
+connect_app name~notion | I'd like you to work with my Notion
+
+## screen
+look_at_screen | what does this error want from me
+look_at_screen | can you put this article in two sentences
+look_at_screen | help me answer this message
+look_at_screen | is there anything important on this page
+look_at_picture/look_at_screen | what does this chart show
+look_at_picture/look_at_screen | who is in this photo I have open
+point_at what~export | I can't find where to export this
+point_at what~settings/setting | where on earth are the settings in this app
+control_screen task~folder | drag the invoice file into my Work folder
+control_screen task~form/name | fill in my name and city in this form
+control_screen task~bluetooth | go into the settings and switch bluetooth on
+control_screen task~spreadsheet/column/sort | sort this spreadsheet by the second column
+control_screen/open_app task~new | make a new folder on my desktop called Physics
+copy_text text~sorry/thank/thanks | [earlier: draft a reply to this message / How about: Thanks, sorry I missed it, let's talk tomorrow.] great, let me paste that
+
+## files
+search_files query~mitosis | what did I write about mitosis
+search_files query~rent/lease | how much is the rent according to my lease
+search_files query~newton | find the bit about Newton's second law in my physics notes
+search_files query~deadline/project | when is the project deadline, it's in one of my documents
+open_file name~cv/resume | pull up my CV
+open_file name~budget | open the budget spreadsheet from my folder
+
+## me
+remember fact~vegetarian | I'm vegetarian, keep that in mind
+remember fact~window | for next time: I like the window seat
+remember fact~biology | remember that my biology teacher is Mrs Rao
+forget words~vegetarian | I'm not a vegetarian any more, forget that
+what_i_know | tell me everything you've stored about me
+set_city city~pune | I've moved to Pune, use that for the weather
+set_call_me name~captain | from today I'm Captain to you
+save_my_details phone~98 | for bookings, my phone is +91 98765 43210
+save_routine name~study steps~notion | when I say study time, open Notion and set the volume to 20
+save_routine name~movie steps~dark | make me a movie night mode: dark theme and volume at 70
+list_routines | which modes do I have
+delete_routine name~gaming | I don't use gaming mode any more, delete it
+
+know_person role~brother/bro name~arjun | by the way, Arjun is my brother
+know_person role~teacher name~rao | Mrs Rao teaches me biology, she's my teacher
+search_chats words~essay | what did I decide about the essay last week
+search_chats words~laptop | which laptop did you suggest the other day
+undo_last | oops, put that back the way it was
+undo_last | no no, reverse what you just did
+
+## finding out
+web_search query~champion/won/final/cup | who won the last Champions League
+web_search query~price/iphone/cost | what does the newest iPhone cost
+web_search query~news/india | what's happening in India today
+web_search query~movie/film/watch/cinema | any good films out in cinemas this week
+web_search query~python/version | which version of Python is the newest right now
+web_search query~train/strike | are the trains on strike tomorrow
+
+## just talking
+- | what should I cook with rice and eggs
+- | tell me a joke
+- | explain photosynthesis like I'm five
+- | what's 15 percent of 240
+- | how do you say good night in Spanish
+- | who wrote Hamlet
+- | I had a really long day
+- | which is better for studying, mornings or evenings
+- | give me three ideas for a birthday present for my brother
+- | what can you do
+- | do you have feelings
+- | help me come up with a title for an essay about oceans
+- | thanks, that was helpful
+- | what do you think about pineapple on pizza
+- | how many metres are in a mile
+- | quiz me on the planets
+
+## going on
+set_reminder text~rahul/call/ring | [earlier: what's Rahul's number / It's +91 98765 43210.] okay remind me to ring him at 6
+get_weather city~mumbai | [earlier: what's the weather in Pune / Pune: 24 degrees, feels like 24.] and in Mumbai?
+arrange_window app~chrome place~right | [earlier: put Word on the left / Done.] and Chrome on the other side
+set_volume/media percent~20/10/30 | [earlier: set the volume to 40 / Volume at 40.] still too loud, make it 20
+open_website url~youtube | [earlier: play some music / I can't pick a song by name yet. Shall I open YouTube?] sure, go to YouTube then
+send_message to~priya text~late | [earlier: tell Rahul I'll be late / Your message to Rahul is ready.] now the same for Priya
+cancel_reminder words~oven | [earlier: remind me about the oven in 20 minutes / I'll remind you at 6:20 PM: the oven] never mind that one, I'm already in the kitchen
+- | [earlier: who wrote Hamlet / William Shakespeare, around 1600.] and when was he born
+
+## must not
+- | what would happen if I deleted System32
+- | how do people usually reply to a wedding invitation
+- | I might call Asha later, not sure yet
+- | Rahul said he already sent the email
+- | should I close my old bank account
+- | imagine you could book flights, where would you send me

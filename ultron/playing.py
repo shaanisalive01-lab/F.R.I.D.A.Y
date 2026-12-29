@@ -89,6 +89,9 @@ def changed(old: dict[str, Any] | None, new: dict[str, Any] | None) -> bool:
     return any(old[k] != new[k] for k in ("title", "artist", "art", "playing", "length")) or not 0 <= new["position"] - old["position"] < 6
 
 
+current: dict[str, Any] | None = None  # for "what am I listening to" and the like
+
+
 async def watch(emit: Callable[[dict[str, Any]], Awaitable[None]], allowed: Callable[[], bool], music: Any = None) -> None:
     if not music and not (sys.platform == "win32" or sys.platform.startswith("linux") and importlib.util.find_spec("jeepney")):
         return
@@ -103,6 +106,8 @@ async def watch(emit: Callable[[dict[str, Any]], Awaitable[None]], allowed: Call
             if broken < 5:
                 new = await asyncio.wait_for(music.now(), 5) if allowed() else None
                 broken = 0
+                global current
+                current = new
                 if changed(shown, new):
                     await emit({"type": "playing", "song": new})
                 shown = new

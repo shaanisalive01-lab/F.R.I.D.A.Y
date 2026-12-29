@@ -1,0 +1,53 @@
+# How people ask for each ability. The meaning model compares a request with these, so that the AI only gets the few that may fit.
+# None of these may be a request from the exam.
+remember: remember this about me; note that I am allergic to nuts; keep in mind that I like tea; my favourite colour is blue, don't forget it; just so you know, I study at night; my sister's name is Tara
+forget: forget what I said about tea; that fact is no longer true; delete that from your memory
+set_reminder: remind me to call the bank at five; in ten minutes tell me to stretch; don't let me miss the parcel tomorrow; I have to water the plants tonight; wake me at seven; alarm for 6 am; nudge me later about the bill
+set_timer: start a timer for ten minutes; count down five minutes; egg timer; time me for 30 seconds; focus session of 50 minutes
+list_reminders: which reminders are set; what are you going to remind me about; show my reminders and timers
+cancel_reminder: cancel the reminder about the bank; stop the timer; I already did it, no need to remind me; drop that alarm
+save_contact: save this phone number for Tara; add a new contact; his email is tom at example dot com; update her number
+send_message: text Tom that I'm outside; tell Sara the meeting moved; message my brother; reply to him on WhatsApp; ask her what time it starts; say sorry to Tom from me; let them know I can't come; send the same thing to Sara
+send_email: send an email to my boss; mail the report to Tom; write an email saying thanks
+get_weather: what's the weather like; is it going to rain; how cold is it in Paris; do I need a jacket; temperature outside; and in Berlin
+web_search: look this up; search the internet; who is the president now; latest news; how much does it cost; when does the new season come out; is the shop open; score of the match; current exchange rate; what time is the event; reviews of this laptop
+open_website: open youtube; go to example.com; show me the news site; open that link
+open_app: open Notion; start the camera; launch the game; I want to use Photoshop; run Excel; fire up the editor
+media: pause; next song; skip this one; play the music; turn it up; turn it down; mute; I can't hear it; that's too noisy; go back one song; stop the music
+set_volume: volume at 40; set the sound to 70 percent; full volume; make it quieter, about 10
+set_theme: dark mode; switch to light mode; the screen is too bright; change the colours of Windows
+arrange_window: put the browser on the right; maximize it; minimize everything; move this window to the other screen; two windows side by side; bring Slack to the front; center the window; make it smaller; and this one on the other half
+close_app: close Word; quit the game; I don't need Spotify any more; exit that program
+control_screen: click the blue button; type my name there; fill out this form; change a setting for me; move this file to the folder; rename the file; tick the box; create a new document and write hello; scroll down; turn on wifi; add this to my cart; do it for me in the app
+connect_app: connect Linear; sign in to Notion; link my account
+list_apps: which apps are connected; is Notion working
+save_my_details: my name is Tom and my number is this; my own email address is this; use my details for bookings
+call_contact: call Tom; phone my sister; dial her number; ring him up; I want to speak to Sara
+call_for_me: call the hotel and ask about parking; phone them for me and make an appointment; talk to the shop on my behalf
+list_calls: who called; any missed calls; what did the caller say
+book_table: reserve a table for two tonight; dinner reservation at eight; book the restaurant
+calendar_events: what's on my calendar; my schedule for Tuesday; when is my next meeting; am I free on Sunday; appointments this week
+add_calendar_event: add a meeting on Monday at ten; schedule a call with Tom; put it in my calendar; create an event; reserve time for the gym
+check_email: any new mail; read my emails; did Tom email me; what's in my inbox
+search_files: what do my notes say about cells; search my documents; look in my files; it's written in my pdf; according to my contract; find it in my notes; what was in the slides
+open_file: open my essay; show me the report pdf; open the presentation file
+save_routine: when I say work time, open Slack and mute the sound; create a mode; make a routine called morning; change my study mode
+run_routine: start work mode; time for gaming; activate my evening routine; study time
+list_routines: show my modes; what routines are there
+delete_routine: delete that mode; remove the morning routine
+look_at_screen: what's on my screen; read this; explain this error; summarize this page; what does this mean; translate this text; draft a reply to this message; what am I looking at; is this email a scam; proofread what I wrote here; give me the gist of this
+look_at_picture: describe this image; what's in this picture; look at this graph; what colour is it; watch this video with me
+point_at: where is the save button; show me where to click; which button do I press; where do I find the menu; I don't see the option
+copy_text: copy that; put it on the clipboard; I want to paste it
+keep_watch: tell me when the download is done; let me know when it's finished; watch this page; notify me when the price changes; warn me if the program stops; keep checking until it's available
+list_watches: what are you watching; which things are you monitoring
+stop_watching: stop watching the page; you don't need to monitor it any more
+what_i_know: what do you know about me; what have you remembered; show your memory of me
+forget_everything: forget everything about me; wipe your memory; erase all you know about me
+diagnose: how is my computer doing; why is it so slow; check the memory and processor; is there enough storage; run a system check; battery level; is the internet working; which program uses the most memory
+briefing: good morning; brief me; what did I miss; status report; how does my day look overall; catch me up
+set_city: my city is Berlin; I live in Rome now; change my home town for the weather
+set_call_me: call me boss; stop calling me sir; use my nickname
+undo_last: undo that; take it back; put it back how it was; revert the last thing; that was a mistake, reverse it
+know_person: Tom is my brother; my sister is called Tara; my boss's name is Mr Lee; when I say mum I mean Anita
+search_chats: what did we talk about yesterday; what did I say about the trip last week; that idea I told you about; what did you suggest for dinner before; remember when we discussed

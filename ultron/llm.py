@@ -69,11 +69,12 @@ def _why(exc: Exception) -> str:
 
 
 async def chat(messages: list[dict[str, Any]], tools: list[dict[str, Any]],
-               on_text: Callable[[str], Awaitable[None]], pilot: bool = False) -> dict[str, Any]:
+               on_text: Callable[[str], Awaitable[None]], pilot: bool = False, only: Model | None = None) -> dict[str, Any]:
     """One model turn. on_text gets all the text so far each time it grows. Returns the
     finished message, with content, maybe tool_calls, and which model it came from."""
     names = {t["function"]["name"] for t in tools}
-    line = _line(pilot)
+    line = [only] if only else _line(pilot)  # `only`: for the exam, no one may step in
+    why = ""
     again: set[Model] = set()
     start = ""  # the sentences you already heard from one that broke off
     for i, model in enumerate(line):
@@ -115,7 +116,9 @@ async def chat(messages: list[dict[str, Any]], tools: list[dict[str, Any]],
                 line.insert(i + 1, model)
                 continue
             log.warning("%s at %s failed: %s", model.name, model.host, _why(exc))
-            _resting[model] = time.monotonic() + REST
+            why = _why(exc)
+            if not only:
+                _resting[model] = time.monotonic() + REST
             # Half a tool call is not a tool call: it is dropped, and was never run. Sentences you
             # already heard stay, and the next model goes on from there.
             heard = re.match(r"[\s\S]*[.!?।](?=\s|$)", shown)
@@ -126,7 +129,7 @@ async def chat(messages: list[dict[str, Any]], tools: list[dict[str, Any]],
         return {"content": _joined(start, speakable(raw, names, final=True)), "tool_calls": found, "model": model.name}
     if start:
         return {"content": start, "tool_calls": [], "model": ""}
-    raise NoModel
+    raise NoModel(why)
 
 
 CARRY_ON = ("(automatic) The connection broke there. The user already heard that part. Go on from exactly there "

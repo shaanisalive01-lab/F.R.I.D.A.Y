@@ -86,6 +86,19 @@ def media(action: str) -> str:
     raise CantDo(f"I can't do {action.replace('_', ' ')} on this computer yet.")
 
 
+def volume_now() -> int | None:
+    """How loud it is, where the computer says so."""
+    try:
+        if sys.platform == "darwin":
+            return int(subprocess.run(["osascript", "-e", "output volume of (get volume settings)"], capture_output=True, text=True, timeout=5).stdout)
+        if sys.platform.startswith("linux"):
+            said = subprocess.run(["wpctl", "get-volume", "@DEFAULT_AUDIO_SINK@"], capture_output=True, text=True, timeout=5, env=clean_env()).stdout
+            return round(float(said.split()[1]) * 100)
+    except (OSError, ValueError, IndexError, subprocess.SubprocessError):
+        pass
+    return None
+
+
 def volume(percent: int) -> str:
     """On Windows the volume keys move it 2% at a time, so go to silence first and count up."""
     if sys.platform == "win32":

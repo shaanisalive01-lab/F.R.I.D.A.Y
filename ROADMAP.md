@@ -7,13 +7,13 @@ Every new model is checked for size, speed and licence first, and left out when 
 
 ## Part 1: Understanding you better
 
-- [ ] An exam of about 150 real requests, which also finds the best free AI model
-- [ ] A repair loop: Ultron saves what went wrong, and each mistake becomes an exam question
-- [ ] A list of your words: contacts, apps, modes and songs
-- [ ] A meaning model, for picking abilities, searching files, old conversations and facts about you
-- [ ] Knowing what you're doing right now
-- [ ] Learning from corrections, knowing people ("my brother"), asking when unsure, and "undo that"
-- [ ] A guided first setup
+- [x] An exam of about 150 real requests, which also finds the best free AI model
+- [x] A repair loop: Ultron saves what went wrong, and each mistake becomes an exam question
+- [x] A list of your words: contacts and apps that were misheard are found by how they sound. Songs wait until Ultron can play one by name
+- [x] A meaning model, for picking abilities, searching files, old conversations and facts about you
+- [x] Knowing what you're doing right now
+- [x] Learning from corrections, knowing people ("my brother"), asking when unsure, and "undo that"
+- [x] A guided first setup
 
 ## Part 2: Natural conversation
 

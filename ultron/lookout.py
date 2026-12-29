@@ -18,7 +18,7 @@ from urllib.parse import urljoin, urlsplit
 import httpx
 import psutil
 
-from ultron import settings, store
+from ultron import settings, store, undo
 from ultron.system import likeness
 from ultron.tools import ToolError, tool
 
@@ -123,7 +123,8 @@ def keep_watch(kind: str, target: str = "", until: str = "") -> str:
         said = f"I'll watch {urlsplit(target).hostname}" + (f" for {until}." if until else " and tell you when it changes.")
     else:
         raise ToolError("I can watch an app, a download or a web page.")
-    store.run("INSERT INTO watches (kind, target, until, before, made) VALUES (?,?,?,?,?)", kind, target, until, before, time.time())
+    number = store.run("INSERT INTO watches (kind, target, until, before, made) VALUES (?,?,?,?,?)", kind, target, until, before, time.time())
+    undo.can("I'm not watching that any more", lambda: store.run("DELETE FROM watches WHERE id=?", number))
     return said
 
 

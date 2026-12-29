@@ -25,6 +25,7 @@
   input, select { font: inherit; min-height: 40px; padding: 0 12px; border: 1px solid #3a332f; border-radius: 11px; background: var(--bg); color: var(--ink); min-width: 0; }
   input::placeholder { color: #857d77; }
   .card { background: var(--card); border-radius: 18px; padding: 18px; margin-bottom: 12px; }
+  section > h2, section > div > h2 { font-size: 18px; margin-top: 30px; } p.name { font-weight: 600; } p.name a { padding: 0; }
   .top { display: flex; align-items: center; gap: 6px; }
   .top h2 { font-size: 17px; flex: 1; min-width: 0; overflow-wrap: anywhere; }
   .top h2::first-letter { text-transform: uppercase; }
@@ -74,15 +75,24 @@
     <form class="add" id="addFact"><input id="fact" maxlength="200" placeholder="Rahul is my project partner" aria-label="Something to remember" autocomplete="off"><button>Remember</button></form>
     <div class="card"><ul id="facts"></ul></div>
     <button id="forget" class="plain">Forget everything</button>
+    <div id="mistakeBox" hidden>
+      <h2>What I got wrong</h2>
+      <p class="about">Say "no, I meant…" and I keep it here. I use it when you say something similar, and it becomes a question in the exam.</p>
+      <div class="card"><ul id="mistakes"></ul></div>
+    </div>
   </section>
 
   <section id="ai" hidden>
     <h1>Your AI</h1>
     <p class="about" id="aiNow"></p>
     <form class="card" id="keyForm">
-      <label class="name">Provider <br><select id="provider" style="margin-top:6px;width:100%"></select></label>
-      <label class="name" style="margin-top:14px">Key <input id="key" type="password" autocomplete="off" placeholder="Paste your key"></label>
-      <div class="row"><button class="main">Save and test</button><a id="getKey" target="_blank" rel="noopener">Get a key</a></div>
+      <label class="name">1. Choose who thinks for Ultron <br><select id="provider" style="margin-top:6px;width:100%"></select></label>
+      <p class="about" id="aboutProvider" style="margin:8px 0 0"></p>
+      <p class="name" style="margin:16px 0 0">2. <a id="getKey" target="_blank" rel="noopener">Open their page</a>, sign in, and make a key</p>
+      <p class="about" id="howKey" style="margin:4px 0 0"></p>
+      <label class="name" style="margin-top:16px">3. Copy the key and paste it here <input id="key" type="password" autocomplete="off" placeholder="Paste your key"></label>
+      <div class="row"><button class="main">Save and test</button></div>
+      <p class="about" id="keyDone" role="status" hidden>It works. Now say "Ultron, good morning", or press Ctrl+Shift+Space and type it.</p>
     </form>
     <div id="orderBox" hidden>
       <h2>Who answers first</h2>
@@ -113,6 +123,11 @@
     <p class="about">Tries every part. It plays a short tone and opens WhatsApp and Phone Link to look at them. It never sends a message or makes a call.</p>
     <div class="row"><button class="main" id="runCheck">Check now</button></div>
     <ul id="checks" aria-live="polite"></ul>
+    <h2>The exam</h2>
+    <p class="about">Asks your AI about 150 things people say, and compares what it would do with what is right. Nothing is carried out. It takes 5 to 15 minutes and uses some of your free limit. Your own corrections are asked too.</p>
+    <div class="row"><button class="main" id="runExam">Take the exam</button><button id="allExam" hidden>Compare all my AIs</button><button id="stopExam" class="plain" hidden>Stop</button><button id="copyExam" class="plain" hidden>Copy to share</button></div>
+    <p class="about" id="examNow" role="status"></p>
+    <pre id="examText" tabindex="0" aria-label="The result" hidden></pre>
   </section>
 
   <section id="report" hidden>
@@ -227,6 +242,10 @@ function draw() {
   $('facts').replaceChildren(...(data.facts.length ? data.facts.map((f) => el('li', { className: 'fact' }, el('span', { textContent: f.text }), el('small', { textContent: f.learned ? 'noticed' : 'you told me' }),
     el('button', { className: 'x', textContent: '×', ariaLabel: `Forget: ${f.text}`, onclick: () => talk({ do: 'delete fact', id: f.id }) }))) : [el('li', { textContent: 'Nothing yet. Tell me something above, or just talk to me.' })]));
   $('forget').hidden = !data.facts.length;
+  $('mistakeBox').hidden = !data.mistakes?.length;
+  $('mistakes').replaceChildren(...(data.mistakes || []).map((m) => el('li', { className: 'fact' }, el('span', { textContent: m.meant ? `"${m.said}" meant "${m.meant}"` : `"${m.said}" went wrong` }),
+    el('button', { className: 'x', textContent: '×', ariaLabel: `Forget this mistake: ${m.said}`, onclick: () => talk({ do: 'delete mistake', id: m.id }) }))));
+  $('allExam').hidden = (data.order || []).length < 2;
   $('aiNow').textContent = data.ai ? `Ultron thinks with ${data.ai}.` : 'No key yet. Ultron needs one to think, unless you run Ollama. NVIDIA, OpenRouter and Gemini have free ones.';
   const order = data.order || [];
   const NAMES = { nvidia: 'NVIDIA (free)', openrouter: 'OpenRouter (free)', gemini: 'Gemini (free)', openai: 'OpenAI (paid)', claude: 'Claude (paid)' };
@@ -242,7 +261,18 @@ function draw() {
   keyLink();
 }
 const KEYS = { nvidia: 'https://build.nvidia.com', openrouter: 'https://openrouter.ai/keys', gemini: 'https://aistudio.google.com/apikey', openai: 'https://platform.openai.com/api-keys', claude: 'https://platform.claude.com' };
-function keyLink() { $('getKey').href = KEYS[$('provider').value]; }
+const ABOUT = {
+  nvidia: ['Free, with a limit per minute.', 'Look for Get API Key. The key starts with nvapi-'],
+  openrouter: ['Free models with a limit per day.', 'Look for Create Key. The key starts with sk-or-'],
+  gemini: ['Free, with a limit per day. It can also look at pictures.', 'Look for Create API key. The key starts with AIza'],
+  openai: ['Paid: it needs credit on your account.', 'Look for Create new secret key. The key starts with sk-'],
+  claude: ['Paid: it needs credit on your account.', 'Look for API keys, then Create Key. The key starts with sk-ant-'],
+};
+function keyLink() {
+  const p = $('provider').value;
+  $('getKey').href = KEYS[p];
+  [$('aboutProvider').textContent, $('howKey').textContent] = ABOUT[p] || ['', ''];
+}
 $('provider').onchange = keyLink;
 $('learn').onchange = () => talk({ learn: $('learn').checked }, '/settings');
 $('addFact').onsubmit = async (e) => { e.preventDefault(); if (await talk({ do: 'add fact', text: $('fact').value })) $('fact').value = ''; };
@@ -256,7 +286,7 @@ $('calendarOff').onclick = (e) => sure(e.target, () => talk({ do: 'disconnect ca
 $('keyForm').onsubmit = async (e) => {
   e.preventDefault();
   say('Testing the key…');
-  if (await talk({ do: 'save key', provider: $('provider').value, key: $('key').value })) { $('key').value = ''; say('It works.'); }
+  if (await talk({ do: 'save key', provider: $('provider').value, key: $('key').value })) { $('key').value = ''; $('keyDone').hidden = false; say('It works.'); }
 };
 
 async function makeReport() {
@@ -294,6 +324,26 @@ $('runCheck').onclick = async () => {
   $('runCheck').disabled = false;
   $('runCheck').textContent = 'Check again';
 };
+let examTimer;
+async function lookAtExam() {
+  clearTimeout(examTimer);
+  try {
+    const e = await (await fetch('/exam', { headers: { 'X-Ultron-Token': token } })).json();
+    $('examNow').textContent = e.running ? `Question ${e.done} of ${e.of}. You can keep using Ultron.${e.problem ? ` Last problem: ${e.problem}.` : ''}` : '';
+    $('examText').hidden = !e.text;
+    $('examText').textContent = e.text;
+    $('runExam').disabled = $('allExam').disabled = e.running;
+    $('stopExam').hidden = !e.running;
+    $('copyExam').hidden = e.running || !e.text;
+    $('copyExam').onclick = () => navigator.clipboard.writeText(e.shared).then(() => say('Copied, without your own sentences.'), () => say('Select the text and press Ctrl+C.'));
+    if (e.running) examTimer = setTimeout(lookAtExam, 2000);
+  } catch { $('examNow').textContent = ''; }
+}
+const startExam = async (body) => { await fetch('/exam', { method: 'POST', headers: { 'X-Ultron-Token': token, 'Content-Type': 'application/json' }, body: JSON.stringify(body) }); lookAtExam(); };
+$('runExam').onclick = () => startExam({});
+$('allExam').onclick = () => startExam({ all: true });
+$('stopExam').onclick = () => startExam({ stop: true });
+lookAtExam();
 show(['modes', 'memory', 'ai', 'calendar', 'check', 'report'].includes(first) ? first : 'modes');
 talk();
 addEventListener('focus', () => $('editor').hidden && talk());

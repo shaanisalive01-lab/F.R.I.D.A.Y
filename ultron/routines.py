@@ -76,10 +76,19 @@ def _card(name: str, steps: Any) -> dict[str, str]:
               "steps": {"type": "array", "items": {"type": "object", "required": ["tool", "args"], "properties": {
                   "tool": {"type": "string", "enum": sorted(ALLOWED)}, "args": {"type": "object"}}}}}})
 def save_routine(name: str, steps: Any) -> str:
+    from ultron import undo
+
     steps, old = check(steps), find(name)
     if old:
         store.run("DELETE FROM routines WHERE name=?", old["name"])
     store.run("INSERT INTO routines VALUES (?,?)", name.strip(), json.dumps(steps))
+
+    def back() -> None:
+        store.run("DELETE FROM routines WHERE name=?", name.strip())
+        if old:
+            store.run("INSERT INTO routines VALUES (?,?)", old["name"], old["steps"])
+
+    undo.can(f"{name.strip()} is as it was", back)
     return f"Saved. Say \"{name.strip()}\" any time."
 
 
@@ -136,5 +145,8 @@ def delete_routine(name: str) -> str:
     r = find(name)
     if not r:
         raise ToolError(f"I don't have a routine called {name}.")
+    from ultron import undo
+
     store.run("DELETE FROM routines WHERE name=?", r["name"])
+    undo.can(f"{r['name']} is back", lambda: store.run("INSERT INTO routines VALUES (?,?)", r["name"], r["steps"]))
     return f"Deleted {r['name']}."

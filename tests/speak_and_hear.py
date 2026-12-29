@@ -19,4 +19,14 @@ spoke = time.monotonic() - began
 heard = engine.text(echo.to_16k(sound, rate))
 print(f"{models.voice_name()} took {spoke:.1f} s for {len(sound) / rate:.1f} s of speech, and was understood as: {heard}")
 words = lambda t: set(re.findall(r"[a-z]+", t.lower()))  # noqa: E731
+from ultron import abilities, meaning  # noqa: E402
+
+meaning.ensure()
+began = time.monotonic()
+abilities.scores("hello")
+first = time.monotonic() - began
+near = meaning.closest("How do cells divide?", ["Mitosis splits one cell into two.", "The rent is due on the first."])
+top = max(abilities.scores("poke me in two hours to take my tablet").items(), key=lambda s: s[1])[0]
+print(f"Meaning: {near[0]:.2f} against {near[1]:.2f}, {first:.1f} s to get ready, and that request is for {top}")
+assert near[0] > near[1] + 0.2 and top == "set_reminder"
 assert len(words(wanted) & words(heard)) >= 0.85 * len(words(wanted)), "Not understood"

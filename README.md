@@ -78,6 +78,17 @@ Say "Ultron", ask, and it answers. It takes after JARVIS and FRIDAY: it briefs y
 - **Its own ideas,** off until you say "Ultron, think for yourself". Now and then it then looks at the window you are working in and offers an idea.
 - **Memory.** It remembers what you tell it and notices lasting things in what you say. See, add and delete all of it under **What Ultron knows about me** in the tray.
 
+### It learns what you mean
+
+- **Corrections.** Say "no, I meant…" or "that's wrong". It keeps what you said and what you meant, and thinks of it when you say something similar. Correct the same sentence
+  twice and it changes what it does. See and delete all of it under **Memory** in the tray's window.
+- **People.** "Arjun is my brother", then "text my brother". Names it misheard are found by how they sound, and the card always shows the real name before anything is sent.
+- **Undo that** takes back reminders, timers, moved windows, saved facts, modes, dark mode and watches. On Windows the volume can't be undone yet.
+- **By meaning.** Ask your files how cells divide, and it finds your notes on mitosis. "What did I decide about the essay last week?" searches your old conversations.
+- **It knows what you're doing:** which app is in front, whether music is playing, and what you just asked. So "make it bigger" makes sense.
+- **The exam.** **Check** in the tray's window asks your AI about 150 things people say and shows how many it gets right, without doing any of them. With several keys it compares them,
+  so you can put the best free one first.
+
 ### You stay in charge
 
 - **Risky actions need a click.** Sending, calling, deleting, closing an app and pressing buttons like "Pay" wait for a click on the island. A spoken yes isn't enough,
@@ -182,6 +193,8 @@ uv sync --extra voice
 ```bash
 cd shell && npm install
 ```
+
+The meaning model (83 MB) downloads by itself a little later. Light mode does without it.
 
 Create `~/.ultron/.env` (Windows: `C:\Users\<you>\.ultron\.env`) with one AI key:
 
@@ -341,6 +354,13 @@ set `ULTRON_PILOT_MODEL` to use a stronger one just for this.
 | `ultron/memory.py` | What it knows about you, and what it may pick up |
 | `ultron/whatsapp.py` | Pressing send in the WhatsApp app |
 | `ultron/playing.py` | Music and charging for the island |
+| `ultron/meaning.py` | What a sentence means, as numbers |
+| `ultron/abilities.py` | Which abilities fit a request |
+| `ultron/exam.py`, `ultron/data/` | The exam and its questions |
+| `ultron/lessons.py` | Learning from corrections |
+| `ultron/people.py` | Who people are to you, and misheard names |
+| `ultron/recall.py` | Finding old conversations |
+| `ultron/undo.py` | Taking things back |
 | `ultron/files.py` | The index of your documents |
 | `ultron/notice.py` | Speaking up by itself |
 | `ultron/status.py` | The briefing, the check-up of the computer and early warnings |
@@ -390,6 +410,9 @@ To build one yourself, in `shell`: `npm run bundle && npm run dist`, on the syst
 - A picture of a window is sent anywhere only after your click, and only of the window named on the card. If you saved a key for Gemini, OpenAI or
   Claude it goes to the first of them; otherwise a local Ollama model looks at it and it stays on your computer.
   `ULTRON_VISION_MODEL` picks another model from your provider.
+- What it got wrong and what you meant is kept there too. The few corrections that fit go to your AI model with a request. **Copy to share** in the exam leaves your own sentences out.
+- With each request, your AI model is told the name of the app in front and whether something is playing, but not the window's title. Private apps are left out, and "Let Ultron use my screen" switches it off.
+- The meaning model runs on your computer. `~/.ultron/meaning.db` holds only numbers, not your texts.
 - The index of your files stays in `~/.ultron/files.db`. Only the few passages that match a question go to your AI model.
   Files with names like "passwords" are skipped, and so are ones that exist only in the cloud.
 - What you send through Telegram passes through Telegram's servers, like any bot chat.
@@ -407,7 +430,7 @@ To build one yourself, in `shell`: `npm run bundle && npm run dist`, on the syst
   your own words from it are sent there once more to look for lasting facts. It never learns from web pages, emails, files or the
   screen, or from a voice it knows isn't yours. It is told to leave out health, money, religion, politics and secrets, and the code
   checks for them too, but look through the list now and then. **Notice things about me** switches it off.
-- Your last 200 exchanges are kept in `~/.ultron/ultron.db`, so a restart doesn't lose the thread.
+- Your last 2000 exchanges are kept in `~/.ultron/ultron.db`, so it can find old conversations. Only the few that fit a question go to your AI model.
   Say "forget our conversation" to delete them.
 - Questions about news, scores or prices go to a web search. Ones that mention you or your
   messages are never searched automatically.
@@ -421,6 +444,8 @@ To build one yourself, in `shell`: `npm run bundle && npm run dist`, on the syst
 
 ## Credits
 
+What comes next is in the [roadmap](ROADMAP.md).
+
 The idea and feature set were inspired by [OpenUltron](https://github.com/codeWithNitish01/OpenUltron)
 and [OpenJarvis](https://github.com/open-jarvis/OpenJarvis). The code here is written from scratch.
 JARVIS, FRIDAY and Ultron are characters of Marvel; this is a fan project with no connection to Marvel.
@@ -431,6 +456,6 @@ and, in light mode, Parakeet TDT-CTC 110M (both CC BY 4.0) for speech to text, S
 [Piper](https://github.com/rhasspy/piper) voices trained on public-domain recordings
 (`siwis` is from the SIWIS corpus, CC BY 4.0), and the
 ResNet34 speaker model from [WeSpeaker](https://github.com/wenet-e2e/wespeaker), trained on VoxCeleb (CC BY 4.0).
-Voice ID was tuned on [LibriSpeech](https://www.openslr.org/12) (CC BY 4.0).
+Meaning is worked out by [all-MiniLM-L6-v2](https://www.sbert.net) (Apache 2.0). Voice ID was tuned on [LibriSpeech](https://www.openslr.org/12) (CC BY 4.0).
 Hindi uses OpenAI's Whisper large-v3-turbo (MIT). Its two voices, `pratham` and `priyamvada`, are CC BY-NC-SA 4.0:
 fine for personal use, not for anything commercial.

@@ -14,7 +14,7 @@ from pathlib import Path
 
 import psutil
 
-from ultron import day, notice, settings, store
+from ultron import day, notice, settings, store, undo
 from ultron.tools import PROBLEMS, TOOLS, ToolError, tool
 
 log = logging.getLogger(__name__)
@@ -154,7 +154,9 @@ def briefing() -> str:
 @tool("Set the user's city, for the weather in their briefing.", {"city": "string"}, effect=True)
 def set_city(city: str) -> str:
     said = TOOLS["get_weather"].fn(city=city)  # also proves that there is such a place
+    before = settings.load()["city"]
     settings.save({"city": said.partition(":")[0][:60]})
+    undo.can("your city is as it was", lambda: settings.save({"city": before}))
     return f"Got it. {said}"
 
 
@@ -163,7 +165,9 @@ def set_call_me(name: str = "") -> str:
     name = name.strip(" .,!")
     if len(name) > 30 or not all(c.isalpha() or c in " '-." for c in name):
         raise ToolError("That's not something I can call you.")
+    before = settings.load()["call_me"]
     settings.save({"call_me": name})
+    undo.can("I'll call you what I did before", lambda: settings.save({"call_me": before}))
     return f"As you wish, {name}." if name else "Okay, no more names."
 
 

@@ -112,15 +112,22 @@ def tool(about: str, params: dict[str, str] | None = None, **flags: Any):
 
 @tool("Save a fact the user explicitly asked you to remember.", {"fact": "string"}, effect=True)
 def remember(fact: str) -> str:
-    from ultron import memory
+    from ultron import memory, undo
 
-    memory.add(fact)
+    if memory.add(fact):
+        text = store.query("SELECT text FROM facts ORDER BY id DESC LIMIT 1")[0]["text"]
+        undo.can("I no longer remember that", lambda: store.run("DELETE FROM facts WHERE text=?", text))
     return "I'll remember that."
 
 
 @tool("Forget remembered facts containing these words.", {"words": "string"}, effect=True)
 def forget(words: str) -> str:
+    from ultron import undo
+
+    gone = store.query("SELECT text, learned FROM facts WHERE instr(lower(text), lower(?))", words.strip())
     n = store.run("DELETE FROM facts WHERE instr(lower(text), lower(?))", words.strip())
+    if gone:
+        undo.can("I know that again", lambda: [store.run("INSERT OR IGNORE INTO facts (text, learned) VALUES (?,?)", g["text"], g["learned"]) for g in gone])
     return f"Forgot {n} thing{'s' * (n != 1)}." if n else "I had nothing saved about that."
 
 
@@ -144,15 +151,21 @@ def set_reminder(text: str, in_minutes: float | None = None, at: str | None = No
         raise ToolError("When should I remind you?")
     if due <= time.time():
         raise ToolError("That time has already passed.")
-    store.add_reminder(text, due)
+    _undo_reminder(store.add_reminder(text, due), "the reminder is gone")
     return f"I'll remind you {spoken_time(due)}: {text}"
+
+
+def _undo_reminder(number: int, what: str) -> None:
+    from ultron import undo
+
+    undo.can(what, lambda: store.run("UPDATE reminders SET done=1 WHERE id=?", number))
 
 
 @tool("Start a countdown timer.", {"minutes": "number", "label": "string?"}, effect=True)
 def set_timer(minutes: float, label: str = "Timer") -> str:
     if not 0 < minutes <= 24 * 60:
         raise ToolError("A timer can run from a second to a day.")
-    store.add_reminder(label, time.time() + minutes * 60, "timer")
+    _undo_reminder(store.add_reminder(label, time.time() + minutes * 60, "timer"), "the timer is stopped")
     amount, unit = (round(minutes * 60), "second") if minutes < 1 else (round(minutes, 1), "minute")
     return f"Timer set for {amount:g} {unit}{'s' * (amount != 1)}."
 
@@ -165,7 +178,12 @@ def list_reminders() -> str:
 
 @tool("Cancel reminders or timers containing these words.", {"words": "string"}, effect=True)
 def cancel_reminder(words: str) -> str:
+    from ultron import undo
+
+    gone = store.query("SELECT id FROM reminders WHERE done=0 AND instr(lower(text), lower(?))", words.strip())
     n = store.run("UPDATE reminders SET done=1 WHERE done=0 AND instr(lower(text), lower(?))", words.strip())
+    if gone:
+        undo.can("it's back on", lambda: [store.run("UPDATE reminders SET done=0 WHERE id=? AND due>?", g["id"], time.time()) for g in gone])
     return f"Cancelled {n}." if n else "I couldn't find that reminder."
 
 
@@ -319,7 +337,13 @@ def media(action: str) -> str:
 
 @tool("Set the sound to a level. percent is 0 to 100.", {"percent": "number"}, effect=True)
 def set_volume(percent: float) -> str:
-    return system.volume(int(min(100, max(0, percent))))
+    from ultron import undo
+
+    before = system.volume_now()
+    said = system.volume(int(min(100, max(0, percent))))
+    if before is not None:
+        undo.can(f"the volume is back at {before}", lambda: system.volume(before))
+    return said
 
 
 @tool("Switch Windows between dark and light. look is dark or light.", {"look": "string"}, effect=True)
@@ -327,7 +351,11 @@ def set_theme(look: str) -> str:
     look = look.strip().lower()
     if look not in ("dark", "light"):
         raise ToolError("It can be dark or light.")
-    return system.theme(look == "dark")
+    from ultron import undo
+
+    said = system.theme(look == "dark")
+    undo.can("the look is back", lambda: system.theme(look != "dark"))
+    return said
 
 
 # -- windows on the screen ------------------------------------------------------
@@ -344,22 +372,44 @@ def arrange_window(place: str, app: str = "", other_app: str = "") -> str:
 
 
 def _arrange(place: str, app: str, other_app: str) -> str:
+    from ultron import undo
+
     desk = screen.desktop()
+
+    def back(*moves: Callable[[], object]) -> None:
+        undo.can("the windows are back", lambda: screen.THREAD.submit(lambda: [m() for m in moves]).result())
+
     if app.lower() in ("everything", "all", "all windows"):
+        shown = list(reversed(desk.windows()))
         desk.minimize_all()
+        back(*(lambda w=w: desk.place(w, "restore") for w in shown))
         return "Everything's minimized."
     win = desk.find(app)
     if place == "side by side":
         other = desk.find(other_app)
         if other.hwnd == win.hwnd:
             raise ToolError("That's the same window twice.")
+        were = [(w, _where(desk, w)) for w in (other, win)]
         desk.place(other, "right")
         desk.place(win, "left")
+        back(*(lambda w=w, r=r: desk._put(w.hwnd, r) for w, r in were if r))
         return "Side by side."
     if place not in screen.PLACES and place not in screen.STATES:
         raise ToolError(f"I don't know how to put a window {place}.")
+    was = _where(desk, win)
     desk.place(win, place)
+    if place in ("minimize", "maximize"):
+        back(lambda: desk.place(win, "restore"))
+    elif was and place not in ("front", "restore"):
+        back(lambda: desk._put(win.hwnd, was))
     return "Done."
+
+
+def _where(desk: Any, win: Any) -> Any:
+    try:
+        return desk.rect(win.hwnd)
+    except Exception:  # a desktop that doesn't tell
+        return None
 
 
 @tool("Close an app's window.", {"app": "string"}, effect=True, confirm=True,

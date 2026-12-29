@@ -14,7 +14,7 @@ from collections.abc import Callable
 from pathlib import Path
 from typing import Any
 
-from ultron import config, llm, screen, settings, system
+from ultron import config, languages, llm, meaning, screen, settings, system
 
 log = logging.getLogger(__name__)
 WORKS, BROKEN, MISSING = "working", "not working", "not installed"
@@ -121,6 +121,17 @@ def finding_apps() -> Result:
     if not store_apps:
         return BROKEN, f"I can see {len(found)} apps, but none from the Microsoft Store.", "Restart Ultron. If it stays like this, PowerShell may be blocked on this computer."
     return WORKS, f"I can open {len(found)} apps, {store_apps} of them Windows or Microsoft Store apps.", ""
+
+
+def understanding() -> Result:
+    if settings.load()["light"]:
+        return MISSING, "Not used in light mode.", ""
+    if languages.code() != "en":
+        return MISSING, "The meaning model only knows English. Ultron works without it.", ""
+    near = meaning.closest("How do cells divide?", ["Mitosis splits one cell into two.", "The rent is due on the first."])
+    if not near:
+        return BROKEN, "The meaning model isn't here yet, so searching your files and old conversations goes by words only.", "It downloads by itself (83 MB). Leave Ultron on for a few minutes with internet."
+    return (WORKS, "Ultron can search by meaning.", "") if near[0] > near[1] + 0.1 else (BROKEN, "The meaning model gives strange answers.", "Install Ultron again.")
 
 
 def phone_link_installed() -> bool:
@@ -234,6 +245,7 @@ CHECKS: dict[str, Callable[[], Any]] = {
     "Calendar": lambda: asyncio.to_thread(calendar),
     "Screen reading": _on_screen(lambda: screen_reading()),
     "Finding apps": lambda: asyncio.to_thread(finding_apps),
+    "Understanding": lambda: asyncio.to_thread(understanding),
     "WhatsApp": _on_screen(lambda: whatsapp()),
     "Phone Link": _on_screen(lambda: phone_link()),
     "Music": lambda: music(),

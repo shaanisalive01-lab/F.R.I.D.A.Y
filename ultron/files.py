@@ -17,7 +17,7 @@ from pathlib import Path
 from typing import Any
 from xml.etree import ElementTree
 
-from ultron import config, settings, system
+from ultron import config, meaning, settings, system
 from ultron.tools import ToolError, tool
 
 log = logging.getLogger(__name__)
@@ -29,6 +29,8 @@ SKIP = re.compile(r"^[.~$]|^(?:node_modules|__pycache__|venv|appdata|windows|pro
 PRIVATE = re.compile(r"password|passwd|secret|credential|recovery.?(?:code|key)|seed.?phrase|private.?key", re.I)
 COMMON = set("a an the of to in on for and or is are was were be been do does did what which who whom whose when where why how my your our me i you it its "
              "this that these those about say said says tell from with by as at notes note file files document documents pdf according find search".split())
+SHELF = meaning.Shelf("files")
+MOST_PIECES = 20_000  # by meaning; words are searched in all of them
 _busy = threading.Lock()
 _again = threading.Event()
 status = {"files": 0, "working": False}
@@ -190,6 +192,9 @@ def keep_fresh() -> None:
         try:
             if folders() or (config.HOME / "files.db").exists():
                 refresh()
+                with _db() as con:
+                    texts = [t for (t,) in con.execute("SELECT text FROM pieces LIMIT ?", (MOST_PIECES,))]
+                SHELF.fill(texts)
         except Exception:
             log.exception("Couldn't update the file index")
         time.sleep(settings.pace(600))
@@ -198,20 +203,29 @@ def keep_fresh() -> None:
 def search(question: str, limit: int = 6) -> list[dict[str, Any]]:
     # Not \w: it would cut Hindi words at every vowel sign.
     words = [w for w in re.findall(r"[^\s.,;:!?\"'()\[\]{}<>/\\।…-]+", question.lower()) if w not in COMMON and len(w) > 1]
-    if not words:
-        return []
     with _db() as con:
-        rows = con.execute("SELECT path, page, text, bm25(pieces, 0, 0, 4, 1) FROM pieces WHERE pieces MATCH ? ORDER BY 4 LIMIT 40",
+        rows = [] if not words else con.execute("SELECT path, page, text, bm25(pieces, 0, 0, 4, 1) FROM pieces WHERE pieces MATCH ? ORDER BY 4 LIMIT 40",
                            (" OR ".join(f'"{w}"' for w in dict.fromkeys(words)),)).fetchall()
+        every = con.execute("SELECT path, page, text FROM pieces LIMIT ?", (MOST_PIECES,)).fetchall() if meaning.model() else []
+    rows = _together([tuple(r[:3]) for r in rows], [every[i] for i, _ in SHELF.nearest(question, [r[2] for r in every], 20, 0.25)])
     inside = [str(f) for f in folders()]
     out: list[dict[str, Any]] = []
-    for path, page, text, _ in rows:
+    for path, page, text in rows:
         same = sum(r["path"] == path for r in out)
         if same < 3 and any(_within(path, f) for f in inside):  # a folder you removed stops counting at once
             out.append({"path": path, "page": page, "text": text})
         if len(out) == limit:
             break
     return out
+
+
+def _together(by_words: list[Any], by_meaning: list[Any]) -> list[Any]:
+    """What is high on either list comes first, and what is on both before that."""
+    points: dict[Any, float] = {}
+    for found in (by_words, by_meaning):
+        for place, row in enumerate(found):
+            points[row] = points.get(row, 0.0) + 1 / (20 + place)
+    return sorted(points, key=lambda r: -points[r])
 
 
 def _within(path: str, folder: str) -> bool:

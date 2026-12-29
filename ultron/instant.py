@@ -30,6 +30,12 @@ def _call(m: re.Match[str]):
     return ("call_contact", {"to": m[1]}) if len(store.find_contacts(m[1])) == 1 else None
 
 
+def _person(role: str, name: str):
+    """"My brother is Rahul" when Rahul is a contact. "My brother is angry" is for the model."""
+    found = store.find_contacts(name)
+    return ("know_person", {"role": role, "name": found[0]["name"]}) if len(found) == 1 and people.role(name) == "" else None
+
+
 def _media(action: str):
     return lambda m: ("media", {"action": action})
 
@@ -38,7 +44,7 @@ def _voice(action: str):
     return lambda m: ("voice", {"action": action})
 
 
-from ultron import store
+from ultron import people, store
 
 _ANY = r"(.{1,40}?)"
 _WHERE = r"(top left|top right|bottom left|bottom right|left|right|top|bottom|cent(?:er|re)|middle)"
@@ -111,6 +117,9 @@ RULES: list[tuple[str, Any]] = [
     (r"(?:watch|keep (?:an eye|watch) on) ((?:https?://)?[\w-]+(?:\.[\w-]+)+(?:/\S*)?)", lambda m: ("keep_watch", {"kind": "page", "target": m[1]})),
     (r"what are you (?:watching|keeping an eye on)", lambda m: ("list_watches", {})),
     (r"stop watching(?: (?:it|that|everything|all(?: of (?:it|them))?))?", lambda m: ("stop_watching", {})),
+    (r"undo(?: (?:that|it|this|the last (?:thing|one|action)))?|(?:take|put) (?:that|it) back(?: (?:how|the way) it was)?|revert(?: (?:that|it))?", lambda m: ("undo_last", {})),
+    (rf"(?:my|our) ({people.ANY})(?:(?:'s name)? is|(?:'s)? (?:is )?called|'s) (?:called )?([\w'-]+(?: [\w'-]+)?)", lambda m: _person(m[1], m[2])),
+    (rf"([\w'-]+(?: [\w'-]+)?) is my ({people.ANY})", lambda m: _person(m[2], m[1])),
     (r"(?:have|use|get) (?:a mind of your own|your own mind|your own ideas)|think for yourself|(?:tell me|share|start having|turn on) your (?:own )?ideas", _voice("ideas")),
     (r"stop (?:thinking for yourself|having (?:your own )?ideas|(?:telling me|sharing) your (?:own )?ideas)|(?:turn off|keep) your (?:own )?ideas(?: to yourself)?", _voice("no_ideas")),
     (r"((?:double[- ]?|right[- ]?)?click (?:on )?.{1,60})", lambda m: ("control_screen", {"task": m[1]})),

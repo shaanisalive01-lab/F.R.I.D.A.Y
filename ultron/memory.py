@@ -12,7 +12,7 @@ import time
 from collections.abc import Callable
 from typing import Any
 
-from ultron import llm, settings, store
+from ultron import llm, meaning, settings, store
 from ultron.safety import redact
 from ultron.tools import tool
 
@@ -57,7 +57,8 @@ def for_prompt(said: str) -> str:
     every = facts()
     if len(every) > IN_PROMPT:
         words = set(re.findall(r"\w{3,}", said.lower()))
-        score = lambda f: (len(words & set(re.findall(r"\w{3,}", f["text"].lower()))), not f["learned"], f["id"])  # noqa: E731
+        near = dict(zip((f["id"] for f in every), meaning.closest(said, [f["text"] for f in every])))
+        score = lambda f: (len(words & set(re.findall(r"\w{3,}", f["text"].lower()))) + 3 * max(0.0, near.get(f["id"], 0.0) - 0.2), not f["learned"], f["id"])  # noqa: E731
         every = sorted(sorted(every, key=score, reverse=True)[:IN_PROMPT], key=lambda f: f["id"])
     return "; ".join(f["text"].rstrip(".") for f in every) or "nothing yet"
 
@@ -116,7 +117,8 @@ async def watch(idle: Callable[[], bool]) -> None:
 
 def forget_all() -> None:
     _heard.clear()
-    store.run("DELETE FROM facts")
+    for table in ("facts", "people", "lessons"):
+        store.run(f"DELETE FROM {table}")
 
 
 @tool("Everything remembered about the user.")

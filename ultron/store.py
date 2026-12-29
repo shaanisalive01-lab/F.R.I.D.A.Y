@@ -19,6 +19,8 @@ CREATE TABLE IF NOT EXISTS calls (ts REAL, who TEXT, number TEXT, made INTEGER, 
 CREATE TABLE IF NOT EXISTS notes (name TEXT PRIMARY KEY, value TEXT);
 CREATE TABLE IF NOT EXISTS routines (name TEXT PRIMARY KEY, steps TEXT);
 CREATE TABLE IF NOT EXISTS watches (id INTEGER PRIMARY KEY, kind TEXT, target TEXT, until TEXT, before TEXT, made REAL);
+CREATE TABLE IF NOT EXISTS people (role TEXT PRIMARY KEY, name TEXT);
+CREATE TABLE IF NOT EXISTS lessons (id INTEGER PRIMARY KEY, ts REAL, said TEXT, meant TEXT, tool TEXT, args TEXT, times INTEGER DEFAULT 1);
 CREATE TABLE IF NOT EXISTS habits (kind TEXT PRIMARY KEY, accepted INTEGER DEFAULT 0, misses INTEGER DEFAULT 0);
 """
 
@@ -51,13 +53,16 @@ def run(sql: str, *args: Any) -> int:
 
 
 def find_contacts(name: str) -> list[dict[str, Any]]:
-    """An exact name wins; otherwise everyone with a name part starting with it."""
-    want = name.strip().lower()
+    """An exact name wins; otherwise everyone with a name part starting with it; otherwise who it sounds like.
+    "my brother" is whoever you said that is."""
+    from ultron import people
+
+    want = (people.who(name) or name).strip().lower()
     if not want:
         return []
     everyone = query("SELECT * FROM contacts ORDER BY name")
     exact = [c for c in everyone if c["name"].lower() == want]
-    return exact or [c for c in everyone if any(p.startswith(want) for p in c["name"].lower().split())]
+    return exact or [c for c in everyone if any(p.startswith(want) for p in c["name"].lower().split())] or people.heard_as(want, everyone)
 
 
 def add_reminder(text: str, due: float, kind: str = "reminder") -> int:
@@ -82,7 +87,7 @@ def note(name: str, value: str | None = None) -> str | None:
 
 def save_chat(user: str, answer: str) -> None:
     run("INSERT INTO chat VALUES (?,?,?)", time.time(), user, answer)
-    run("DELETE FROM chat WHERE ts < (SELECT ts FROM chat ORDER BY ts DESC LIMIT 1 OFFSET 200)")
+    run("DELETE FROM chat WHERE ts < (SELECT ts FROM chat ORDER BY ts DESC LIMIT 1 OFFSET 2000)")
 
 
 def recent_chat() -> list[dict[str, Any]]:
