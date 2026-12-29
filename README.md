@@ -31,6 +31,8 @@ Say "Ultron", ask, and it answers. It takes after JARVIS and FRIDAY: it briefs y
 - **It answers soon, but lets you finish.** It works out your words while you pause: "volume up" is acted on after about half a second, while
   "remind me to…" gets time.
 - **Interrupt it** with "Ultron", "stop", or by just talking.
+- **In writing.** "Don't speak, just give it to me in writing" shows that answer on the island without a word. "Text only" keeps it that way until "speak again".
+- **Writing for you.** "Draft a leave application" writes it, saves it in Documents, Ultron, and opens it. "In Google Docs" puts it in a new Google Doc.
 - **Follow-ups** need no name for 7 seconds after an answer. While a video or other people are talking, or right after it opened or played something,
   it wants its name again, unless it knows your voice.
 - **Sleep.** "Go to sleep" keeps it quiet and hides the island until you say "Ultron, wake up" or "good morning", or press **Ctrl+Shift+U**. Reminders still ring.
@@ -42,7 +44,7 @@ Say "Ultron", ask, and it answers. It takes after JARVIS and FRIDAY: it briefs y
 ### Your day
 
 - **Briefing.** "Good morning", "status report" or "what did I miss?". In the evening it tells you about tomorrow. Say "my city is Pune" once for the weather.
-- **Reminders and timers,** Google Calendar and unread Gmail.
+- **Reminders and timers,** also every hour, day, weekday or week, Google Calendar and unread Gmail.
 - **Messages.** WhatsApp and email drafts you can edit. With the WhatsApp app for Windows, your click on Send also presses send there, but only once Ultron has read
   your exact words in the message box. Otherwise it opens WhatsApp Web and you press send.
 - **Calls.** "Call Rahul" dials from your own phone, and it says who is calling. With a phone account it can do the talking, or take messages. See [Calls](#calls).
@@ -72,6 +74,9 @@ Say "Ultron", ask, and it answers. It takes after JARVIS and FRIDAY: it briefs y
   presses Next where a video is over. It only presses play and next: quizzes are yours, and it tells you which tabs need you. Taking the mouse pauses it; Esc twice stops it.
 - **Closing tabs.** "Close all the tabs in Zen", "close the other tabs", "close the YouTube tabs". It does it at once and asks nothing; "undo that" brings them back if the browser is still open.
 - **"Don't ask me."** Say it with a request, and harmless steps no longer ask. Sending, paying, deleting and installing still do.
+- **Its own hands.** It presses buttons by asking the app directly, so your mouse stays where it is; on Windows a small red pointer shows where. Apps that don't allow that get the real mouse.
+- **Everyday keys.** "Go back", "scroll down", "new tab", "copy this", "find mitosis on this page", "zoom in".
+- **Searching and translating.** "Search lofi beats on YouTube", "open Google Translate and type good morning in Spanish".
 - **Typing for you.** Click in a text box and say "type this: see you at five".
 - **Reading.** "Explain this error", "draft a reply to this message", "sum this up": it reads the window in front, or just what you selected. Scans and apps like Google Docs
   are read by text recognition on your computer. To see what a picture or video shows, it asks before taking a picture of that one window; that needs a Gemini (free),
@@ -95,7 +100,7 @@ Say "Ultron", ask, and it answers. It takes after JARVIS and FRIDAY: it briefs y
 - **By meaning.** Ask your files how cells divide, and it finds your notes on mitosis. "What did I decide about the essay last week?" searches your old conversations.
 - **It knows what you're doing:** which app is in front, whether music is playing, and what you just asked. So "make it bigger" makes sense.
 - **It trains itself,** on your computer. A small neural network learns from what you say which ability you need, and a decision tree learns when you want to be offered something. Each is only used
-  when it proves better. Switch it off with **Notice things about me** under **Memory**; "forget our conversations" wipes it. How they compare: [research](docs/research.md).
+  when it proves better. Switch it off with **Notice things about me** under **Memory**; "forget our conversations" wipes it. How they compare: [research](docs/research.md), and [Ultron next to other assistants](docs/comparison.md).
 - **The exam.** **Check** in the tray's window asks your AI about 150 things people say and shows how many it gets right, without doing any of them. With several keys it compares them,
   so you can put the best free one first.
 
@@ -119,7 +124,7 @@ Say "Ultron", ask, and it answers. It takes after JARVIS and FRIDAY: it briefs y
 ### You stay in charge
 
 - **Your memory is safe.** Ultron keeps a copy for each of the last three days and goes back to it if the memory gets damaged. Forgetting something deletes the copies too.
-- **Risky actions need a click.** Sending, calling, deleting, closing an app and pressing buttons like "Pay" wait for a click on the island. A spoken yes isn't enough,
+- **Risky actions need a click.** Sending, calling, deleting and pressing buttons like "Pay" wait for a click on the island. A spoken yes isn't enough,
   because a voice can be misheard or imitated.
 - **Honest replies.** If the AI claims it did something no tool did, you never hear the claim: it has to do it or admit it couldn't. Weather and news are looked up, not guessed.
 - **Backup AI.** Save keys for several providers and choose their order in the **AI** tab. If one is busy, broken or silent for 4 seconds, the next is asked too and the quickest answers. An action that
@@ -390,6 +395,7 @@ set `ULTRON_PILOT_MODEL` to use a stronger one just for this.
 | `ultron/meaning.py` | What a sentence means, as numbers |
 | `ultron/abilities.py` | Which abilities fit a request |
 | `ultron/exam.py`, `ultron/data/` | The exam and its questions |
+| `ultron/quick.py` | Keys, searching on sites, Google Translate, documents |
 | `ultron/learning.py` | The neural network and the decision tree it trains |
 | `ultron/lessons.py` | Learning from corrections |
 | `ultron/people.py` | Who people are to you, and misheard names |

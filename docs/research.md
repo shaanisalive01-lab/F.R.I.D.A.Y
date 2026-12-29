@@ -4,11 +4,13 @@
 
 **Read this first.** Only the two project pages marked "read in full" were read completely. The others were judged from search summaries, so check a number there before relying on it. Several papers are preprints.
 
+How Ultron compares with OpenClaw, Alexa, Siri and Copilot: [comparison](comparison.md).
+
 ## In short
 
 - A tiny trained network is worth it for understanding requests. A decision tree is not, but it suits tables such as when to interrupt you.
 - Training a language model at home is not worth it on a laptop: small models on top of the meaning model get most of the gain in a fraction of a second.
-- The biggest step still open for conversation is a model that hears whether you have finished talking.
+- A model that hears whether you have finished talking was tried, and was not good enough to use.
 - The database is not what makes Ultron slow. The AI provider is.
 
 ## 1. Machine learning on your own computer
@@ -31,7 +33,7 @@ The one-layer network was chosen because the bigger one was no better overall. A
 
 **Which app you open next: keep counting.** One study found that simple frequency had the highest precision ([Context-Based Prediction of App Usage](https://ar5iv.arxiv.org/html/1512.07851)). Ultron's habits already work that way. No direct comparison with trees was found.
 
-**Have you finished talking? Next.** [Smart Turn](https://github.com/pipecat-ai/smart-turn) (read in full) hears it from your tone. It is free (BSD), 8 MB, covers 23 languages including English and Hindi, and its makers report 10 to 100 ms. An [outside test in Portuguese](https://huggingface.co/marcosremar2/turn-taking-study/blob/main/README.md) found it too eager there, so it must be measured before it replaces today's rules.
+**Have you finished talking? Tried, and left out.** [Smart Turn](https://github.com/pipecat-ai/smart-turn) (read in full) hears it from your tone: free (BSD), 8 MB, 23 languages. Measured here on 211 recordings of people reading aloud (LibriSpeech), it called 80% of whole sentences finished, but also 64% of sentences cut off at a pause, at 57 ms each. Pauses in reading are not quite pauses in talking, so this is a hard test, but it would have cut people off. Ultron goes on deciding by your words.
 
 **A wake word tuned to your voice. Later.** [openWakeWord](https://github.com/dscripka/openWakeWord/blob/main/docs/custom_verifier_models.md) (read in full) adds a small logistic regression trained on three recordings of you and ten seconds of other speech. It publishes no figure for how much that helps, and it has to be redone in a room that sounds different.
 
@@ -54,9 +56,8 @@ The one-layer network was chosen because the bigger one was no better overall. A
 
 ## What to do next, in this order
 
-1. Smart Turn, measured against today's rules with real recordings.
-2. Hold a key to dictate anywhere.
-3. The wake word tuned to your voice.
+1. Hold a key to dictate anywhere.
+2. The wake word tuned to your voice.
 
 ## Gaps
 

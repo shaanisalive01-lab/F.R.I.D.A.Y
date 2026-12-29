@@ -684,7 +684,7 @@ class Desktop(Pointer):
             # A button that opens a question may only answer once that is closed, so don't wait for it.
             helper = threading.Thread(target=go, daemon=True, name="press")
             helper.start()
-            helper.join(1.0)
+            helper.join(0.25)
             if wrong:
                 raise wrong[0]
             return True

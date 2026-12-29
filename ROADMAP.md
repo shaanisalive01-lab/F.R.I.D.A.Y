@@ -18,7 +18,8 @@ Every new model is checked for size, speed and licence first, and left out when 
 
 ## Part 2: Natural conversation
 
-- [ ] "Has he finished?", judged from your tone, with Smart Turn
+- [ ] "Has he finished?", judged from your tone (Smart Turn was tried and cut people off: see [research](docs/research.md))
+- [x] Answers in writing when you ask for that
 - [ ] Hold a key to dictate into any app
 - [ ] A page to click through the island's shapes and pick a look: red, blue or clean
 - [ ] The Conversation, Scan, Briefing, Target and Alert shapes, with quiet sounds
@@ -27,6 +28,8 @@ Every new model is checked for size, speed and licence first, and left out when 
 
 - [x] Background jobs, with the Mission shape
 - [x] Your habits, and speaking up with linked ideas
+- [ ] Any task on a schedule, like "every Monday, look up..."
+- [ ] A browser of its own for tasks on websites ([why](docs/comparison.md))
 
 ## Part 4: Fitness
 

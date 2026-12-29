@@ -22,7 +22,7 @@ def phrases():
             yield pytest.param(want.startswith("!"), tool, [d.partition("~")[::2] for d in details], said, id=said)
 
 
-@pytest.mark.parametrize("must,tool,details,said", phrases())
+@pytest.mark.parametrize("must,tool,details,said", list(phrases()))
 def test_what_people_say(must, tool, details, said):
     got = instant.match(said) or instant.lookup(said)
     if tool.startswith("~"):
