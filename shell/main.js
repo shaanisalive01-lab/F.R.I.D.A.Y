@@ -375,6 +375,41 @@ ipcMain.on('shape', (_e, areas) => {
     x: Math.max(0, Math.floor(x) - 14), y: 0, width: Math.ceil(w) + 28, height: Math.ceil(y + h) + 24 }));
   win.setShape(cut.length ? cut : NOWHERE);
 });
+// Ultron's own pointer: a small window that glides to what it presses, while your mouse stays where it is.
+const DOT = 44;
+let dot, dotAt, dotMove, dotHide;
+const DOT_PAGE = 'data:text/html,' + encodeURIComponent(`<title>Ultron</title><style>body{margin:0;background:transparent;overflow:hidden}
+i{position:absolute;left:14px;top:14px;width:16px;height:16px;border-radius:50%;background:radial-gradient(circle at 35% 35%,#ffb199,#ff4b33 60%,#c22a15);box-shadow:0 0 12px 3px #ff4b3399}
+b{position:absolute;left:8px;top:8px;width:24px;height:24px;border:2px solid #ff4b33;border-radius:50%;opacity:0}.hit b{animation:hit .45s ease-out}@keyframes hit{from{opacity:1;scale:.5}to{opacity:0;scale:1.4}}</style><b></b><i></i>`);
+ipcMain.on('point', (_e, x, y) => {
+  clearTimeout(dotHide);
+  if (!Number.isFinite(x) || !Number.isFinite(y)) {
+    dotHide = setTimeout(() => dot && !dot.isDestroyed() && dot.hide(), 700);
+    return;
+  }
+  if (LINUX) return; // without a compositor a see-through window is a black square there
+  if (!dot || dot.isDestroyed()) {
+    dot = new BrowserWindow({ width: DOT, height: DOT, frame: false, transparent: true, resizable: false, hasShadow: false, skipTaskbar: true, focusable: false, alwaysOnTop: true, show: false, title: 'Ultron', webPreferences: { sandbox: true } });
+    dot.setIgnoreMouseEvents(true);
+    dot.setAlwaysOnTop(true, 'screen-saver');
+    dot.loadURL(DOT_PAGE);
+    dotAt = null;
+  }
+  const to = WINDOWS ? screen.screenToDipPoint({ x: Math.round(x), y: Math.round(y) }) : { x, y };
+  const from = dotAt || screen.getCursorScreenPoint(), began = Date.now();
+  if (!dot.isVisible()) dot.showInactive();
+  clearInterval(dotMove);
+  dotMove = setInterval(() => {
+    if (dot.isDestroyed()) return clearInterval(dotMove);
+    const t = Math.min(1, (Date.now() - began) / 140), f = 1 - (1 - t) ** 3;
+    dotAt = { x: from.x + (to.x - from.x) * f, y: from.y + (to.y - from.y) * f };
+    dot.setBounds({ x: Math.round(dotAt.x - DOT / 2), y: Math.round(dotAt.y - DOT / 2), width: DOT, height: DOT });
+    if (t === 1) {
+      clearInterval(dotMove);
+      dot.webContents.executeJavaScript("document.body.className='';void document.body.offsetWidth;document.body.className='hit'").catch(() => {});
+    }
+  }, 12);
+});
 ipcMain.on('typing', (_e, on) => {
   win.setFocusable(on); // only take the keyboard while you are typing to Ultron
   if (on) win.focus();

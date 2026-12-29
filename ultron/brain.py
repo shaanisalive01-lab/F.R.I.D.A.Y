@@ -23,7 +23,7 @@ from uuid import uuid4
 from weakref import WeakSet
 
 from ultron import (  # noqa: F401  (importing them registers their tools)
-    abilities, apps, booking, calls, day, files, fitness, habits, house, ideas, instant, jobs, languages, learning, lessons, llm, look, lookout, memory, people, pilot, playing, recall, routines,
+    abilities, apps, booking, calls, day, files, fitness, habits, house, ideas, instant, jobs, languages, learning, lessons, llm, look, lookout, memory, people, pilot, playing, quick, recall, routines,
     settings, spoken, status, store, tabs, undo)
 from ultron.safety import redact
 from ultron.tools import PROBLEMS, TOOLS, ToolError
@@ -31,9 +31,9 @@ from ultron.tools import PROBLEMS, TOOLS, ToolError
 log = logging.getLogger(__name__)
 
 ROUNDS = 6
-NEEDS_SCREEN = {"control_screen", "arrange_window", "look_at_screen", "look_at_picture", "point_at", "play_tabs", "full_control", "less_control", "type_here", "close_tabs"}  # not every system has eyes and hands yet
+NEEDS_SCREEN = {"control_screen", "arrange_window", "look_at_screen", "look_at_picture", "point_at", "play_tabs", "full_control", "less_control", "type_here", "close_tabs", "shortcut"}  # not every system has eyes and hands yet
 CARD_SECONDS = 120
-HANDS_ON = {"control_screen", "arrange_window", "point_at", "open_app", "open_website", "close_app", "book_table", "run_routine", "look_at_screen", "type_here", "close_tabs"}
+HANDS_ON = {"control_screen", "arrange_window", "point_at", "open_app", "open_website", "close_app", "book_table", "run_routine", "look_at_screen", "type_here", "close_tabs", "shortcut", "google_translate", "search_site", "write_document"}
 YES = re.compile(r"\W*((ultron|just do it|yes|yeah|yep|sure|ok|okay|go ahead|do it|send( it| that)?|open it|please( do)?|and|haan)\W*)+", re.I)
 NO = re.compile(r"\W*(no|nope|cancel|stop|don'?t|not now|no thanks|never ?mind|nahi)\W*", re.I)
 
@@ -73,6 +73,7 @@ To use an app or website for the user (click, type, drag, change a setting), cal
 with the whole task. For moving windows use arrange_window, for closing browser tabs close_tabs.
 "This error", "this page", "this paragraph", "this message" or "what's on my screen" means look_at_screen; look_at_picture only
 if that found no text. "Tell me when" a program, download or web page is done or changes means keep_watch. "Where is" or "show me" something on the screen means point_at. After drafting a reply to a message on the screen, read it out and offer copy_text.
+To write a whole text (a letter, an essay, notes) use write_document. Keys such as copy, paste, scroll or go back: shortcut. To open a search on a site: search_site.
 For questions about their own notes or documents use search_files, and say which file it came from.
 For a table, call book_table. To phone someone: call_contact if the user wants to talk, call_for_me if you should.
 
@@ -149,6 +150,7 @@ class Brain:
         self.history = [m for c in store.recent_chat() for m in (
             {"role": "user", "content": c["user"]}, {"role": "assistant", "content": c["answer"]})]
         self._spoken = False  # the current request came by voice
+        self._silent = False  # "in writing, please": this answer is only shown
         self._said = ""  # the part of the current reply already shown and spoken
         self._cut = False
         self._worked = False  # whether the last tool did its job
@@ -175,6 +177,9 @@ class Brain:
         words were too few to be sure who said them; None when typed or Voice ID is off."""
         self._spoken = spoken or owner is not None
         text = text.strip()
+        self._silent = not settings.load()["aloud"]
+        if instant.WRITING.search(text) and not instant.match(text):
+            self._silent, text = True, instant.WRITING.sub("", text).strip(" ,.;:!") or text
         if not text:
             return ""
         self.interrupt()  # a new request replaces an answer still being written
@@ -477,7 +482,7 @@ class Brain:
             if len(whole) > len(said) and not hold(whole):
                 new, said = whole[len(said):], whole
                 self._said = said
-                await self.emit({"type": "partial", "text": self._said, "speech": new.strip()})
+                await self.emit({"type": "partial", "text": self._said, "speech": "" if self._silent else new.strip()})
 
         asked = " ".join(str(m["content"]) for m in messages if m["role"] == "user")[-600:]
         tools = await asyncio.to_thread(self._tools_for, asked, self._asked)
@@ -551,11 +556,16 @@ class Brain:
         if isinstance(quick, tuple):
             if quick[0] == "briefing" and not self.blocked:
                 await self.emit({"type": "voice", "action": "wake"})  # "good morning" ends the night
-            name, (quick, waits) = quick[0], await self._call(*quick, tainted=False)
+            name = quick[0]
+            if name == "close_app" and not self.blocked:  # you named the app, and it can still offer to save: no need to ask
+                await jobs.step_aside()
+                quick, waits = await self._run(*quick), False
+            else:
+                quick, waits = await self._call(*quick, tainted=False)
             strangers = name in ("briefing", "point_at")  # may quote an invitation or a window
             if waits and self.card:
                 quick = self._question()
-            elif name in ("arrange_window", "open_app", "point_at") and not self._worked and quick.startswith(("I can't see", "I couldn't find")):
+            elif name in ("arrange_window", "open_app", "point_at", "close_app") and not self._worked and quick.startswith(("I can't see", "I couldn't find")):
                 quick = None  # "move the file to the left" isn't about a window: let the model look
         elif quick is None and self._paused and KEEP_GOING.fullmatch(text):
             job, self._paused = self._paused, None
@@ -574,6 +584,8 @@ class Brain:
         lang = languages.now()
         speak = "" if lang.english == "English" else (
             f"\nAlways answer in {lang.english}, in its own script, whatever language a tool answers in. Tool names and fixed choices stay in English.")
+        if self._silent:
+            speak += "\nThis answer is read, not heard: write it out in full, as long as it needs to be, with line breaks where they help. Still no markdown."
         if name := settings.load()["call_me"]:
             facts += f"\nCall them {name} now and then, not in every answer."
         system = instructions(facts, speak, await self._now())
@@ -684,6 +696,10 @@ class Brain:
             return "That only works when you're at the computer."
         if action == "hush":
             await jobs.step_aside(end=True)
+        if action in ("write", "speak"):
+            settings.save({"aloud": action == "speak"})
+            self._silent = action == "write"
+            return "I'll write from now on. Say: speak again, when you want my voice back." if self._silent else "I'm speaking again."
         if action in ("ideas", "no_ideas"):
             settings.save({"ideas": action == "ideas"})
             return ideas.ON if action == "ideas" else "Okay. I'll keep my ideas to myself."
@@ -706,7 +722,7 @@ class Brain:
         self._said = ""
         if self.card and self.card.kind == "suggest":
             speech = f"{speech} {self.card.view['title']}".strip()
-        await self.emit({"type": "reply", "text": text, "speech": speech})
+        await self.emit({"type": "reply", "text": text, "speech": "" if self._silent else speech, **({"silent": True} if self._silent else {})})
         return text
 
 

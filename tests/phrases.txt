@@ -1,0 +1,347 @@
+# What people really say -> what must happen.   tool key~words | what is said
+# "!" in front: this must work at once, without any AI. "-" is just talking: no command may grab it.
+# windows
+!arrange_window place~side app~zen other_app~claude | bro split the screen with zen and claude
+!arrange_window place~side | yo split screen chrome and notion
+!arrange_window place~side | can you put zen and claude side by side please
+!arrange_window place~left app~zen | put zen on the left
+!arrange_window place~right app~claude | move claude to the right side of the screen
+!arrange_window place~maximize | make this full screen window bigger
+!arrange_window place~maximize app~zen | maximize zen
+!arrange_window place~minimize app~spotify | minimize spotify
+!arrange_window place~minimize app~everything | minimize everything
+!arrange_window place~minimize app~everything | show me the desktop
+!arrange_window place~front app~claude | switch to claude
+!arrange_window place~front app~notepad | bring up notepad
+!arrange_window place~other | move this to the other screen
+arrange_window | get that window out of my face
+# apps
+!open_app name~zen | open zen
+!open_app name~spotify | bro open spotify
+!open_app name~claude | launch the claude app
+!open_app name~discord | open up discord
+!open_app name~calculator | can you please open calculator for me
+!open_app name~steam | start steam
+!open_website url~youtube | open youtube
+!open_website url~mail.google | open gmail
+!open_website url~github.com | open github.com
+!close_app app~zen | close zen
+!close_app app~discord | quit discord
+!close_app app~word | please close word for me
+close_app app~chrome | kill chrome bro its lagging
+# tabs
+!close_tabs which~all browser~zen | close all the tabs of the zen browser
+!close_tabs which~all | bro just close all the fucking tabs
+!close_tabs which~all | dont ask me shit just close all the tabs
+!close_tabs which~this | close this tab
+!close_tabs which~other | close the other tabs
+!close_tabs which~youtube | close all youtube tabs
+!shortcut action~new | open a new tab
+!shortcut action~next | next tab
+!shortcut action~previous | go to the previous tab
+!shortcut action~reopen | reopen the tab i closed
+!play_tabs | play the videos in all my tabs
+!play_tabs tabs~52 | play all the videos in all 52 tabs
+play_tabs | go to each tab and hit play on every lecture
+# pages
+!shortcut action~back | go back
+!shortcut action~forward | go forward
+!shortcut action~reload | refresh the page
+!shortcut action~reload | reload this
+!shortcut action~scroll_down | scroll down
+!shortcut action~scroll_down | scroll down a bit more
+!shortcut action~scroll_up | scroll up
+!shortcut action~top | scroll to the top
+!shortcut action~bottom | go to the bottom of the page
+!shortcut action~zoom_in | zoom in
+!shortcut action~zoom_out | zoom out a bit
+!shortcut action~copy | copy this
+!shortcut action~copy | copy that for me
+!shortcut action~paste | paste it here
+!shortcut action~select | select all the text
+!shortcut action~save | save this file
+!shortcut action~print | print this page
+!shortcut action~find text~mitosis | find mitosis on this page
+!shortcut action~full | exit full screen
+# searching and translating
+!search_site site~youtube query~lofi | search lofi beats on youtube
+!search_site site~youtube query~lofi | play lofi beats on youtube
+!search_site site~google query~pizza | google pizza near me
+!search_site site~amazon query~headphones | look for headphones on amazon
+!search_site site~youtube query~phonk | open youtube and search for phonk music
+!search_site site~spotify query~travis | play travis scott on spotify
+!search_site site~wikipedia query~hitler | search world war two hitler on wikipedia
+!google_translate to~spanish text~morning | open google translate and type good morning in spanish
+!google_translate to~hindi text~how | translate how are you to hindi on google translate
+!google_translate text~hello | go to google translate and type hello there
+!google_translate | open google translate
+- | translate good morning to french
+- | how do you say thank you in japanese
+# writing
+!type_here text~five | type this: see you at five
+!type_here text~hello | dictate hello everyone
+write_document | draft a leave application for two days
+write_document | write an essay on the french revolution
+write_document | write a story about a dragon and open it in notepad
+write_document where~docs | write a summary of photosynthesis in google docs
+send_message to~rahul | text rahul im gonna be late
+send_message to~mum/mom | tell mum ill be home by eight
+send_message to~arjun | whatsapp arjun and ask if he did the homework
+send_email | email my teacher that i am sick today
+send_message | reply to him saying okay
+look_at_screen | draft a reply to this
+!voice action~write | stop talking and just write to me
+!voice action~write | text only mode
+!voice action~speak | speak again
+# time
+!set_timer minutes~10 | set a timer for 10 minutes
+!set_timer minutes~5 | timer five minutes
+!set_timer minutes~25 | start a 25 minute timer
+!set_timer minutes~0.5 | 30 second timer
+set_reminder text~water every~hour | remind me to drink water every hour
+set_reminder text~gym every~day | remind me about the gym every day at 6 pm
+set_reminder text~homework | remind me to do my homework at 7
+set_reminder text~call | yo remind me to call dad tomorrow
+cancel_reminder | cancel the homework reminder
+list_reminders | what reminders do i have
+!~time | what time is it
+!~date | whats the date today
+# sound
+!media action~volume_up | volume up
+!media action~volume_up | turn it up
+!media action~volume_down | turn it down
+!media action~volume_up | turn the volume up
+!set_volume percent~50 | volume 50
+!set_volume percent~30 | set volume to 30 percent
+!media action~mute | mute
+!media action~play_pause | pause the music
+!media action~play_pause | play
+!media action~next | next song
+!media action~next | skip this song
+!media action~previous | previous song
+# computer
+!set_theme look~dark | dark mode
+!set_theme look~dark | turn on dark mode
+!diagnose | why is my laptop so slow
+!diagnose | run a diagnostic
+!briefing | good morning
+!briefing | what did i miss
+!undo_last | undo that
+!keep_watch kind~download | tell me when the download is done
+keep_watch kind~app | tell me when blender finishes rendering
+!voice action~sleep | go to sleep
+!voice action~hush | stop
+!voice action~hush | shut up
+!voice action~mute | stop listening
+!voice action~learn | learn my voice
+!voice action~forget_chat | forget our conversations
+# screen
+!control_screen task~export | click export
+!control_screen task~submit | click on the submit button
+!control_screen task~next | press the next button
+!point_at what~export | where is the export button
+!look_at_screen | what's on my screen
+!look_at_screen | explain this error
+!look_at_screen | summarize this page
+!look_at_screen | read this out loud
+look_at_screen | bro what does this mean
+control_screen | fill in this form with my details
+control_screen | drag the invoice into the work folder
+control_screen | rename this file to final version
+control_screen | turn on bluetooth in settings
+control_screen | install the update for me
+!full_control | you have full control of my screen
+!full_control | full access
+!less_control | turn off full control
+# finding out
+get_weather | whats the weather like today
+get_weather city~mumbai | is it raining in mumbai
+web_search | who won the match yesterday
+web_search | whats the price of bitcoin right now
+web_search | latest news about ai
+calendar_events | whats on my calendar tomorrow
+calendar_events | do i have any classes on friday
+check_email | any new emails
+check_email | did my professor email me
+search_files | what do my notes say about mitosis
+look_into | research the best laptops under 60000 and tell me later
+look_into | look into cheap flights to goa while i study
+list_jobs | what are you working on
+!stop_job | stop the job
+# food, training, home
+log_food | i ate two rotis and dal
+log_food | just had a protein shake
+food_today | how many calories have i had
+set_food_target calories~2200 | set my calorie goal to 2200
+log_workout exercise~bench | bench press 3 sets of 8 at 60 kilos
+log_workout exercise~run | i ran 5 k in 30 minutes
+workouts | what did i train this week
+smart_home action~off | turn off the bedroom lights
+smart_home action~on | switch on the fan
+smart_lock action~lock | lock the front door
+# memory and people
+remember | remember that my exam is on the 14th
+forget | forget what i said about my exam
+!what_i_know | what do you know about me
+search_chats | what did we talk about yesterday
+!set_call_me name~boss | call me boss
+!set_city city~pune | my city is pune
+save_contact name~neha | save neha's number, its plus 91 98765 43210
+save_routine | when i say game time open steam and set the volume to 70
+call_contact to~mum/mom | call mum
+# just talking
+- | why is the sky blue
+- | tell me a joke
+- | what do you think about pineapple on pizza
+- | bro im so tired today
+- | explain quantum physics like im five
+- | whats 17 times 23
+- | who are you
+- | are you better than siri
+- | i have a headache
+- | can you go back to what you said about newton
+- | i should save money this month
+- | is it safe to open the window at night
+- | how do i copy a file in linux
+- | what does undo mean in git
+- | what is the next step in this recipe
+- | should i close the deal with him
+- | my tabs keep crashing why
+- | why do people print money
+- | how does google translate work
+- | youtube is bad for my focus right
+- | the volume of a sphere formula
+- | write a haiku about rain
+# a second round, written after the first was fixed
+!arrange_window place~side app~notion | hey can u split screen notion and youtube for me
+!arrange_window place~side | dude put word next to chrome
+!arrange_window place~minimize app~zen | minimize zen real quick
+!arrange_window place~maximize app~claude | yo maximize claude
+!open_app name~whatsapp | bro can you open whatsapp desktop
+!open_app name~blender | open blender now
+!open_app name~photoshop | hey open photoshop please bro
+!close_app app~steam | bro close steam
+!close_app app~this | close this window
+!close_tabs which~all browser~chrome | close every chrome tab right now
+!close_tabs which~all | please close all of my tabs bro
+!close_tabs which~reddit | close the reddit tabs man
+!shortcut action~scroll_down | bro scroll down
+!shortcut action~scroll_down | scroll down please
+!shortcut action~back | can you go back
+!shortcut action~new | bro open a new tab real quick
+!shortcut action~copy | just copy it
+!shortcut action~paste | now paste it
+!shortcut action~reload | refresh
+!shortcut action~bottom | scroll all the way down to the bottom
+!search_site site~youtube query~minecraft | hey search minecraft tutorials on youtube bro
+!search_site site~google query~restaurants | google restaurants open now
+!search_site site~flipkart query~shoes | find running shoes on flipkart
+!search_site site~maps query~station | search railway station on google maps
+!google_translate to~german text~sorry | use google translate to translate i am sorry into german
+!google_translate to~tamil text~where | open google translate and write where are you to tamil
+!set_timer minutes~15 | bro set a timer for fifteen minutes
+!set_timer minutes~60 | set a 1 hour timer please
+!media action~play_pause | pause the video bro
+!media action~volume_up | louder please
+!set_volume percent~20 | bro set the volume to 20
+!set_volume percent~100 | volume 100
+!~time | whats the time bro
+!voice action~sleep | bro go to sleep
+!voice action~hush | stop bro
+!undo_last | undo that please
+!set_theme look~light | switch to light mode bro
+!look_at_screen | bro read this page
+!look_at_screen | what does this error mean
+!control_screen task~login | click the login button please
+!control_screen task~play | press the play button bro
+!type_here text~bro | type this: hey bro whats up
+!voice action~write | don't talk to me just write
+send_message | shoot rahul a text saying im outside
+send_message | let mum know i reached
+send_message | tell my brother to bring the charger
+write_document | can you write me a cv for a retail job
+write_document | make a study plan for my biology exam and put it in a document
+write_document | draft an apology letter to my teacher
+set_reminder every~weekday | every weekday at 7 am remind me to wake up early
+set_reminder every~week | remind me every sunday to call grandma
+log_food | i had a burger and fries for lunch
+log_workout | did 20 pushups
+smart_home | make it warmer in here
+web_search | when does the new spiderman movie come out
+web_search | how much is a ps5
+look_into | find out the best free video editor in the background
+calendar_events | when is my next class
+control_screen | change my wallpaper
+control_screen | turn off the wifi
+control_screen | sign me up for this newsletter
+look_at_picture | whats happening in this video
+- | bro why are you so slow
+- | what should i wear today
+- | close friends are hard to find
+- | open relationships are complicated
+- | copy paste is a bad habit in coding right
+- | do you like me
+- | whats the meaning of life
+- | give me three ideas for a birthday gift
+- | who would win batman or superman
+- | i feel like giving up on this exam
+- | play is important for kids
+- | the next song on that album is my favourite
+- | is google better than bing
+- | how do i split a string in python
+- | what is a tab in browser terms
+- | when i say close i mean almost done
+# a third round
+!close_app app~chrome | exit chrome
+!close_app app~vs | close vs code
+!open_app name~zen | open zen and
+!shortcut action~zoom | bro zoom in a bit
+!shortcut action~previous | previous tab
+!arrange_window place~right app~ | put this on the right
+!arrange_window place~side | make zen and claude split screen
+!search_site query~cat site~images | search cat pictures on google images
+!google_translate to~japanese text~cat | translate i love my cat to japanese in google translate
+!close_tabs which~netflix | close my netflix tab
+!media action~next | next one
+!set_volume percent~0 | set volume to 0
+!voice action~unmute | start listening
+!keep_watch kind~page | watch this page
+!stop_watching | stop watching everything
+!set_theme look~dark | go dark mode
+!list_watches | what are you watching
+send_message | ask priya whats the homework
+send_message | tell everyone in my contacts named sara that im late
+write_document | write down a shopping list with milk eggs and bread in a file
+write_document | write a poem for my girlfriend and open it
+open_file | open my biology report
+search_files | which of my files talks about the french revolution
+type_here | write my email address in this box
+control_screen | like this video
+control_screen | add this to my cart
+control_screen | log in to my school portal
+control_screen | create a new folder called school
+play_tabs | keep all my course lectures playing till they finish
+close_tabs | get rid of all these open tabs
+set_reminder | in 20 minutes tell me to check the oven
+set_reminder | wake me at 6 tomorrow
+add_calendar_event | put a dentist appointment on friday at 4
+get_weather | do i need an umbrella
+food_today | how much protein did i eat
+set_workout_day | make monday chest day
+home_state | is the front door locked
+remember | my brothers birthday is on may 5 dont forget
+know_person | arjun is my brother
+run_routine | start study mode
+- | quit is a strong word
+- | exit strategy meaning
+- | close to you is a nice song
+- | kill la kill is it good
+- | find me a reason to live
+- | copy that commander
+- | why do you keep asking me things
+- | youtube premium worth it
+- | what does split screen mean in games
+- | stop signs are red
+- | you talk too much
+- | search engines are getting worse
+- | print is dead they say

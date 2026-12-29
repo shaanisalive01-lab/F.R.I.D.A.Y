@@ -237,7 +237,7 @@ class Eyes:
                 kind = "text"
             name = re.sub(r"\s+", " ", n.name).strip()[:90 if texts <= 40 else 500]
             if kind and (name or kind in TEXT_KINDS) and n.rect[2] > n.rect[0] and n.rect[3] > n.rect[1]:
-                found.append(Item(0, kind, name, n.rect, n.secret, n.has(FOCUSED), n.has(ENABLED) or n.has(SENSITIVE)))
+                found.append(Item(0, kind, name, n.rect, n.secret, n.has(FOCUSED), n.has(ENABLED) or n.has(SENSITIVE), n.ref))
         return tidy(found, *((SHOWN, texts) if texts <= 40 else (texts, texts)))
 
     def read(self, win: Any, limit: int = 12000) -> str:
@@ -581,6 +581,11 @@ class X11(Eyes):
             self._fake(self.X.ButtonPress, n)
             self._fake(self.X.ButtonRelease, n)
             time.sleep(0.05)
+
+    def use(self, item: Any) -> bool:
+        """Press it through the accessibility bus. False when the app offers no such way."""
+        bus = self.reader._bus()
+        return bool(bus.get(*item.ref, A11Y + "Action", "NActions")) and bus.one(*item.ref, A11Y + "Action", "DoAction", "i", (0,)) is True
 
     def click(self, at: tuple[int, int], double: bool = False, right: bool = False) -> None:
         self.glide(*at)  # type: ignore[attr-defined]

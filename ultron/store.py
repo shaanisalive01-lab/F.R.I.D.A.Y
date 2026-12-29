@@ -5,6 +5,7 @@ from __future__ import annotations
 import logging
 import sqlite3
 import time
+from datetime import datetime, timedelta
 from contextlib import contextmanager
 from typing import Any
 
@@ -38,6 +39,8 @@ def _db():
         con.executescript(SCHEMA)
         if not any(c["name"] == "learned" for c in con.execute("PRAGMA table_info(facts)")):  # from before it learned by itself
             con.execute("ALTER TABLE facts ADD COLUMN learned INTEGER DEFAULT 0")
+        if not any(c["name"] == "every" for c in con.execute("PRAGMA table_info(reminders)")):  # from before they could repeat
+            con.execute("ALTER TABLE reminders ADD COLUMN every TEXT DEFAULT ''")
         with con:
             yield con
     finally:
@@ -122,14 +125,27 @@ def find_contacts(name: str) -> list[dict[str, Any]]:
     return exact or [c for c in everyone if any(p.startswith(want) for p in c["name"].lower().split())] or people.heard_as(want, everyone)
 
 
-def add_reminder(text: str, due: float, kind: str = "reminder") -> int:
-    return run("INSERT INTO reminders (due, text, kind) VALUES (?,?,?)", due, text, kind)
+def add_reminder(text: str, due: float, kind: str = "reminder", every: str = "") -> int:
+    return run("INSERT INTO reminders (due, text, kind, every) VALUES (?,?,?,?)", due, text, kind, every)
+
+
+EVERY = {"hour": timedelta(hours=1), "day": timedelta(days=1), "weekday": timedelta(days=1), "week": timedelta(days=7)}
+
+
+def next_time(due: float, every: str) -> float:
+    """The first time after now. In local time, so eight o'clock stays eight o'clock when the clocks change."""
+    then = datetime.fromtimestamp(due)
+    while then.timestamp() <= time.time() or (every == "weekday" and then.weekday() > 4):
+        then += EVERY[every]
+    return then.timestamp()
 
 
 def take_due() -> list[dict[str, Any]]:
     due = query("SELECT * FROM reminders WHERE done=0 AND due<=? ORDER BY due", time.time())
     for r in due:
         run("UPDATE reminders SET done=1 WHERE id=?", r["id"])
+        if r["every"] in EVERY:
+            add_reminder(r["text"], next_time(r["due"], r["every"]), r["kind"], r["every"])
     return due
 
 

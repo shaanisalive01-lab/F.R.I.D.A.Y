@@ -554,7 +554,7 @@ def test_settings_need_the_token_and_are_kept():
         assert c.post("/settings", json={"voice": "../evil"}, headers=good).status_code == 400
         out = c.post("/settings", json={"listening": False, "voice": "george", "mic": 5, "junk": 1}, headers=good).json()
         assert out["listening"] is False and out["voice"] == "george"
-    assert settings.load() == {"listening": False, "mic": "", "voice": "george", "screen": True, "free": False, "calls": True,
+    assert settings.load() == {"listening": False, "mic": "", "voice": "george", "screen": True, "free": False, "aloud": True, "calls": True,
                                "nudges": True, "ideas": False, "city": "", "call_me": "", "language": "en", "folders": [], "learn": True, "whatsapp": True, "playing": True, "light": False}
 
 

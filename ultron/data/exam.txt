@@ -175,6 +175,11 @@ smart_lock action~lock | make sure the front door is locked, lock it if not
 close_tabs which~all | shut every tab I have open in Zen
 close_tabs which~all | stop asking and just wipe out all these tabs
 close_tabs which~netflix | get rid of the Netflix tabs
+write_document text~the | write me a formal letter to the principal asking for two days off
+write_document where~docs | put together a short essay on climate change in a Google Doc
+search_site site~youtube query~guitar | pull up guitar lessons on YouTube
+google_translate to~french | put "where is the station" into Google Translate, I need it in French
+set_reminder every~day text~water | every single day at 9 in the morning tell me to drink water
 type_here text~thanks | put the words thanks for your help where my cursor is
 
 ## going on

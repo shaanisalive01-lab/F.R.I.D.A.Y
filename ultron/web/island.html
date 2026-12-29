@@ -83,6 +83,7 @@
   #body { padding: 2px 18px 16px; }
   #text { max-height: 170px; overflow-y: auto; overflow-wrap: anywhere; white-space: pre-line; }
   #text:not([hidden]) + #card { margin-top: 12px; }
+  #text.long { max-height: 290px; user-select: text; }
   #title { font-weight: 600; }
   #draft { display: block; width: 100%; margin-top: 8px; padding: 9px 12px; background: var(--lift); color: var(--ink); border: 1px solid transparent; border-radius: 12px; font: inherit; resize: none; max-height: 130px; field-sizing: content; }
   #draft:not([readonly]) { border-color: #57504b; }
@@ -356,6 +357,7 @@ const on = {
     if (text) el.halt.textContent = esc === false ? 'Say stop to stop' : 'Esc twice stops';
     if (text && !s.driving) drivingSince = Date.now();
     drivingStep = step || 1;
+    if (!text) window.shell?.point?.(null);
     if (text) window.shell?.hover(false); // Ultron's own clicks must go through the island
     else if (el.island.matches(':hover')) window.shell?.hover(true);
     set({ driving: text, state: text ? 'thinking' : s.state, label: text });
@@ -364,10 +366,12 @@ const on = {
   tool: ({ name }) => set({ state: 'thinking', label: DOING[name] || (name.includes('__') ? 'Asking ' + name.split('__')[0] : 'Working on it') }),
   job: ({ job }) => set({ job, ...(job && !s.job ? { first: 'job' } : {}) }),
   panel: (p) => { drawPanel(p); set({ panel: p }); },
-  reply: ({ text }) => {
+  pointer: ({ x, y }) => window.shell?.point?.(x, y),
+  reply: ({ text, silent }) => {
     // The confirm card already shows everything the spoken question says.
     set({ state: s.state === 'speaking' ? 'speaking' : 'idle', label: '', text: s.card?.type === 'confirm' ? '' : text });
-    linger(4000 + text.length * 60);
+    linger(silent ? 12000 + text.length * 90 : 4000 + text.length * 60); // reading takes longer than hearing
+    el.text.classList.toggle('long', !!silent);
   },
   partial: ({ text }) => {
     set({ state: s.state === 'speaking' ? 'speaking' : 'thinking', label: '', text });

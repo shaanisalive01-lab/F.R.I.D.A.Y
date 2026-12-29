@@ -70,3 +70,7 @@ smart_lock: lock the front door; open the garage; unlock the back door
 home_state: is the kitchen light on; how warm is the living room; which lights are on; is the front door locked
 type_here: type this for me: see you tomorrow; dictate a sentence into this box; write down exactly what I say here
 close_tabs: close all my tabs; close every tab in the browser; close this tab; close the YouTube tabs; close all other tabs; clean up my browser; close three tabs
+shortcut: scroll down; go back; refresh the page; open a new tab; copy this; paste it here; zoom in; select everything; save the document; print this page; find a word on this page
+search_site: search for lofi beats on YouTube; google the nearest pharmacy; look up running shoes on Amazon; find the station on Google Maps; play some jazz on Spotify
+google_translate: open Google Translate and type good morning; put this into Google Translate; use Google Translate for this sentence
+write_document: draft a cover letter; write an essay about rivers; make a document with these points; write my notes into a file; start a Google Doc with a summary; draft an application for leave

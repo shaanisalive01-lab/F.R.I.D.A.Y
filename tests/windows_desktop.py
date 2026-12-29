@@ -1,0 +1,140 @@
+"""Tries Ultron's eyes and hands on a real Windows desktop: a small form, two windows side by side, and real tabs in Edge."""
+
+import functools
+import http.server
+import os
+import subprocess
+import sys
+import tempfile
+import threading
+import time
+from pathlib import Path
+
+HOME = Path(tempfile.mkdtemp())
+os.environ["ULTRON_HOME"] = str(HOME)
+import asyncio  # noqa: E402
+
+from ultron import brain, jobs, quick, screen, tabs, tools, undo  # noqa: E402
+
+run = lambda f, *a: screen.THREAD.submit(f, *a).result()  # noqa: E731
+LOG = HOME / "log.txt"
+FORM = rf"""
+Add-Type -AssemblyName System.Windows.Forms
+$f = New-Object Windows.Forms.Form; $f.Text = 'Test form'; $f.Width = 500; $f.Height = 300
+$log = {{ param($t) Add-Content -Path '{LOG}' -Value $t -Encoding utf8 }}
+$b = New-Object Windows.Forms.Button; $b.Text = 'Export'; $b.Top = 20; $b.Left = 20; $b.Add_Click({{ & $log 'clicked Export' }})
+$q = New-Object Windows.Forms.Button; $q.Text = 'Ask me'; $q.Top = 60; $q.Left = 20; $q.Add_Click({{ & $log 'asked'; [Windows.Forms.MessageBox]::Show('Really?', 'Question') }})
+$c = New-Object Windows.Forms.CheckBox; $c.Text = 'Remember this'; $c.Top = 100; $c.Left = 20; $c.Width = 200; $c.Add_CheckedChanged({{ & $log 'ticked' }})
+$t = New-Object Windows.Forms.TextBox; $t.AccessibleName = 'Note'; $t.Top = 140; $t.Left = 20; $t.Width = 300; $t.Add_TextChanged({{ & $log ('text ' + $t.Text) }})
+$f.Controls.AddRange(@($b, $q, $c, $t)); [Windows.Forms.Application]::Run($f)
+"""
+
+
+def log() -> str:
+    return LOG.read_text(encoding="utf-8-sig") if LOG.exists() else ""
+
+
+def until(what, seconds=20.0):
+    end = time.monotonic() + seconds
+    while time.monotonic() < end:
+        try:
+            if got := what():
+                return got
+        except Exception as exc:
+            last = exc  # noqa: F841
+        time.sleep(0.2)
+    raise AssertionError(f"It took too long. Windows: {[(w.app, w.title) for w in run(screen.desktop().windows)]}; log: {log()!r}")
+
+
+def timed(name, fn, *args):
+    began = time.perf_counter()
+    out = fn(*args)
+    print(f"  {name}: {1000 * (time.perf_counter() - began):.0f} ms -> {out}", flush=True)
+    return out
+
+
+def form(desk) -> None:
+    (HOME / "form.ps1").write_text(FORM, encoding="utf-8-sig")
+    app = subprocess.Popen(["powershell", "-NoProfile", "-ExecutionPolicy", "Bypass", "-STA", "-File", str(HOME / "form.ps1")], creationflags=0x08000000)
+    try:
+        win = until(lambda: next((w for w in run(desk.windows) if w.title == "Test form"), None), 40)
+        run(desk.focus, win)
+        items = timed("reading the form", run, desk.items, win)
+        thing = {i.name: i for i in items}
+        before = desk.pointer()
+        assert timed("pressing directly", run, screen.tap, desk, thing["Export"]) == "direct"
+        until(lambda: "clicked Export" in log())
+        assert run(screen.tap, desk, thing["Remember this"]) == "direct"
+        until(lambda: "ticked" in log())
+        assert desk.pointer() == before, "your mouse must stay where it is"
+        assert timed("a button that opens a question", run, screen.tap, desk, thing["Ask me"]) == "direct"
+        until(lambda: "asked" in log())
+        question = until(lambda: next((w for w in run(desk.windows) if w.title == "Question"), None))
+        run(desk.close, question)
+        until(lambda: not any(w.title == "Question" for w in run(desk.windows)))
+        run(desk.focus, win)
+        timed("pressing with the mouse", run, functools.partial(screen.tap, desk, thing["Note"]))
+        time.sleep(0.2)
+        said = "Übung नमस्ते 5€! The quick brown fox jumps over the lazy dog, twice and then once more."
+        timed(f"typing {len(said)} letters", run, desk.type, said)
+        until(lambda: f"text {said}" in log())
+        run(desk.close, win)
+    finally:
+        app.kill()
+
+
+def browser(desk) -> None:
+    site = HOME / "site"
+    site.mkdir()
+    for n in range(1, 6):
+        body = "<button>Submit quiz</button><button>Next</button>" if n == 4 else (
+            "<button style='margin:90px;width:200px;height:60px' onclick=\"this.textContent=this.textContent=='Play'?'Pause':'Play'\">Play</button>")
+        (site / f"{n}.html").write_text(f"<!doctype html><title>Lesson {n} - My Course</title><h1>Lesson {n}</h1>{body}", encoding="utf-8")
+
+    class Quiet(http.server.SimpleHTTPRequestHandler):
+        def log_message(self, *_a): pass
+
+    server = http.server.ThreadingHTTPServer(("127.0.0.1", 0), functools.partial(Quiet, directory=str(site)))
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+    edge = next(p for p in (Path(os.environ[k]) / "Microsoft/Edge/Application/msedge.exe" for k in ("ProgramFiles(x86)", "ProgramFiles")) if p.exists())
+    subprocess.Popen([str(edge), "--no-first-run", "--no-default-browser-check", f"--user-data-dir={HOME / 'edge'}", *(f"http://127.0.0.1:{server.server_port}/{n}.html" for n in range(1, 6))])
+    note = subprocess.Popen(["powershell", "-NoProfile", "-STA", "-Command", "Add-Type -AssemblyName System.Windows.Forms; $f=New-Object Windows.Forms.Form; $f.Text='Claude'; [Windows.Forms.Application]::Run($f)"], creationflags=0x08000000)
+    try:
+        win = until(lambda: next((w for w in run(desk.windows) if w.app == "msedge" and "Lesson" in w.title), None), 60)
+        until(lambda: next((w for w in run(desk.windows) if w.title == "Claude"), None), 40)
+        time.sleep(3)
+        assert timed("split screen", tools.arrange_window, "side by side", "edge", "claude") == "Side by side."
+        area = run(desk._work, desk.u.MonitorFromWindow(win.hwnd, 2))
+        l, r = run(desk.rect, win.hwnd), run(desk.rect, next(w.hwnd for w in run(desk.windows) if w.title == "Claude"))
+        print("  ", l, r, "of", area)
+        assert abs(l[0] - area[0]) <= 4 and abs(l[2] - r[0]) <= 8 and abs(r[2] - area[2]) <= 8
+
+        async def emit(_e): pass
+
+        async def videos():
+            jobs.brain = brain.Brain(emit)
+            rounds = tabs.Rounds(jobs.Job("test"), "", 0)
+            began = time.perf_counter()
+            assert await rounds.once(), "it was interrupted"
+            print(f"  playing 5 tabs: {time.perf_counter() - began:.1f} s. {rounds.report()}")
+            assert sorted(rounds.state.values()) == ["playing"] * 4 + ["yours"], rounds.state
+
+        asyncio.run(videos())
+        assert timed("a shortcut", quick.shortcut, "zoom in") == "Done."
+        assert timed("closing the others", tabs.close_tabs, "other") == "Closed 4 tabs."
+        undo.undo_last()
+        time.sleep(3)
+        assert timed("closing all", tabs.close_tabs, "all") == "Closed 5 tabs."
+        until(lambda: not any(w.app == "msedge" for w in run(desk.windows)))
+        assert any(w.title == "Claude" for w in run(desk.windows)), "the window behind must stay"
+    finally:
+        note.kill()
+        subprocess.run(["taskkill", "/im", "msedge.exe", "/f"], capture_output=True)
+
+
+if __name__ == "__main__":
+    desk = run(screen.desktop)
+    print("On screen:", [(w.app, w.title) for w in run(desk.windows)])
+    form(desk)
+    browser(desk)
+    print("Everything works on Windows", sys.getwindowsversion()[:3])

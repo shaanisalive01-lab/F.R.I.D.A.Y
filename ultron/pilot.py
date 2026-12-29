@@ -27,7 +27,8 @@ from ultron.tools import tool
 log = logging.getLogger(__name__)
 LOOKS = 12  # how many times it may look before giving up
 FREE_LOOKS = 60  # the same with full control
-PAUSE = 0.4  # seconds for the screen to catch up after a step
+PAUSE = 0.4  # seconds for the screen to catch up after a step, when nothing seems to have happened yet
+SOON = 0.12  # the first look after a step: most apps are done by then
 HANDS = asyncio.Lock()  # one at a time has the mouse and keyboard
 
 RISKY = re.compile(
@@ -231,6 +232,7 @@ def needs_yes(step: Step, items: list[Item], focus: Item | None, booking: bool =
 class Pilot:
     def __init__(self, emit: Callable[[dict[str, Any]], Awaitable[None]], cut: Callable[[], bool]):
         self.emit, self.cut = emit, cut
+        self.mouse = False  # press with the real mouse, because pressing directly did nothing
         self.esc = True  # whether Esc twice stops it here
         self.window = ""  # an app just opened: look at that one next
 
@@ -277,12 +279,16 @@ class Pilot:
                 return Outcome("stopped", watch.why or "Stopped.")
             await self._show(job, "Looking")
             win, items = await self._look(desk)
+            if job.done and PAUSE and before == "\n".join(_line(i) for i in items):  # still the same: give it a moment
+                await asyncio.sleep(PAUSE)
+                items = await self._see(desk, win)
             if job.looks == 1 and not approved:
                 mouse = screen.under(items, await self._on(desk.pointer))
                 if out := await self._just_click(desk, watch, job, win, items):
                     return out
             view = "\n".join(_line(i) for i in items) or "(nothing readable: this app may not describe its controls)"
             if before == view and job.done:
+                self.mouse = True  # an app that ignores the direct way
                 job.done[-1] += " (nothing changed on the screen)"
             before = view
             others = ", ".join(w.title[:40] for w in (await self._on(desk.windows))[:8])
@@ -379,13 +385,16 @@ class Pilot:
         await self._show(job, step.label)
         act = lambda fn, *a: self._on(watch.act, fn, *a)  # noqa: E731
         if step.name == "click":
-            await act(desk.click, step.target.middle, bool(step.args.get("double")), bool(step.args.get("right")))
+            await self.emit({"type": "pointer", "x": step.target.middle[0], "y": step.target.middle[1]})
+            await act(screen.tap, desk, step.target, bool(step.args.get("double")), bool(step.args.get("right")), self.mouse)
+            self.mouse = False
         elif step.name == "drag":
             await act(desk.drag, step.target.middle, step.onto.middle)
         elif step.name == "type_text":
             if step.target:
+                await self.emit({"type": "pointer", "x": step.target.middle[0], "y": step.target.middle[1]})
                 await act(desk.click, step.target.middle)
-                await asyncio.sleep(0.15)
+                await asyncio.sleep(min(PAUSE, 0.08))
             job.typed = step.args["text"]
             await act(desk.type, step.args["text"])
         elif step.name == "press_keys":
@@ -417,7 +426,7 @@ class Pilot:
                         continue
             self.window = app
         job.done.append(step.label)
-        await asyncio.sleep(min(PAUSE, 0.15) if step.name == "type_text" else PAUSE)
+        await asyncio.sleep(min(PAUSE, SOON))
         return step.name != "type_text"
 
     async def _approved(self, desk: Any, watch: Watch, job: Job, step: Step) -> None:

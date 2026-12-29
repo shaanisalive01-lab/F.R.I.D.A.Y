@@ -117,6 +117,10 @@ class Rounds:
             await asyncio.sleep(0.5 * WAIT)
         return page
 
+    async def _press(self, desk: Any, watch: Watch, item: Item, mouse: bool = False) -> None:
+        await jobs.brain.emit({"type": "pointer", "x": item.middle[0], "y": item.middle[1]})
+        await self._on(watch.act, screen.tap, desk, item, False, False, mouse)
+
     async def _tab(self, desk: Any, watch: Watch) -> tuple[Page, str]:
         page = await self._look(desk)
         if pilot.OFF_TITLE.search(page.title):  # banking and passwords: not even read further
@@ -125,7 +129,7 @@ class Rounds:
         if page.over and not page.pause:
             if not page.next:
                 return page, "over"
-            await self._on(watch.act, desk.click, page.next.middle)
+            await self._press(desk, watch, page.next)
             await asyncio.sleep(2.5 * WAIT)
             found = await self._look(desk)
             page = Page(found.address, found.title)
@@ -135,12 +139,14 @@ class Rounds:
             return page, "playing"
         if not found.play:
             return page, "yours"
-        await self._on(watch.act, desk.click, found.play.middle)
-        for _ in range(4):
-            await asyncio.sleep(0.4 * WAIT)
-            after = await self._on(look, desk, await self._on(desk.find, ""))
-            if after.pause or not after.play:  # players hide their buttons once they run
-                return page, "playing"
+        for mouse in (False, True):  # some players only listen to a real mouse
+            await self._press(desk, watch, found.play, mouse)
+            for _ in range(4):
+                await asyncio.sleep(0.25 * WAIT)
+                after = await self._on(look, desk, await self._on(desk.find, ""))
+                if after.pause or not after.play:  # players hide their buttons once they run
+                    return page, "playing"
+            found = after
         return page, "yours"  # it was pressed, and still asks to be played
 
     async def once(self) -> bool:

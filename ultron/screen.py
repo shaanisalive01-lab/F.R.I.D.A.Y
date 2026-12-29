@@ -18,7 +18,7 @@ import threading
 import time
 import zlib
 from concurrent.futures import ThreadPoolExecutor
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from typing import Any
 
 from ultron import linux
@@ -49,6 +49,7 @@ class Item:
     password: bool = False
     focused: bool = False
     enabled: bool = True
+    ref: Any = field(default=None, repr=False, compare=False)  # the thing itself, to press it without the mouse
 
     @property
     def middle(self) -> tuple[int, int]:
@@ -182,10 +183,25 @@ VK = {
 _EXTENDED = {0x2E, 0x24, 0x23, 0x21, 0x22, 0x25, 0x26, 0x27, 0x28}
 
 
+DIRECT = {"button", "link", "checkbox", "tab", "menu item", "option"}
+
+
+def tap(desk: Any, item: Item, double: bool = False, right: bool = False, mouse: bool = False) -> str:
+    """Press something: by asking the app itself, which is instant and leaves your mouse alone, or else with the mouse."""
+    if not (double or right or mouse) and item.kind in DIRECT and item.ref is not None and hasattr(desk, "use"):
+        try:
+            if desk.use(item):
+                return "direct"
+        except Exception as exc:  # the app went away, or doesn't know how
+            log.info("Pressing it directly didn't work: %s", type(exc).__name__)
+    desk.click(item.middle, double, right)
+    return "mouse"
+
+
 class Pointer:
     """Moving the mouse so that you can follow it."""
 
-    def glide(self, x: int, y: int, seconds: float = 0.25) -> None:
+    def glide(self, x: int, y: int, seconds: float = 0.08) -> None:
         """Move the pointer so you can see where it is going."""
         x0, y0 = self.pointer()
         steps = max(1, int(seconds / 0.012))
@@ -482,7 +498,7 @@ class Desktop(Pointer):
                     x, y = (box.left + box.right) // 2, (box.top + box.bottom) // 2
                     if kind and (name or kind in TEXT_KINDS) and box.right > box.left and l <= x <= r and t <= y <= b:
                         found.append(Item(0, kind, name, (box.left, box.top, box.right, box.bottom),
-                                          bool(e.CachedIsPassword), bool(e.CachedHasKeyboardFocus), bool(e.CachedIsEnabled)))
+                                          bool(e.CachedIsPassword), bool(e.CachedHasKeyboardFocus), bool(e.CachedIsEnabled), e))
             if len(found) > 6 or attempt:
                 break
             time.sleep(0.6)  # browsers build this list only once somebody asks for it
@@ -642,6 +658,38 @@ class Desktop(Pointer):
     def move(self, x: int, y: int) -> None:
         self.u.SetCursorPos(x, y)
 
+    def use(self, item: Item) -> bool:
+        """Press it through UI Automation, the way a screen reader does. False when the app offers no such way."""
+        from comtypes.gen import UIAutomationClient as U
+
+        ways = [(10010, "SelectionItem", "Select")] if item.kind == "tab" else [(10000, "Invoke", "Invoke"), (10015, "Toggle", "Toggle"), (10010, "SelectionItem", "Select")]
+        for number, name, verb in ways:
+            raw = item.ref.GetCurrentPattern(number)
+            if not raw:
+                continue
+            act = getattr(raw.QueryInterface(getattr(U, f"IUIAutomation{name}Pattern")), verb)
+            wrong: list[Exception] = []
+
+            def go() -> None:
+                import comtypes
+
+                comtypes.CoInitializeEx(0)
+                try:
+                    act()
+                except Exception as exc:
+                    wrong.append(exc)
+                finally:
+                    comtypes.CoUninitialize()
+
+            # A button that opens a question may only answer once that is closed, so don't wait for it.
+            helper = threading.Thread(target=go, daemon=True, name="press")
+            helper.start()
+            helper.join(1.0)
+            if wrong:
+                raise wrong[0]
+            return True
+        return False
+
     def click(self, at: tuple[int, int], double: bool = False, right: bool = False) -> None:
         self.glide(*at)
         down, up = (0x0008, 0x0010) if right else (0x0002, 0x0004)
@@ -675,10 +723,10 @@ class Desktop(Pointer):
             if line_no:
                 self.press("shift+enter")
             data = line.encode("utf-16-le")
-            for i in range(0, len(data), 2):
-                char = int.from_bytes(data[i:i + 2], "little")
-                self._send([self._key(0, False, char), self._key(0, True, char)])
-                time.sleep(0.004)
+            chars = [int.from_bytes(data[i:i + 2], "little") for i in range(0, len(data), 2)]
+            for start in range(0, len(chars), 24):  # many at a time; more at once and slow apps drop some
+                self._send([k for c in chars[start:start + 24] for k in (self._key(0, False, c), self._key(0, True, c))])
+                time.sleep(0.012)
 
 
 def join_text(chosen: str, seen: str, whole: str, limit: int) -> str:

@@ -136,11 +136,14 @@ def forget(words: str) -> str:
 
 
 @tool(
-    "Set a reminder. Give in_minutes, or at as local 'YYYY-MM-DD HH:MM'.",
-    {"text": "string", "in_minutes": "number?", "at": "string?"},
+    "Set a reminder. Give in_minutes, or at as local 'YYYY-MM-DD HH:MM'. every is hour, day, weekday (Monday to Friday) or week, only when it must repeat.",
+    {"text": "string", "in_minutes": "number?", "at": "string?", "every": "string?"},
     effect=True,
 )
-def set_reminder(text: str, in_minutes: float | None = None, at: str | None = None) -> str:
+def set_reminder(text: str, in_minutes: float | None = None, at: str | None = None, every: str = "") -> str:
+    every = every.strip().lower()
+    if every and every not in store.EVERY:
+        raise ToolError("It can repeat every hour, day, weekday or week.")
     if in_minutes is not None:
         due = time.time() + in_minutes * 60
     elif at:
@@ -150,10 +153,12 @@ def set_reminder(text: str, in_minutes: float | None = None, at: str | None = No
             raise ToolError("I didn't understand that time.") from None
     else:
         raise ToolError("When should I remind you?")
+    if every:
+        due = store.next_time(due, every)
     if due <= time.time():
         raise ToolError("That time has already passed.")
-    _undo_reminder(store.add_reminder(text, due), "the reminder is gone")
-    return f"I'll remind you {spoken_time(due)}: {text}"
+    _undo_reminder(store.add_reminder(text, due, every=every), "the reminder is gone")
+    return f"I'll remind you {f'every {every}, starting ' if every else ''}{spoken_time(due)}: {text}"
 
 
 def _undo_reminder(number: int, what: str) -> None:
@@ -174,7 +179,7 @@ def set_timer(minutes: float, label: str = "Timer") -> str:
 @tool("List upcoming reminders and timers.")
 def list_reminders() -> str:
     rows = store.query("SELECT * FROM reminders WHERE done=0 ORDER BY due")
-    return "; ".join(f"{r['text']} {spoken_time(r['due'])}" for r in rows) or "Nothing coming up."
+    return "; ".join(f"{r['text']} {spoken_time(r['due'])}{f', every ' + r['every'] if r['every'] else ''}" for r in rows) or "Nothing coming up."
 
 
 @tool("Cancel reminders or timers containing these words.", {"words": "string"}, effect=True)

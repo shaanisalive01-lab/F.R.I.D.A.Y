@@ -100,12 +100,48 @@ _SPLIT = r"(?:(?:do|make|open|start|give me|go|get|create|use) )?(?:a |an )?spli
 # "Don't ask me, just ...": what is left is the request. It is obeyed as far as it is safe; see pilot.needs_yes.
 JUST = re.compile(r"\b(?:(?:please )?(?:don'?t|do not|stop|quit|without|no need to|never)(?: keep| even| fucking)? ask(?:ing)?(?: (?:me|for)(?: (?:any ?thing|shit|questions?|again|my (?:input|permission)|permission|every ?time|about it|for (?:my )?(?:input|permission|anything)))*)?|"
                   r"no (?:more )?questions?)\b[,.!]*(?: and| but)?(?: just)?", re.I)
+# "Don't speak, just give it to me in writing": what is left is the request, and the answer is only shown.
+WRITING = re.compile(r"(?:,? ?(?:but|and|so) )?(?:(?:please )?(?:don'?t|do not|without) (?:speak(?:ing)?|talk(?:ing)?|say(?:ing)? (?:it|anything|that)|read(?:ing)? (?:it|that))(?: (?:it|that))?(?: (?:out loud|aloud|out|to me))?|no (?:talking|voice|speaking)|"
+                     r"(?:just |only )?(?:give|show|write|put|send|tell|answer|reply)(?: (?:it|that|this|me|them))*(?: to me)? (?:in (?:writing|text|written form)|as text|on (?:the |your )?(?:dynamic )?island)|"
+                     r"\b(?:in writing|in written form|silently|as text only))\b[,.;:!]*(?: (?:and|but))?", re.I)
+_KEYS_SAID = [
+    (r"(?:go|take me|navigate) back(?: a page| one page)?|(?:previous|last) page", "back"), (r"go forward(?: a page| one page)?", "forward"),
+    (r"(?:reload|refresh)(?: (?:the|this|it)(?: (?:page|tab|site|website))?)?", "reload"), (r"(?:open )?(?:a )?new tab", "new tab"), (r"(?:go to (?:the )?)?next tab|switch tabs?", "next tab"),
+    (r"(?:go to (?:the )?)?(?:previous|last) tab", "previous tab"), (r"(?:re-?open|bring back|restore) (?:the |that |my )?(?:last |closed |last closed )?tab(?: (?:that |which )?(?:i|you) (?:just )?closed)?", "reopen tab"),
+    (r"(?:scroll|go) (?:all the way )?(?:up )?to the (?:very )?top(?: of the page)?", "top"), (r"(?:scroll|go) (?:all the way )?(?:down )?to the (?:very )?(?:bottom|end)(?: of the page)?", "bottom"),
+    (r"scroll(?: (?:the page|it))?(?: down)?(?: a (?:bit|little))?(?: more)?", "scroll down"), (r"scroll(?: (?:the page|it))? up(?: a (?:bit|little))?(?: more)?", "scroll up"),
+    (r"zoom in(?: a (?:bit|little))?|make (?:the )?(?:text|page) (?:bigger|larger)", "zoom in"), (r"zoom out(?: a (?:bit|little))?|make (?:the )?(?:text|page) smaller", "zoom out"),
+    (r"(?:reset|normal) (?:the )?zoom|zoom back to normal", "normal size"), (r"(?:enter |exit |leave |go )?full ?screen(?: mode)?", "full screen"),
+    (r"copy(?: (?:this|that|it|the selection|what i selected))?", "copy"), (r"paste(?: (?:this|that|it))?(?: here)?", "paste"), (r"cut (?:this|that|it)", "cut"),
+    (r"select (?:all|everything)(?: (?:the )?text)?", "select all"), (r"save (?:this|the|my)(?: (?:file|document|page|work))?", "save"), (r"print (?:this|the)(?: (?:page|document|file))?", "print"),
+    (r"undo (?:my |the |that )?typing|press control z", "undo typing"), (r"redo(?: (?:it|that))?", "redo"), (r"press (?:escape|esc)", "escape")]
+_SITE = r"(youtube|google maps|google images|google drive|google scholar|google|wikipedia|amazon|flipkart|maps|images|github|reddit|spotify|netflix|twitter|x|gmail|drive|ebay|pinterest|stack overflow|duckduckgo|bing)"
+
+
+def _translate(text: str, to: str):
+    from ultron.quick import LANGUAGES
+
+    return ("google_translate", {"text": text.strip(" '\""), "to": to.lower()}) if to.lower() in LANGUAGES else None
+
+
 _BROWSER = r"(?:(?:the |my )?(zen|firefox|chrome|edge|brave|opera|vivaldi|arc)(?: browser)?|(?:the |my )?browser)"
 _LEFT, _RIGHT = (rf"(?:to|on|at|in) (?:the |my )?{side}{_ON_SCREEN}" for side in ("left", "(?:right|other(?: side| half)?)"))
 _LEFT2, _RIGHT2 = (rf"(?:to|on|at|in) (?:the |my )?{side}{_ON_SCREEN}" for side in ("(?:left|other(?: side| half)?)", "right"))
 _THEN = rf"(?:,| and|, and)(?: then)?(?: {_PUT})?"
 
 RULES: list[tuple[str, Any]] = [
+    (r"(?:from now on,? )?(?:text only|writing only|silent mode|write(?: to me)? (?:from now on|instead of (?:speaking|talking))|(?:stop|don'?t|no more) (?:speaking|speak|talking|talk)(?: (?:to me|out loud|from now on|any ?more|and (?:just |only )?(?:write|text|type)))+(?:,? (?:and )?(?:just |only )?(?:write|text|type)(?: (?:to )?me)?)?|"
+     r"(?:just |only )(?:write|text)(?: (?:to )?me)?(?: from now on| only)?)(?: mode)?(?: on)?(?: from now on)?", _voice("write")),
+    (r"(?:you can )?(?:speak|talk)(?: to me)? again|(?:turn (?:on )?)?your voice (?:back )?on|(?:turn off|stop|end) (?:silent mode|text only|writing only)|use your voice(?: again)?", _voice("speak")),
+    *((rf"{_LEAD}(?:{said})", (lambda action: lambda m: ("shortcut", {"action": action}))(action)) for said, action in _KEYS_SAID),
+    (rf"{_LEAD}(?:find|search for|look for) (?:the word )?(.{{1,60}}?) (?:on|in) (?:this|the) (?:page|document|tab|file)", lambda m: ("shortcut", {"action": "find", "text": m[1]})),
+    (rf"{_LEAD}(?:search|look up|look for|find)(?: up)?(?: for)? (.{{1,150}}?) (?:on|in|with|using) {_SITE}", lambda m: ("search_site", {"query": m[1], "site": m[2].lower()})),
+    (rf"{_LEAD}(?:search|open|go to) {_SITE} (?:for|and (?:search|look)(?: for| up)?) (.{{1,150}})", lambda m: ("search_site", {"query": m[2], "site": m[1].lower()})),
+    (rf"{_LEAD}google (?!translate|docs|drive|maps|chrome|calendar|images|scholar|is|was|has)(.{{2,150}})", lambda m: ("search_site", {"query": m[1], "site": "google"})),
+    (rf"{_LEAD}play (.{{2,100}}) (?:on|from) (youtube|spotify)", lambda m: ("search_site", {"query": m[1], "site": m[2].lower()})),
+    (rf"{_LEAD}(?:open |go to |use )?google translate(?:,? (?:and|to))? (?:type|write|put|enter|paste|translate) (.{{1,1500}}?)(?: (?:in ?to|to|in) (\w+))?", lambda m: _translate(m[1], m[2] or "english")),
+    (rf"{_LEAD}translate (.{{1,1500}}?) (?:in ?to|to|in) (\w+) (?:on|in|with|using) google(?: translate)?", lambda m: _translate(m[1], m[2])),
+    (rf"{_LEAD}(?:open|go to|start) google translate", lambda m: ("google_translate", {})),
     (_SLEEP, _voice("sleep")),
     (r"(?:please )?(?:wake up|wake|get up|come back|are you (?:there|awake)|you there)(?: now)?|वेक अप|उठो|उठ जाओ|जागो|despierta(?:te)?|r[ée]veille[- ]toi|wach auf|acorda", _voice("wake")),
     (r"(?:show (?:me )?(?:the |my )?desktop|minimi[sz]e (?:everything|all(?: windows)?|all my windows))",
@@ -127,7 +163,7 @@ RULES: list[tuple[str, Any]] = [
      lambda m: ("point_at", {"what": m[1]})),
     (r"(?:where(?:'s| is)|show me|show me where|find|point (?:to|at)|locate) (?:the |this )(.{1,40}? (?:button|link|icon|tab|checkbox|menu))(?: is)?",
      lambda m: ("point_at", {"what": m[1]})),
-    (rf"(?:switch to|bring up|go to the|show me the) {_ANY}(?: window)?", _window("front")),
+    (rf"(?:switch to|bring up|go to the|show me the) (?!(?:the )?(?:dark|light) mode){_ANY}(?: window)?", _window("front")),
     (r"(?:learn|train|remember|set ?up|teach you) my voice|learn (?:how )?i sound", _voice("learn")),
     (r"(?:forget|delete|remove) my voice", _voice("forget")),
     (r"(?:forget|delete|clear) (?:our|this|the|my) (?:chat|chats|conversations?|chat history|history)", _voice("forget_chat")),
@@ -187,11 +223,12 @@ RULES: list[tuple[str, Any]] = [
     (r"forget (?:everything|all)(?: (?:you know )?about me)?", lambda m: ("forget_everything", {})),
     (r"(?:un)?mute", _media("mute")),
     (r"play|pause|resume|(?:play|pause|resume) (?:the )?(?:music|song|video)", _media("play_pause")),
-    (r"(?:next|skip)(?: (?:the )?(?:song|track))?", _media("next")),
-    (r"previous(?: (?:song|track))?", _media("previous")),
+    (r"(?:next|skip)(?: (?:(?:the|this|that) )?(?:song|track|one))?", _media("next")),
+    (r"(?:previous|last)(?: (?:song|track))|previous", _media("previous")),
     (r"(?:open|launch|start) (?:the |my )?([\w.+/ -]{2,40}?) (?:app|application|program)", lambda m: ("open_app", {"name": m[1]})),
     (r"(?:open|launch|start) the ((?:microsoft |windows |ms |app )?store)", lambda m: ("open_app", {"name": m[1]})),
-    (r"(?:open|launch|start) ((?!the\b|my\b|a\b)[\w.+/-]+(?: [\w.+-]+){0,2})", _open),
+    (r"(?:open|launch|start) ((?!the\b|my\b|a\b|.*\b(?:is|are|was|were|if|when|because|should|to|mode)\b)[\w.+/-]+(?: [\w.+-]+){0,2})", _open),
+    (r"(?:close|quit|exit|kill|shut)(?: down)? (?:the |my )?((?!all\b|every|tabs?\b|computer|laptop|pc\b|door|garage|eyes|deal|blinds?|curtains?|strategy|friends?|relationships?)[\w.+-]+(?: (?!tabs?\b)[\w.+-]+)?)(?: app| window| program)?", lambda m: ("close_app", {"app": m[1]})),
 ]
 _RULES = [(re.compile(p, re.I), act) for p, act in RULES]
 
@@ -207,11 +244,39 @@ def _digits(text: str) -> str:
                                      10 * _TENS[m[1].lower()] + (_SMALL.index(m[2].lower()) if m[2] else 0)), text)
 
 
+# What people put around a request without meaning anything by it.
+_WORDS = r"bro|bruh|dude|man|mate|buddy|yo|hey|hi|ok|okay|well|so|um+|uh+|like|please|pls|plz|just|now|then|and|also|quickly|real quick|right now|for me|for a (?:sec|second|minute)|thanks|thank you|already|ultron"
+_BEFORE = re.compile(rf"^(?:(?:{_WORDS}|(?:can|could|would|will) (?:you|u)|(?:i (?:want|need) (?:you|u) to|i'?d like (?:you|u) to)|go ahead and|try to|help me)\b[\s,.!]*)+", re.I)
+_AFTER = re.compile(rf"(?:[\s,]+(?:{_WORDS}|or something|if you can|will (?:you|u)|would (?:you|u)|man|instead))+[\s,.!?]*$", re.I)
+_SWEAR = re.compile(r"\b(?:f+u+c+k+(?:ing|in)?|fckin?g?|goddamn|god ?damn|damn|bloody|freaking|frickin[g']?|stupid|shitty|goddam)\s+", re.I)
+_SHORT_FORMS = [(re.compile(r"\b(what|how|where|who|when|let)s\b", re.I), r"\1's"), (re.compile(r"\bdont\b", re.I), "don't"), (re.compile(r"\bu\b", re.I), "you"), (re.compile(r"\bur\b", re.I), "your"),
+                (re.compile(r"\bim\b", re.I), "I'm"), (re.compile(r"\bwanna\b", re.I), "want to"), (re.compile(r"\bgonna\b", re.I), "going to"), (re.compile(r"\bthru\b", re.I), "through")]
+
+
+def plain(text: str) -> str:
+    """The request itself: without "bro", "for me", swearing and the like."""
+    out = _SWEAR.sub("", text)
+    for short, full in _SHORT_FORMS:
+        out = short.sub(full, out)
+    out = _AFTER.sub("", _BEFORE.sub("", out.strip())).strip(" ,.!?")
+    return out or text
+
+
+VERBATIM = {"type_here", "google_translate"}  # "type this: hey bro" keeps its words
+
+
 def match(said: str) -> str | tuple[str, dict[str, Any]] | None:
     """A finished answer, a (tool, args) call, or None to let the model handle it."""
     text = _POLITE.sub("", said.strip())
     if JUST.search(text) and (rest := _POLITE.sub("", JUST.sub("", text).strip(" ,.!"))):
         text = rest
+    found, bare = _match(text), plain(text)
+    if bare != text and not (isinstance(found, tuple) and found[0] in VERBATIM) and (better := _match(bare)) is not None:
+        return better
+    return found
+
+
+def _match(text: str) -> str | tuple[str, dict[str, Any]] | None:
     if "timer" in text.lower():
         text = _digits(text)
     if saved := _routine(text):
@@ -260,7 +325,7 @@ _LOOK = re.compile(
     r"(?:read|look at|go through|explain|describe|summari[sz]e|sum up|shorten|simplify|translate|give me (?:a|the) (?:short |quick )?summary of) "
     r"(?:my (?:screen|window|page|tab)|(?:this|that|the|these)(?: \w+){0,2} (?:paragraphs?|text|passage|article|section|chapter|essay|story|post|thread|e?mail|message|slides?|pdf|document|tab|page|web ?page|screen|window)|this|what(?:'s| is))"
     r"(?: (?:that(?:'s| is) )?(?:open )?(?:on|in|from) (?:my|the|this) (?:screen|window|page|tab|browser))?"
-    r"(?:,? (?:and|then|and then) (?:\w+ ){0,4}(?:sum|summari[sz]e|summary|explain|shorten|simplify|tell|translate|say|give)\b.{0,60})?(?: (?:to|for) me)?|"
+    r"(?:,? (?:and|then|and then) (?:\w+ ){0,4}(?:sum|summari[sz]e|summary|explain|shorten|simplify|tell|translate|say|give)\b.{0,60})?(?: (?:to|for) me)?(?: (?:out loud|aloud|out))?|"
     r"(?:sum|summari[sz]e) (?:this|that|it) up(?: for me)?", re.I)
 _CHANGE = re.compile(r"^(?:add|create|put|make|book|schedule|cancel|move|send|write|reply|set|delete|open)\b", re.I)
 
@@ -268,7 +333,7 @@ _CHANGE = re.compile(r"^(?:add|create|put|make|book|schedule|cancel|move|send|wr
 def lookup(said: str) -> tuple[str, dict[str, Any]] | None:
     """A question that needs live facts: fetch them before asking the model, so it can't
     guess. Anything that sounds personal is never put into a web search."""
-    text = _POLITE.sub("", said.strip())
+    text = plain(_POLITE.sub("", said.strip()))
     if _LOOK.fullmatch(text):
         return "look_at_screen", {}
     if not _CHANGE.match(text):
