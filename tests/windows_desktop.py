@@ -113,7 +113,12 @@ def holding(desk) -> None:
     for _ in range(100):
         desk.other_keys("right ctrl")
     print(f"  looking at every key: {10 * (time.perf_counter() - began):.2f} ms")
-    assert dictate.put("Dictated text. ") == ""
+    assert "don't touch" in dictate.put("Dictated text. ") and "Dictated" not in log(), "this form runs in PowerShell, and that is a terminal"
+    dictate.pilot.OFF_LIMITS.discard("powershell")  # now it stands for any other app
+    try:
+        assert dictate.put("Dictated text. ") == ""
+    finally:
+        dictate.pilot.OFF_LIMITS.add("powershell")
     until(lambda: "Dictated text." in log())
 
 
