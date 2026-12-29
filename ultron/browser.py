@@ -115,6 +115,7 @@ class Browser:
         self.inside: dict[str, list[str]] = {}  # a page -> the frames of other sites in it
         self.asked: dict[str, str] = {}  # a page -> what its last question box said
         self.tabs: dict[str, Tab] = {}
+        self.loading: set[str] = set()  # pages on their way, where a task works
         self.files: dict[str, dict[str, Any]] = {}
         self.fetching = 0  # how many tasks may download now
         self.gone = False
@@ -176,6 +177,10 @@ class Browser:
         elif what == "Page.javascriptDialogOpening":  # a question box stops the page: say no, or OK when that is all there is
             self.asked[session] = f"{p.get('type')}: {p.get('message', '')[:200]}"
             self.ask("Page.handleJavaScriptDialog", {"accept": p.get("type") in ("alert", "beforeunload")}, session)
+        elif what == "Page.frameStartedLoading":
+            self.loading.add(p["frameId"])  # the page itself has the number of its tab
+        elif what in ("Page.frameStoppedLoading", "Page.frameDetached"):
+            self.loading.discard(p["frameId"])
         elif what == "Browser.downloadWillBegin":
             self.files[p["guid"]] = {"name": p.get("suggestedFilename") or "download", "state": "inProgress", "url": p.get("url", "")}
         elif what == "Browser.downloadProgress" and p["guid"] in self.files:
@@ -289,6 +294,7 @@ class Tab:
     def answers_questions(self, on: bool) -> None:
         """While a task works here, "Are you sure?" boxes are answered with no. In your own hands they stay on the screen."""
         self.browser.send("Page.enable" if on else "Page.disable", session=self.session)
+        self.browser.loading.discard(self.target)
 
     def worlds(self) -> list[tuple[str, int]]:
         """The page and the frames in it, each with a place for our own script."""
@@ -350,7 +356,7 @@ class Tab:
         while time.monotonic() < until:
             try:
                 state = self.run("document.readyState")
-                if state == "complete" or (state == "interactive" and until - time.monotonic() < seconds - 4):
+                if (state == "complete" and self.target not in self.browser.loading) or (state == "interactive" and until - time.monotonic() < seconds - 4):
                     if self.address == address and not (self.blank and address in ("", "about:blank")):
                         self.blank = False
                         return

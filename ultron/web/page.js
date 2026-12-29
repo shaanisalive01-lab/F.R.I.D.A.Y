@@ -76,9 +76,9 @@
       }
       return 'ok';
     },
-    // Real keys only reach a page that is visible. In a tab behind another one, Enter does here what it would do there.
+    // Real keys only surely reach the page you are in yourself. Everywhere else, Enter does here what it would do there.
     enter() {
-      if (document.visibilityState === 'visible') return 'key';
+      if (document.visibilityState === 'visible' && document.hasFocus()) return 'key';
       let e = document.activeElement;
       while (e?.shadowRoot?.activeElement) e = e.shadowRoot.activeElement;
       const key = (t) => (e || document.body).dispatchEvent(new KeyboardEvent(t, { key: 'Enter', code: 'Enter', keyCode: 13, which: 13, bubbles: true, cancelable: true, composed: true }));

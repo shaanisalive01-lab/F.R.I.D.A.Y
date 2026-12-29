@@ -3,7 +3,7 @@
 import sys
 
 import objc
-from AppKit import NSApp, NSApplication, NSBackingStoreBuffered, NSButton, NSMakeRect, NSObject, NSSecureTextField, NSTextField, NSWindow
+from AppKit import NSApp, NSApplication, NSBackingStoreBuffered, NSButton, NSMakeRect, NSMenu, NSObject, NSSecureTextField, NSTextField, NSWindow
 
 out = open(sys.argv[1], "a", buffering=1, encoding="utf-8")
 
@@ -34,6 +34,11 @@ for n, name in enumerate(("Export", "Delete everything")):
     b = NSButton.buttonWithTitle_target_action_(name, hands, objc.selector(hands.pressed_, signature=b"v@:@"))
     b.setFrame_(NSMakeRect(20 + 170 * n, 100, 160, 32))
     view.addSubview_(b)
+bar, edit = NSMenu.alloc().init(), NSMenu.alloc().initWithTitle_("Edit")  # without this menu a Mac program knows no Command A
+edit.addItemWithTitle_action_keyEquivalent_("Select All", "selectAll:", "a")
+for title, menu in (("Test", NSMenu.alloc().init()), ("Edit", edit)):
+    bar.addItemWithTitle_action_keyEquivalent_(title, None, "").setSubmenu_(menu)
+app.setMainMenu_(bar)
 win.makeKeyAndOrderFront_(None)
 NSApp.activateIgnoringOtherApps_(True)
 app.run()

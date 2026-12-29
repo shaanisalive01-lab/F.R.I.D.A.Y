@@ -1079,13 +1079,13 @@ def test_the_wake_model_is_trusted_over_the_spelling():
 
 def test_pressing_the_key_needs_no_name_and_no_voice_match():
     for known, who in ((False, ME), (True, OTHER)):
-        asked, _, ears = listen(FakeEngine("tell me a story", who=who), known=known, seconds=0)
+        asked, _, ears = listen(FakeEngine("Tell me a story.", who=who), known=known, seconds=0)
         ears.listen()
         feed = lambda level, n: [ears.feed(np.full(voice.BLOCK, level, np.float32)) for _ in range(n)]  # noqa: B023,E731
         feed(0, 20)  # takes a moment to begin
         assert asked == [] and ears.take is not None
         feed(0.1, 15), feed(0, 14)
-        assert asked == [("tell me a story", None)]
+        assert asked == [("Tell me a story.", None)]
 
 
 def test_a_stuck_speaker_does_not_leave_it_deaf():

@@ -2,6 +2,7 @@
 
 import http.server
 import threading
+import time
 from pathlib import Path
 from urllib.parse import parse_qs, urlsplit
 
@@ -39,6 +40,8 @@ class Site:
                 site.seen.append(self.path)
                 known = "known=1" in self.headers.get("Cookie", "")
                 page = url.path.strip("/")
+                if page == "found" and "slow" in url.query:
+                    time.sleep(1)
                 if page.endswith(".webm"):
                     return self.reply((HERE / page).read_bytes(), "video/webm")
                 if page in ("notes.pdf", "setup.exe"):

@@ -219,6 +219,13 @@ def test_a_task_searches_and_answers(monkeypatch, site):
 
 
 @real
+def test_a_slow_site_is_waited_for(monkeypatch, site):
+    _, sent, _ = surf(monkeypatch, site, "find the book", do(call("open_page", address=f"{site.url}/search")),
+                      do(call("type_text", text="slow cells", id=1), call("press_keys", keys="enter")), do(call("finish", success=True, summary="Found.")))
+    assert "shelf 12" in sent[2][1]["content"]  # not the page from before
+
+
+@real
 def test_sending_a_form_waits_for_your_click(monkeypatch, site):
     steps = [do(call("open_page", address=f"{site.url}/form")), do(call("type_text", text="Asha", id=1), call("click", id=4)), do(call("finish", success=True, summary="You're in."))]
 
