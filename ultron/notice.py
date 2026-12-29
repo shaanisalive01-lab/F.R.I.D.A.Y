@@ -128,10 +128,11 @@ async def watch(brain: Any, allowed: Callable[[], bool]) -> None:
 
 
 async def once(brain: Any, said: Said, last: float) -> float:
-    from ultron import status
+    from ultron import fitness, habits, status
 
     now = datetime.now().astimezone()
-    for look in (lambda: meeting(now, said), lambda: battery(now), lambda: status.strain(now), lambda: usual(now)):
+    for look in (lambda: meeting(now, said), lambda: battery(now), lambda: status.strain(now), lambda: usual(now),
+                 lambda: fitness.remind(now), lambda: habits.around_now(now), lambda: habits.together(now)):
         try:
             idea = await asyncio.to_thread(look)
         except Exception as exc:  # e.g. no internet for the calendar: the others still count

@@ -335,7 +335,8 @@ async function refreshMenu(changes) {
       : [{ label: s ? 'Voice is off' : 'Not connected', enabled: false }]),
     ...(s ? moreMenu(s, change) : []),
     ...(s?.screen_available
-      ? [{ label: 'Let Ultron use my screen', type: 'checkbox', checked: s.screen, click: change({ screen: !s.screen }) }]
+      ? [{ label: 'Let Ultron use my screen', type: 'checkbox', checked: s.screen, click: change({ screen: !s.screen }) },
+          { label: 'Full control: longer tasks, fewer questions', type: 'checkbox', checked: s.free, enabled: s.screen, click: change({ free: !s.free }) }]
       : []),
     ...(s?.calls_available
       ? [{ label: 'Help with my calls', type: 'checkbox', checked: s.calls, click: change({ calls: !s.calls }) }]

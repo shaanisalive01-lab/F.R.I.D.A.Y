@@ -16,6 +16,7 @@ Say "Ultron", ask, and it answers. It takes after JARVIS and FRIDAY: it briefs y
 | "Tell me when the download is done" | Keeps watch, and tells you |
 | "Where is the export button on my screen?" | Moves the mouse there and circles it (Windows, Linux with X11) |
 | "Summarize this page" | Reads the window in front of you (Windows and Linux) |
+| "Split screen with Zen and Claude" | Half the screen each, and opens them if they are closed (Windows, Linux with X11) |
 | "Study mode" | Sets up your apps, sound and timer in one go, once you've [made the mode](#modes) |
 | "Learn my voice" | From then on it answers only you |
 
@@ -60,11 +61,15 @@ Say "Ultron", ask, and it answers. It takes after JARVIS and FRIDAY: it briefs y
 
 ### Your screen (Windows and Linux)
 
-- **Windows.** "Move Chrome to the left", "put Word and Chrome side by side", "minimize everything".
+- **Windows.** "Move Chrome to the left", "split screen with Zen and Claude", "minimize everything". An app that isn't open is opened first.
 - **Pointing and clicking.** "Click Export" and "where is the export button on my screen?" need no AI when the name is clear. "This" means what your mouse is on,
   so "what does this button do?" works too.
 - **Whole tasks.** "Drag the invoice into the Work folder." It does one step at a time, shows the step and the time, and looks again before going on.
   **Press Esc twice, say "stop", or grab the mouse to take over.**
+- **Full control.** "You have full control", or the tray: tasks go on for up to 60 steps instead of 12, and buttons like Accept, Agree and Run no longer ask. Sending, paying,
+  deleting and installing still ask, and passwords, banking and terminals stay off limits.
+- **Videos in many tabs.** "Play the videos in all my 52 tabs" presses play in each one, about 2 seconds per tab, without any AI. While you are away from the mouse it goes round again and
+  presses Next where a video is over. It only presses play and next: quizzes are yours, and it tells you which tabs need you. Taking the mouse pauses it; Esc twice stops it.
 - **Reading.** "Explain this error", "draft a reply to this message", "sum this up": it reads the window in front, or just what you selected. Scans and apps like Google Docs
   are read by text recognition on your computer. To see what a picture or video shows, it asks before taking a picture of that one window; that needs a Gemini (free),
   OpenAI or Claude key, or an Ollama model that can see.
@@ -89,12 +94,29 @@ Say "Ultron", ask, and it answers. It takes after JARVIS and FRIDAY: it briefs y
 - **The exam.** **Check** in the tray's window asks your AI about 150 things people say and shows how many it gets right, without doing any of them. With several keys it compares them,
   so you can put the best free one first.
 
+### Working by itself
+
+- **Background jobs.** "Look into which laptop is best for students" searches and reads while you do something else, then tells you. The island shows how far a job is, with a Stop button.
+  "How is it going?" and "stop the job" work too. Jobs end when Ultron closes.
+- **Your habits.** It notices what you ask it for at the same time of day, and what you always do together, and offers to do it or to make it one phrase.
+
+### Food and training
+
+- **Food.** "I had two dosas" logs it with estimated calories and shows today's gauge. "My target is 2,200 calories and 120 grams of protein" sets your goal.
+- **Training.** "Bench press, three sets of eight at 60 kilos" lights up the muscles you trained this week, and it notices your heaviest lift. "Monday is chest day with bench and dips" saves your routine.
+- Both are in the briefing, and in the evening it reminds you if you forgot to log. The log stays on your computer.
+
+### Your home
+
+- **Smart home** through [Home Assistant](https://www.home-assistant.io) (free). "Turn off the kitchen lights", "set the heating to 21". Locks, doors and garages wait for your click.
+  Make a long-lived access token in your Home Assistant profile, then add `HOME_ASSISTANT_URL=http://homeassistant.local:8123` and `HOME_ASSISTANT_TOKEN=` to the settings file and restart.
+
 ### You stay in charge
 
 - **Risky actions need a click.** Sending, calling, deleting, closing an app and pressing buttons like "Pay" wait for a click on the island. A spoken yes isn't enough,
   because a voice can be misheard or imitated.
 - **Honest replies.** If the AI claims it did something no tool did, you never hear the claim: it has to do it or admit it couldn't. Weather and news are looked up, not guessed.
-- **Backup AI.** Save keys for several providers and choose their order in the **AI** tab. If one is busy, broken or too slow, the next one takes over, and an action that
+- **Backup AI.** Save keys for several providers and choose their order in the **AI** tab. If one is busy, broken or silent for 4 seconds, the next is asked too and the quickest answers. An action that
   already ran is never run again.
 - **More ways in:** your own [Telegram bot](#your-phone) on your phone, and [connected apps](#connected-apps) such as Notion and Linear.
 
@@ -313,6 +335,7 @@ Settings for `~/.ultron/.env`, all optional. The tray menu wins over these for m
 | `ULTRON_VOICE=michael` | `michael`, `george` (British) or `heart`. In other languages `atlas` or `maya` |
 | `ULTRON_FX=1` | Adds a metallic edge; `2` is heavy. No voice has one unless you set this |
 | `ULTRON_SPEED=1.0` | How fast it talks |
+| `ULTRON_THINK=1` | Let the AI think before it answers: slower, sometimes smarter |
 
 ## If links open in a small window in Zen
 
@@ -349,6 +372,10 @@ set `ULTRON_PILOT_MODEL` to use a stronger one just for this.
 | `ultron/screen.py` | Windows: moving windows, reading controls, mouse and keyboard |
 | `ultron/linux.py` | The same on Linux, and its music and clipboard |
 | `ultron/pilot.py` | Using apps step by step, and the rules for what needs your yes |
+| `ultron/jobs.py`, `ultron/tabs.py` | Background jobs, and playing the videos in every tab |
+| `ultron/habits.py` | What you usually do, and when |
+| `ultron/fitness.py` | Food and training |
+| `ultron/house.py` | The smart home |
 | `ultron/look.py` | Questions about the screen, and the clipboard |
 | `ultron/routines.py` | Modes: one phrase, several steps |
 | `ultron/memory.py` | What it knows about you, and what it may pick up |

@@ -23,16 +23,17 @@ from uuid import uuid4
 from weakref import WeakSet
 
 from ultron import (  # noqa: F401  (importing them registers their tools)
-    abilities, apps, booking, calls, day, files, ideas, instant, languages, lessons, llm, look, lookout, memory, people, pilot, playing, recall, routines,
-    settings, spoken, status, store, undo)
+    abilities, apps, booking, calls, day, files, fitness, habits, house, ideas, instant, jobs, languages, lessons, llm, look, lookout, memory, people, pilot, playing, recall, routines,
+    settings, spoken, status, store, tabs, undo)
 from ultron.safety import redact
 from ultron.tools import PROBLEMS, TOOLS, ToolError
 
 log = logging.getLogger(__name__)
 
 ROUNDS = 6
-NEEDS_SCREEN = {"control_screen", "arrange_window", "look_at_screen", "look_at_picture", "point_at"}  # not every system has eyes and hands yet
+NEEDS_SCREEN = {"control_screen", "arrange_window", "look_at_screen", "look_at_picture", "point_at", "play_tabs", "full_control", "less_control"}  # not every system has eyes and hands yet
 CARD_SECONDS = 120
+HANDS_ON = {"control_screen", "arrange_window", "point_at", "open_app", "open_website", "close_app", "book_table", "run_routine", "look_at_screen"}
 YES = re.compile(r"\W*((ultron|yes|yeah|yep|sure|ok|okay|go ahead|do it|send( it| that)?|open it|please( do)?|and|haan)\W*)+", re.I)
 NO = re.compile(r"\W*(no|nope|cancel|stop|don'?t|not now|no thanks|never ?mind|nahi)\W*", re.I)
 
@@ -326,6 +327,8 @@ class Brain:
             self._did.append((name, args))
             if TOOLS[name].effect and name != "undo_last" and undo.last() is newest:
                 undo.cannot(name)
+        if self._worked and name in fitness.PANELS and not self.blocked:
+            await self.emit(await asyncio.to_thread(fitness.PANELS[name]))
         if name in ("undo_last", "set_timer", "set_reminder", "cancel_reminder", "run_routine"):
             await self.emit(timers())
         return result
@@ -348,7 +351,7 @@ class Brain:
             await self._show(Card("confirm", "control_screen", {"task": job.task},
                                   {"title": f"{out.text}?", "body": body, "action": "Do it"}, job=job, step=out.step))
             return "Paused: the next step is shown to the user and waits for their yes."
-        if out.kind == "failed" and job.looks >= pilot.LOOKS:
+        if out.kind == "failed" and job.looks >= pilot.looks():
             self._paused = job
         elif job.booking and out.kind == "done":
             await self._booked(job.booking)
@@ -417,6 +420,8 @@ class Brain:
             return f"There is no tool called {name}.", False
         if name in self.blocked:
             return "That only works when you're at the computer.", False
+        if name in HANDS_ON:
+            await jobs.step_aside()  # a job that is using the mouse makes room, and goes on later
         try:
             args = tool.check(args)
             if name == "control_screen" and not settings.load()["screen"]:
@@ -664,6 +669,8 @@ class Brain:
             return "" if calls.line and calls.line.hang_up() else "I'm not on a call."
         if self.blocked and action not in ("hush", "cancel"):
             return "That only works when you're at the computer."
+        if action == "hush":
+            await jobs.step_aside(end=True)
         if action in ("ideas", "no_ideas"):
             settings.save({"ideas": action == "ideas"})
             return ideas.ON if action == "ideas" else "Okay. I'll keep my ideas to myself."

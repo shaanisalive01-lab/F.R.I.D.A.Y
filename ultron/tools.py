@@ -363,15 +363,54 @@ def set_theme(look: str) -> str:
 
 @tool(
     "Move, resize, minimize or bring up a window. place: left, right, top, bottom, a corner like 'top left', center, "
-    "left third, middle third, right third, maximize, minimize, restore, front, other screen, or side by side (needs other_app). "
+    "left third, middle third, right third, maximize, minimize, restore, front, other screen, or side by side, also for 'split screen' (app goes left, other_app right; they are opened if needed). "
     "app is empty for the window in front, or 'everything' to minimize all.",
     {"place": "string", "app": "string?", "other_app": "string?"}, effect=True,
 )
 def arrange_window(place: str, app: str = "", other_app: str = "") -> str:
+    if place.strip().lower() == "side by side":
+        return _side_by_side(app, other_app)
     return screen.THREAD.submit(_arrange, place.strip().lower(), app, other_app).result()
 
 
-def _arrange(place: str, app: str, other_app: str) -> str:
+def _side_by_side(app: str, other_app: str) -> str:
+    """Two windows, half the screen each. One that isn't open yet is opened first."""
+    from ultron import undo
+
+    names, until = [app, other_app], 0.0
+    while True:
+        desk = screen.THREAD.submit(screen.desktop).result()
+        found = screen.THREAD.submit(screen.two, desk, *names).result()
+        if all(found):
+            break
+        if not until:
+            until = time.monotonic() + 15
+            for i, (name, win) in enumerate(zip(names, found)):
+                if win:
+                    continue
+                if not name:
+                    raise ToolError("There's no second window open to put beside it.")
+                try:
+                    opened = system.open_app(name)
+                except system.CantDo as exc:
+                    raise ToolError(f"{exc} If it's a tab in your browser, drag the tab out into its own window first.") from None
+                names[i] = opened.removeprefix("Opening ").rstrip(".") if opened.startswith("Opening ") else name
+        elif time.monotonic() > until:
+            raise ToolError(f"I opened {names[0 if not found[0] else 1]}, but its window didn't show up in time. Ask me again in a moment.")
+        time.sleep(0.4)
+    win, other = found
+
+    def work() -> list[tuple[Any, Any]]:
+        were = [(w, _where(desk, w)) for w in (other, win)]
+        desk.pair(win, other)
+        return were
+
+    were = screen.THREAD.submit(work).result()
+    undo.can("the windows are back", lambda: screen.THREAD.submit(lambda: [desk._put(w.hwnd, r) for w, r in were if r]).result())
+    return "Side by side."
+
+
+def _arrange(place: str, app: str, _other: str) -> str:
     from ultron import undo
 
     desk = screen.desktop()
@@ -385,15 +424,6 @@ def _arrange(place: str, app: str, other_app: str) -> str:
         back(*(lambda w=w: desk.place(w, "restore") for w in shown))
         return "Everything's minimized."
     win = desk.find(app)
-    if place == "side by side":
-        other = desk.find(other_app)
-        if other.hwnd == win.hwnd:
-            raise ToolError("That's the same window twice.")
-        were = [(w, _where(desk, w)) for w in (other, win)]
-        desk.place(other, "right")
-        desk.place(win, "left")
-        back(*(lambda w=w, r=r: desk._put(w.hwnd, r) for w, r in were if r))
-        return "Side by side."
     if place not in screen.PLACES and place not in screen.STATES:
         raise ToolError(f"I don't know how to put a window {place}.")
     was = _where(desk, win)

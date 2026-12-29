@@ -467,6 +467,11 @@ class X11(Eyes):
             self._put(h, spot(self._screens()[self._screen_of(h)], where))
         self.focus(win)
 
+    def pair(self, left: Any, right: Any) -> None:
+        from ultron.screen import share
+
+        share(self, self._screens()[self._screen_of(left.hwnd)], left, right)
+
     def minimize_all(self) -> None:
         for w in self.windows():
             self.place(w, "minimize")
@@ -547,6 +552,15 @@ class X11(Eyes):
         with self.look:
             code = self.eye.keysym_to_keycode(self.XK.XK_Escape)
             return bool(self.eye.query_keymap()[code // 8] >> code % 8 & 1)
+
+    def idle(self) -> float:
+        """Seconds since you last touched the mouse or keyboard."""
+        from Xlib.ext import screensaver  # noqa: F401  (adds the question below)
+
+        try:
+            return self.d.screen().root.screensaver_query_info().idle / 1000
+        except Exception:  # not every X server keeps count
+            return 0.0
 
     def pointer(self) -> tuple[int, int]:
         with self.look:
@@ -774,7 +788,7 @@ class Wayland(Eyes):
     def _no(self, *_a: Any, **_k: Any) -> None:
         raise CantDo("Your desktop (Wayland) doesn't let me use the mouse and keyboard, only press buttons and fill in boxes.")
 
-    press = drag = scroll = _no
+    press = drag = scroll = pair = _no
 
 
 def shrink(width: int, height: int, bgra: bytes, widest: int, grow: bool = False) -> bytes:

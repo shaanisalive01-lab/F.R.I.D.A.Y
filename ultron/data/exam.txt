@@ -73,6 +73,8 @@ set_theme look~dark | my eyes hurt, make everything dark
 set_theme look~light | it's morning, go back to the bright look
 arrange_window place~left app~word | I want Word on the left half
 arrange_window place~side | show me Chrome and Notion next to each other
+arrange_window place~side | split screen with Zen and Claude
+arrange_window place~side | I want to see Word and Chrome at the same time, half each
 arrange_window place~maximize | make this window as big as it goes
 arrange_window place~minimize | hide all these windows
 arrange_window place~other | throw this over to my second monitor
@@ -156,6 +158,19 @@ web_search query~train/strike | are the trains on strike tomorrow
 - | what do you think about pineapple on pizza
 - | how many metres are in a mile
 - | quiz me on the planets
+
+## working by itself
+play_tabs | go through my browser tabs and start each lecture video
+play_tabs tabs~40 | I have 40 tabs open, press play on the video in every one
+look_into what~headphones/earbuds | do some digging on good headphones under 5000 rupees while I finish this essay
+list_jobs | how's that background thing coming along
+log_food what~dosa | just finished two masala dosas
+log_food what~coffee calories~90 | put down a coffee with milk, 90 calories
+food_today | am I still under my calories
+log_workout exercise~deadlift weight~80 | five sets of deadlifts at 80 kilos done
+workouts | have I been skipping any muscles lately
+smart_home device~kitchen action~off | kill the lights in the kitchen
+smart_lock action~lock | make sure the front door is locked, lock it if not
 
 ## going on
 set_reminder text~rahul/call/ring | [earlier: what's Rahul's number / It's +91 98765 43210.] okay remind me to ring him at 6

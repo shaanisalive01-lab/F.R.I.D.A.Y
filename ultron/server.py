@@ -17,7 +17,7 @@ from typing import Any
 from fastapi import FastAPI, HTTPException, Request, WebSocket, WebSocketDisconnect
 from fastapi.responses import FileResponse
 
-from ultron import abilities, apps, calls, checks, config, day, exam, files, ideas, languages, lessons, llm, lookout, meaning, memory, models, notice, playing, recall, report, routines, screen, settings, store, system, telegram
+from ultron import abilities, apps, calls, checks, config, day, exam, files, ideas, jobs as background, languages, lessons, llm, lookout, meaning, memory, models, notice, playing, recall, report, routines, screen, settings, store, system, telegram
 from ultron.brain import Brain, timers
 from ultron.tools import PROBLEMS, ToolError
 
@@ -93,6 +93,7 @@ def create_app(voice: bool = False, voice_problem: str = "") -> FastAPI:
     async def life(_app: FastAPI):
         jobs = [asyncio.create_task(_watch_reminders(hub))]
         helping = lambda: settings.load()["calls"]  # noqa: E731
+        background.brain, background.loop = brain, asyncio.get_running_loop()
         apps.apps = apps.Apps()
         jobs.append(asyncio.create_task(apps.apps.run()))
         jobs.append(asyncio.create_task(notice.watch(
@@ -128,6 +129,10 @@ def create_app(voice: bool = False, voice_problem: str = "") -> FastAPI:
         if ears:
             ears.stop()
         telegram.link = None
+        for b in list(background.running):
+            if b.task:
+                b.task.cancel()
+        background.brain = background.loop = None
         for job in jobs:
             job.cancel()
             with contextlib.suppress(asyncio.CancelledError):
@@ -335,6 +340,8 @@ def create_app(voice: bool = False, voice_problem: str = "") -> FastAPI:
                 await sock.send_json(hub.asleep)
             if hub.song:
                 await sock.send_json(hub.song)
+            if background.running:
+                await sock.send_json(background.event())
             while True:
                 msg = await sock.receive_json()
                 kind = msg.get("type") if isinstance(msg, dict) else None
@@ -351,6 +358,9 @@ def create_app(voice: bool = False, voice_problem: str = "") -> FastAPI:
                 elif kind == "stop_timer" and isinstance(msg.get("id"), int):
                     store.run("UPDATE reminders SET done=1 WHERE id=? AND kind='timer'", msg["id"])
                     job = hub.emit(timers())
+                elif kind == "stop_job":
+                    background.stop(background.running[-1:])
+                    continue
                 elif kind == "hangup":
                     if calls.line:
                         calls.line.hang_up()

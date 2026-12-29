@@ -18,19 +18,24 @@ from collections.abc import Awaitable, Callable
 from dataclasses import dataclass, field
 from typing import Any
 
-from ultron import llm, look, screen, system
+from ultron import llm, look, screen, settings, system
 from ultron.safety import redact
 from ultron.screen import PLACES, STATES, TEXT_KINDS, Item, Stopped, Watch, Window
 from ultron.system import CantDo
+from ultron.tools import tool
 
 log = logging.getLogger(__name__)
 LOOKS = 12  # how many times it may look before giving up
-PAUSE = 0.6  # seconds for the screen to catch up after a step
+FREE_LOOKS = 60  # the same with full control
+PAUSE = 0.4  # seconds for the screen to catch up after a step
+HANDS = asyncio.Lock()  # one at a time has the mouse and keyboard
 
 RISKY = re.compile(
     r"\b(send|post|publish|submit|reply|tweet|share|buy|pay|purchase|order|checkout|check out|subscribe|donate|book|reserve|"
     r"confirm|delete|remove|erase|discard|empty|format|reset|uninstall|install|run|accept|agree|allow|grant|approve|transfer|"
     r"withdraw|sign out|log ?out|shut ?down|restart|deactivate|unsubscribe|block|report|don['’]?t save|yes)\b", re.I)
+# With full control these no longer ask. What sends, pays, deletes or installs always does, and so does a plain "yes" or "confirm": it may be to any of those.
+EASY = re.compile(r"\b(accept|agree|run|sign out|log ?out|unsubscribe)\b", re.I)
 OUTBOUND = re.compile(r"\b(send|post|publish|submit|reply|tweet|comment|pay|buy|place order|book|confirm)\b", re.I)
 CHAT = re.compile(r"message|comment|reply|chat|compose|caption|write", re.I)
 SEARCH = re.compile(r"search|address|find|filter|url|go to|look up", re.I)
@@ -179,7 +184,13 @@ def risky(item: Item) -> bool:
     name = item.name
     if item.kind == screen.SEEN:  # reading from a picture mixes these up, and "5end" sends too
         name += " " + name.translate(str.maketrans("01|5$", "ollss"))
+    if settings.load()["free"]:
+        name = EASY.sub("", name)
     return bool(RISKY.search(name))
+
+
+def looks() -> int:
+    return FREE_LOOKS if settings.load()["free"] else LOOKS
 
 
 def needs_yes(step: Step, items: list[Item], focus: Item | None, booking: bool = False) -> bool:
@@ -222,6 +233,10 @@ class Pilot:
         await self.emit({"type": "driving", "text": text, "step": len(job.done) + 1, "esc": self.esc})
 
     async def run(self, job: Job, approved: Step | None = None) -> Outcome:
+        async with HANDS:
+            return await self._run(job, approved)
+
+    async def _run(self, job: Job, approved: Step | None) -> Outcome:
         try:
             desk = await self._on(screen.desktop)
             self.esc = getattr(desk, "ESC", True)
@@ -246,7 +261,7 @@ class Pilot:
             if job.only:
                 return Outcome("done", f'I clicked "{approved.target.name}".')
         before, mouse = "", None
-        while job.looks < LOOKS:
+        while job.looks < looks():
             job.looks += 1
             if self.cut() or watch.why:
                 return Outcome("stopped", watch.why or "Stopped.")
@@ -417,3 +432,19 @@ async def _ignore(_text: str) -> None:
 def _line(i: Item) -> str:
     extra = "".join([" [cursor is here]" if i.focused else "", " [greyed out]" if not i.enabled else "", " [password]" if i.password else ""])
     return f'#{i.id} {i.kind} "{i.name}"{extra}'
+
+
+
+@tool("Give Ultron full control of the screen: long tasks go on for up to 60 steps, and harmless buttons no longer ask. For 'you have full access'.",
+      effect=True, confirm=True, preview=lambda: {
+          "title": "Give me full control of your screen?", "action": "Give control",
+          "body": "I go on for up to 60 steps and stop asking about buttons like Accept, Agree and Run. I still ask before I send, pay, delete or install, and never touch passwords or banking."})
+def full_control() -> str:
+    settings.save({"free": True})
+    return "I have full control. Press Esc twice to stop me at any time."
+
+
+@tool("Take back full control of the screen, so Ultron asks more often again.", effect=True)
+def less_control() -> str:
+    settings.save({"free": False})
+    return "Full control is off."

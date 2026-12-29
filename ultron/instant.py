@@ -44,7 +44,7 @@ def _voice(action: str):
     return lambda m: ("voice", {"action": action})
 
 
-from ultron import people, store
+from ultron import jobs, people, store
 
 _ANY = r"(.{1,40}?)"
 _WHERE = r"(top left|top right|bottom left|bottom right|left|right|top|bottom|cent(?:er|re)|middle)"
@@ -80,15 +80,41 @@ WAKE = re.compile(r"\bwake\b|\bget up\b|\bcome back\b|\byou (?:there|awake)\b|\b
 # Answers so short that no voice can be recognised in them, but that you do give without the name.
 SHORT = re.compile(r"(?:yes|yeah|yep|no|nope|okay|ok|sure|stop|cancel|not now|no thanks|never ?mind|quiet|thanks|thank you|answer|decline)(?: please| ultron)?[.!?]*", re.I)
 
+_BOTH = (r"(?:(?:in|on|as|into|with) )?(?:a |an |the |my )?(?:side[- ]by[- ]side|(?:next to|beside) (?:each other|one another)|split[- ]?(?:screen|view)(?: mode| view)?|"
+         r"half and half|both on (?:the |my |one )?(?:same )?screen)")
+_NAME = r"((?!the bill|it up)[\w.+'-]+(?: [\w.+-]+){0,2}?)"
+_NOT_WINDOWS = re.compile(r"\b(?:files?|folders?|text|pictures?|images?|photos?|buttons?|cells?|columns?|rows?|cursor|mouse|words|icons?)\b", re.I)
+
+
+def _pair(a: int, b: int):
+    """Two windows beside each other: the first goes left."""
+    def act(m: re.Match[str]):
+        one, two = (_app(m[a]) if a else ""), _app(m[b])
+        return None if _NOT_WINDOWS.search(f"{one} {two}") else ("arrange_window", {"place": "side by side", "app": one, "other_app": two})
+    return act
+
+
+_PUT = r"(?:put|place|show|open|snap|have|get|arrange|keep|set|bring|move|make|run|compare)(?: me| up)?"
+_SPLIT = r"(?:(?:do|make|open|start|give me|go|get|create|use) )?(?:a |an )?split[- ]?(?:up )?(?:my |the |this |our )?(?:screens?|view|windows?|display)(?: mode| view)?(?: up)?"
+_LEFT, _RIGHT = (rf"(?:to|on|at|in) (?:the |my )?{side}{_ON_SCREEN}" for side in ("left", "(?:right|other(?: side| half)?)"))
+_LEFT2, _RIGHT2 = (rf"(?:to|on|at|in) (?:the |my )?{side}{_ON_SCREEN}" for side in ("(?:left|other(?: side| half)?)", "right"))
+_THEN = rf"(?:,| and|, and)(?: then)?(?: {_PUT})?"
+
 RULES: list[tuple[str, Any]] = [
     (_SLEEP, _voice("sleep")),
     (r"(?:please )?(?:wake up|wake|get up|come back|are you (?:there|awake)|you there)(?: now)?|वेक अप|उठो|उठ जाओ|जागो|despierta(?:te)?|r[ée]veille[- ]toi|wach auf|acorda", _voice("wake")),
     (r"(?:show (?:me )?(?:the |my )?desktop|minimi[sz]e (?:everything|all(?: windows)?|all my windows))",
      lambda m: ("arrange_window", {"place": "minimize", "app": "everything"})),
+    (rf"{_LEAD}{_SPLIT}(?:,| (?:with|between|for|into|of|using|to|and))?(?: (?:put|open|show))? {_ANY} (?:and|with|&|next to|beside) {_ANY}(?: {_BOTH})?", _pair(1, 2)),
+    (rf"{_LEAD}{_SPLIT} (?:with|and|for) {_NAME}", _pair(0, 1)),
+    (rf"{_LEAD}{_SPLIT}", lambda m: "Which two apps? Say: split screen with Zen and Claude."),
+    (rf"{_LEAD}(?:split|snap) {_NAME} (?:and|with) {_NAME}(?: {_BOTH})?", _pair(1, 2)),
+    (rf"{_LEAD}(?:{_PUT} )?{_ANY} (?:and|with|&) {_ANY} {_BOTH}", _pair(1, 2)),
+    (rf"{_LEAD}{_PUT} {_ANY} (?:next to|beside|alongside) {_ANY}", _pair(1, 2)),
+    (rf"{_LEAD}(?:{_PUT} )?{_ANY} {_LEFT}{_THEN} {_ANY} {_RIGHT}", _pair(1, 2)),
+    (rf"{_LEAD}(?:{_PUT} )?{_ANY} {_RIGHT2}{_THEN} {_ANY} {_LEFT2}", _pair(2, 1)),
     (rf"(?:move|put|snap|place|send|drag|shift) {_ANY} (?:to|on|at|in|into) (?:the |my )?(?:other|next|second) (?:screen|monitor|display)", _window("other screen")),
     (rf"(?:move|put|snap|place|send|drag|shift) {_ANY} (?:to|on|at|in|into) (?:the |my )?{_WHERE}{_ON_SCREEN}", _window()),
-    (rf"(?:put|place|show|open|snap) {_ANY} and {_ANY} side by side",
-     lambda m: ("arrange_window", {"place": "side by side", "app": _app(m[1]), "other_app": _app(m[2])})),
     (rf"maximi[sz]e {_ANY}|make {_ANY} (?:full ?screen|bigger|big)", lambda m: ("arrange_window", {"place": "maximize", "app": _app(m[1] or m[2])})),
     (rf"minimi[sz]e {_ANY}", _window("minimize")),
     (rf"(?:cent(?:er|re)) {_ANY}", _window("center")),
@@ -117,6 +143,13 @@ RULES: list[tuple[str, Any]] = [
     (r"(?:watch|keep (?:an eye|watch) on) ((?:https?://)?[\w-]+(?:\.[\w-]+)+(?:/\S*)?)", lambda m: ("keep_watch", {"kind": "page", "target": m[1]})),
     (r"what are you (?:watching|keeping an eye on)", lambda m: ("list_watches", {})),
     (r"stop watching(?: (?:it|that|everything|all(?: of (?:it|them))?))?", lambda m: ("stop_watching", {})),
+    (rf"{_LEAD}(?:play|start|run) (?:all |every |each )?(?:of )?(?:the |my )?(?:videos? )?(?:in|on|from) (?:all|every|each)(?: of)?(?: (?:the|my|these|those))?(?: (\d+))?(?: \w+)? tabs?(?: (?:in|on) (?:my )?([\w-]+))?",
+     lambda m: ("play_tabs", {**({"tabs": float(m[1])} if m[1] else {}), **({"browser": m[2]} if m[2] and m[2].lower() != "browser" else {})})),
+    (rf"{_LEAD}(?:play|start|run) all(?: of)?(?: (?:the|my|these|those))?(?: (\d+))? tabs", lambda m: ("play_tabs", {"tabs": float(m[1])} if m[1] else {})),
+    (r"what are you (?:working on|doing)(?: in the background| right now)?|how(?:'s| is) (?:it|the job|that|the work) (?:going|coming along)|how far are you", lambda m: ("list_jobs", {}) if jobs.running else None),
+    (r"(?:stop|cancel|end) (?:the |that |this |your |all )?(?:background )?(?:jobs?|tabs|playing (?:the |my )?tabs)", lambda m: ("stop_job", {})),
+    (r"(?:take |you have |i give you |use )?full (?:control|access|freedom)(?: mode)?(?: (?:of|over|to) (?:my |the )?(?:screen|laptop|computer|pc))?(?: on)?", lambda m: ("full_control", {})),
+    (r"(?:turn off|stop|end|no more) full (?:control|access|freedom)(?: mode)?|full (?:control|access|freedom)(?: mode)? off", lambda m: ("less_control", {})),
     (r"undo(?: (?:that|it|this|the last (?:thing|one|action)))?|(?:take|put) (?:that|it) back(?: (?:how|the way) it was)?|revert(?: (?:that|it))?", lambda m: ("undo_last", {})),
     (rf"(?:my|our) ({people.ANY})(?:(?:'s name)? is|(?:'s)? (?:is )?called|'s) (?:called )?([\w'-]+(?: [\w'-]+)?)", lambda m: _person(m[1], m[2])),
     (rf"([\w'-]+(?: [\w'-]+)?) is my ({people.ANY})", lambda m: _person(m[2], m[1])),

@@ -22,7 +22,7 @@ from dataclasses import dataclass
 from typing import Any
 
 from ultron import linux
-from ultron.system import CantDo, likeness
+from ultron.system import CALLED, CantDo, likeness
 
 log = logging.getLogger(__name__)
 WINDOWS = sys.platform == "win32"
@@ -91,20 +91,64 @@ def spot(area: Rect, place: str) -> Rect:
 def best_window(windows: list[Window], name: str) -> Window | None:
     """The window people mean by a name. Windows come front to back, so ties go to the front."""
     want = re.sub(r"^(?:the|my) | (?:window|app|browser|tab)$", "", name.strip().lower())
-    program = ALIASES.get(want, want)
+    for heard in dict.fromkeys((want, CALLED.get(want, want))):  # what was said, then what that often means: "cloud" for Claude
+        top = max(windows, key=lambda w: fits(w, heard), default=None)
+        if top and fits(top, heard) >= 0.65:
+            return top
+    return None
 
-    def score(w: Window) -> float:
-        title = w.title.lower()
-        if program == w.app:
-            return 1.0
-        if re.search(rf"(?<!\w){re.escape(want)}(?!\w)", title):
-            return 0.9
-        if len(want) > 3 and (want in w.app or want.replace(" ", "") in w.app):
-            return 0.8
-        return difflib.SequenceMatcher(None, want, w.app).ratio() * 0.8
 
-    top = max(windows, key=score, default=None)
-    return top if top and score(top) >= 0.65 else None
+def fits(w: Window, want: str) -> float:
+    """How well a window goes with a name: its program first, then its title."""
+    want = want.strip().lower()
+    if ALIASES.get(want, want) == w.app:
+        return 1.0
+    if re.search(rf"(?<!\w){re.escape(want)}(?!\w)", w.title.lower()):
+        return 0.9
+    if len(want) > 3 and (want in w.app or want.replace(" ", "") in w.app):
+        return 0.8
+    return difflib.SequenceMatcher(None, want, w.app).ratio() * 0.8
+
+
+def two(desk: Any, one: str, other: str) -> tuple[Window | None, Window | None]:
+    """The two windows people mean, never the same one twice. A browser with a page about Claude isn't Claude when both are asked for."""
+    every = desk.windows()
+
+    def look(name: str, taken: Window | None = None) -> Window | None:
+        left = [w for w in every if not taken or w.hwnd != taken.hwnd]
+        if name.strip().lower() not in ("", "this", "it", "this window"):
+            return best_window(left, name)
+        front = desk.find("") if every else None
+        return next((w for w in left if front and w.hwnd == front.hwnd), left[0] if left else None)
+
+    a, b = look(one), look(other)
+    if a and b and a.hwnd == b.hwnd:
+        if one.strip() == "" or (other.strip() and fits(b, other) > fits(a, one)):
+            a = look(one, b)
+        else:
+            b = look(other, a)
+    return a, b
+
+
+def share(desk: Any, area: Rect, left: Window, right: Window) -> None:
+    """Half the screen each. An app that won't go that narrow keeps what it needs and the other gets the rest."""
+    l, t, r, b = area
+    middle = (l + r) // 2
+    desk._put(left.hwnd, (l, t, middle, b))
+    desk._put(right.hwnd, (middle, t, r, b))
+    time.sleep(0.3)
+    a, c = desk.rect(left.hwnd), desk.rect(right.hwnd)
+    if a[2] > middle + 12:
+        desk._put(right.hwnd, (min(a[2], r - (r - l) // 4), t, r, b))
+    elif c[2] > r + 12:
+        middle = max(l + (r - l) // 4, r - (c[2] - c[0]))
+        desk._put(left.hwnd, (l, t, middle, b))
+        desk._put(right.hwnd, (middle, t, r, b))
+    for w in (right, left):
+        try:
+            desk.focus(w)
+        except CantDo:  # both are in place, which is what counts
+            log.info("Couldn't bring one of two windows to the front")
 
 
 THIS = re.compile(r"(?:this|that|it|here|this one|that one)", re.I)
@@ -303,14 +347,22 @@ class Desktop(Pointer):
         return info.work.left, info.work.top, info.work.right, info.work.bottom
 
     def _put(self, hwnd: int, to: Rect) -> None:
-        self.u.ShowWindow(hwnd, 9)  # a maximized window can't be moved
-        r = self.w.RECT()
-        self.u.GetWindowRect(hwnd, ctypes.byref(r))
-        seen = self.rect(hwnd)
-        l, t = to[0] - (seen[0] - r.left), to[1] - (seen[1] - r.top)
-        right, bottom = to[2] + (r.right - seen[2]), to[3] + (r.bottom - seen[3])
-        if not self.u.SetWindowPos(hwnd, 0, l, t, right - l, bottom - t, 0x0004 | 0x0010):
-            raise CantDo("Windows wouldn't let me move that. It may be running as administrator.")
+        for _ in range(3):  # a window that is still opening or growing back may not listen the first time
+            if self.u.IsIconic(hwnd) or self.u.IsZoomed(hwnd):  # neither can be moved
+                self.u.ShowWindow(hwnd, 9)
+                if self.u.IsZoomed(hwnd):  # it was maximized before it was minimized
+                    self.u.ShowWindow(hwnd, 9)
+                time.sleep(0.15)
+            r = self.w.RECT()
+            self.u.GetWindowRect(hwnd, ctypes.byref(r))
+            seen = self.rect(hwnd)
+            l, t = to[0] - (seen[0] - r.left), to[1] - (seen[1] - r.top)
+            right, bottom = to[2] + (r.right - seen[2]), to[3] + (r.bottom - seen[3])
+            if not self.u.SetWindowPos(hwnd, 0, l, t, right - l, bottom - t, 0x0004 | 0x0010):
+                raise CantDo("Windows wouldn't let me move that. It may be running as administrator.")
+            time.sleep(0.05)
+            if max(abs(a - b) for a, b in zip(self.rect(hwnd), to)) <= 3:
+                break
 
     def place(self, win: Window, where: str) -> None:
         h = win.hwnd
@@ -341,7 +393,14 @@ class Desktop(Pointer):
         elif where != "front":
             self._put(h, spot(self._work(self.u.MonitorFromWindow(h, 2)), where))
         if where != "minimize":
-            self.focus(win)
+            try:
+                self.focus(win)
+            except CantDo:  # it did move, and that was the point
+                if where == "front":
+                    raise
+
+    def pair(self, left: Window, right: Window) -> None:
+        share(self, self._work(self.u.MonitorFromWindow(left.hwnd, 2)), left, right)
 
     def minimize_all(self) -> None:
         for x in self.windows():
@@ -561,6 +620,16 @@ class Desktop(Pointer):
     def _send(self, inputs: list[Any]) -> None:
         if self.u.SendInput(len(inputs), (self.Input * len(inputs))(*inputs), ctypes.sizeof(self.Input)) != len(inputs):
             raise CantDo("Windows blocked the mouse and keyboard there. That app may be running as administrator.")
+
+    def idle(self) -> float:
+        """Seconds since you last touched the mouse or keyboard."""
+        class Last(ctypes.Structure):
+            _fields_ = [("size", ctypes.c_uint), ("time", ctypes.c_uint)]
+
+        last = Last(size=ctypes.sizeof(Last))
+        if not ctypes.windll.user32.GetLastInputInfo(ctypes.byref(last)):
+            return 0.0
+        return ((ctypes.windll.kernel32.GetTickCount() - last.time) & 0xFFFFFFFF) / 1000
 
     def esc_down(self) -> bool:
         return bool(self.u.GetAsyncKeyState(VK["esc"]) & 0x8000)

@@ -180,10 +180,11 @@ def built_in() -> dict[str, str]:
 
 
 # How people say it, and how speech to text mishears it -> the name on the computer
-_CALLED = {
+CALLED = {
     "vs code": "visual studio code", "vscode": "visual studio code", "edge": "microsoft edge", "files": "file explorer",
     **dict.fromkeys(("store", "the store", "app store", "ms store", "windows store", "microsoft", "microsoft apps"), "microsoft store"),
-    **dict.fromkeys(("cloud", "cloud ai", "clawed", "clod", "claud", "claude ai"), "claude")}
+    **dict.fromkeys(("cloud", "cloud ai", "clawed", "clod", "claud", "claude ai"), "claude"),
+    **dict.fromkeys(("then", "zenn", "zan", "xen", "zend", "send", "zen browser"), "zen")}
 _NOT_APPS = re.compile(r"\b(?:un ?install\w*|read ?me|release notes)\b", re.I)
 
 
@@ -276,7 +277,7 @@ def pick(name: str, apps: Iterable[str]) -> tuple[str, list[str]]:
     exact = next((a for a in apps if a.lower() == want), "")
     if exact:
         return exact, []
-    want = _CALLED.get(want, want)
+    want = CALLED.get(want, want)
     fit = {a: likeness(want, a) for a in apps}
     best = max(apps, key=lambda a: (fit[a], -len(a)), default="")
     if best and fit[best] >= 0.6:

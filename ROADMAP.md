@@ -23,19 +23,19 @@ Every new model is checked for size, speed and licence first, and left out when 
 
 ## Part 3: Working by itself
 
-- [ ] Background jobs, with the Mission shape
-- [ ] Your habits, and speaking up with linked ideas
+- [x] Background jobs, with the Mission shape
+- [x] Your habits, and speaking up with linked ideas
 
 ## Part 4: Fitness
 
-- [ ] The workout island with the muscle body, voice logging and a routine
-- [ ] The food island with the calorie gauge and your daily target
-- [ ] Reminders to log, and both in the morning briefing
+- [x] The workout island with the muscle body, voice logging and a routine
+- [x] The food island with the calorie gauge and your daily target
+- [x] Reminders to log, and both in the morning briefing
 
 ## Part 5: Everywhere
 
 - [ ] Panels for more than fitness, and the full-screen command centre
-- [ ] The smart home through Home Assistant
+- [x] The smart home through Home Assistant
 - [ ] Screen features and the song on the island for Mac
 
 ## Part 6: Harder or optional

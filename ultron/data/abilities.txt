@@ -16,7 +16,7 @@ open_app: open Notion; start the camera; launch the game; I want to use Photosho
 media: pause; next song; skip this one; play the music; turn it up; turn it down; mute; I can't hear it; that's too noisy; go back one song; stop the music
 set_volume: volume at 40; set the sound to 70 percent; full volume; make it quieter, about 10
 set_theme: dark mode; switch to light mode; the screen is too bright; change the colours of Windows
-arrange_window: put the browser on the right; maximize it; minimize everything; move this window to the other screen; two windows side by side; bring Slack to the front; center the window; make it smaller; and this one on the other half
+arrange_window: put the browser on the right; maximize it; minimize everything; move this window to the other screen; two windows side by side; split the screen between the browser and Slack; split view; bring Slack to the front; center the window; make it smaller; and this one on the other half
 close_app: close Word; quit the game; I don't need Spotify any more; exit that program
 control_screen: click the blue button; type my name there; fill out this form; change a setting for me; move this file to the folder; rename the file; tick the box; create a new document and write hello; scroll down; turn on wifi; add this to my cart; do it for me in the app
 connect_app: connect Linear; sign in to Notion; link my account
@@ -53,3 +53,18 @@ know_person: Tom is my brother; my sister is called Tara; my boss's name is Mr L
 search_chats: what did we talk about yesterday; what did I say about the trip last week; that idea I told you about; what did you suggest for dinner before; remember when we discussed
 connect_phone: connect my phone; link Telegram; pair my mobile; I want to use you from my phone
 disconnect_phone: disconnect my phone; unlink Telegram; remove my mobile
+play_tabs: play the videos in all my tabs; run every video in each browser tab; press play in every tab; start all the lectures I have open; keep my course videos running
+look_into: look into which laptop is best for students; research this for me while I work; find out in the background; compare the best options and tell me later
+list_jobs: how is it going; how far are you with that; what are you working on; is the job finished
+stop_job: stop the background job; never mind that research; stop playing the tabs
+full_control: you have full access to my screen; take full control; I trust you, stop asking for everything
+less_control: no more full control; ask me again before you click things
+log_food: I had two eggs and toast; I just ate a burger; log a banana; I drank a protein shake; add rice and chicken to my food
+food_today: how many calories have I had; how much protein is left today; what have I eaten
+set_food_target: my goal is 2200 calories a day; set my protein target to 120 grams
+log_workout: I did three sets of ten push-ups; bench press 60 kilos for 8 reps; I ran for half an hour; log my squats
+workouts: what did I train this week; which muscles did I skip; what's my workout today; show my gym progress
+set_workout_day: Monday is chest day with bench and dips; make Thursday a rest day; change my gym plan
+smart_home: turn on the bedroom light; dim the lamp to 30 percent; switch off the fan; set the heating to 21 degrees; close the blinds; movie scene on
+smart_lock: lock the front door; open the garage; unlock the back door
+home_state: is the kitchen light on; how warm is the living room; which lights are on; is the front door locked

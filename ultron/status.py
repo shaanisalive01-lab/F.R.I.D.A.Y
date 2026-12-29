@@ -127,6 +127,12 @@ def _calls(now: datetime) -> str:
     return f"I took {n} call{'s' * (n != 1)} for you." if n else ""
 
 
+def _fitness(now: datetime) -> str:
+    from ultron import fitness
+
+    return fitness.brief(now)
+
+
 def _computer(_now: datetime) -> str:
     worries = health(0.3).worries()
     return f"One more thing: {_list(worries)}." if worries else ""
@@ -139,7 +145,7 @@ def briefing() -> str:
     hello = "Good morning" if 4 <= now.hour < 12 else "Good afternoon" if now.hour < 18 and now.hour >= 12 else "Good evening"
     name = settings.load()["call_me"]
     said = [f"{hello}{', ' + name if name else ''}. It's {_clock(now)} on {now:%A}."]
-    for part in (lambda _n: _weather(), _calendar, _reminders, _mail, _calls, _computer):
+    for part in (lambda _n: _weather(), _calendar, _reminders, _mail, _calls, _fitness, _computer):
         try:
             said.append(part(now))
         except PROBLEMS as exc:

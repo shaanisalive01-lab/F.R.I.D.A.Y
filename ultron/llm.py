@@ -8,6 +8,7 @@ from __future__ import annotations
 import asyncio
 import json
 import logging
+import os
 import re
 import time
 import weakref
@@ -39,13 +40,12 @@ def _client() -> httpx.AsyncClient:
 
 
 async def warm_up() -> None:
-    """Open the connection to your first provider. Nothing is sent but a hello without your key."""
+    """Open the connection to your first providers. Nothing is sent but a hello without your key."""
     try:
-        model = _line(False)[0]
-        if model.local or time.monotonic() - _warmed.get(model.host, -1e9) < 60:
-            return
-        _warmed[model.host] = time.monotonic()
-        await _client().head(model.base_url, timeout=5)
+        for model in _line(False)[:2]:  # the second one may be asked too, when the first is slow
+            if not model.local and time.monotonic() - _warmed.get(model.host, -1e9) >= 60:
+                _warmed[model.host] = time.monotonic()
+                await _client().head(model.base_url, timeout=5)
     except (httpx.HTTPError, ValueError):
         pass  # the request itself will say what is wrong
 
@@ -68,65 +68,154 @@ def _why(exc: Exception) -> str:
     return "no answer in time" if isinstance(exc, (TimeoutError, httpx.TimeoutException)) else type(exc).__name__
 
 
+HEDGE = 4.0  # seconds without a word before the next provider is asked as well; the first to answer is used
+# Thinking before every answer is what makes small models slow. How each provider is told not to; a model that refuses this is asked without it.
+_DIRECT = {"integrate.api.nvidia.com": {"chat_template_kwargs": {"enable_thinking": False}}, "openrouter.ai": {"reasoning": {"effort": "none"}},
+           "generativelanguage.googleapis.com": {"reasoning_effort": "minimal"}}
+_refuses: set[Model] = set()
+_BROKEN = (httpx.HTTPError, TimeoutError, KeyError, IndexError, TypeError, AttributeError, ValueError)
+
+
+def _direct(model: Model) -> dict[str, Any]:
+    if model in _refuses or os.environ.get("ULTRON_THINK") == "1":
+        return {}
+    return {"reasoning_effort": "none"} if model.local else _DIRECT.get(model.host, {})
+
+
+class _Ask:
+    """One question to one provider, in a task of its own, so that two can be asked at the same time."""
+
+    def __init__(self, model: Model, body: dict[str, Any], patience: float | None) -> None:
+        self.model, self.body, self.patience = model, {"model": model.name, **body}, patience
+        self.said: asyncio.Queue[Any] = asyncio.Queue()  # pieces of the answer, then None, or what went wrong
+        self.task = asyncio.create_task(self._run())
+        self.first = asyncio.create_task(self._first())
+
+    async def _run(self) -> None:
+        again = False
+        while True:
+            extra, heard = _direct(self.model), False
+            try:
+                headers = {"Authorization": f"Bearer {self.model.key}"} if self.model.key else {}
+                async with asyncio.timeout(self.patience) as patience, _client().stream(
+                    "POST", f"{self.model.base_url}/chat/completions", json={**self.body, **extra}, headers=headers) as r:
+                    if extra and r.status_code in (400, 422):
+                        _refuses.add(self.model)
+                        continue
+                    r.raise_for_status()
+                    async for text in r.aiter_lines():
+                        data = text.removeprefix("data:").strip()
+                        if not text.startswith("data:") or data == "[DONE]":
+                            continue
+                        chunk = json.loads(data)
+                        if chunk.get("error"):
+                            raise ValueError("error in the stream")
+                        if not chunk.get("choices"):
+                            continue
+                        patience.reschedule(None)  # it is answering
+                        heard = True
+                        self.said.put_nowait(chunk["choices"][0].get("delta") or {})
+                self.said.put_nowait(None)
+            except _BROKEN as exc:
+                if isinstance(exc, (httpx.RemoteProtocolError, httpx.WriteError)) and not heard and not again:
+                    again = True  # the kept connection had gone stale: that says nothing about the provider
+                    continue
+                self.said.put_nowait(exc)
+            return
+
+    async def next(self) -> dict[str, Any] | None:
+        piece = await self.said.get()
+        if isinstance(piece, BaseException):
+            raise piece
+        return piece
+
+    async def _first(self) -> dict[str, Any]:
+        """The first piece that is really part of the answer, not of its thinking."""
+        while (piece := await self.next()) is not None:
+            if piece.get("content") or piece.get("tool_calls"):
+                return piece
+        raise ValueError("empty reply")
+
+    def stop(self) -> None:
+        self.first.cancel()
+        self.task.cancel()
+
+
+def _gave_up(model: Model, exc: BaseException, rest: bool) -> str:
+    log.warning("%s at %s failed: %s", model.name, model.host, _why(exc))
+    if rest:
+        _resting[model] = time.monotonic() + REST
+    return _why(exc)
+
+
 async def chat(messages: list[dict[str, Any]], tools: list[dict[str, Any]],
                on_text: Callable[[str], Awaitable[None]], pilot: bool = False, only: Model | None = None) -> dict[str, Any]:
     """One model turn. on_text gets all the text so far each time it grows. Returns the
     finished message, with content, maybe tool_calls, and which model it came from."""
     names = {t["function"]["name"] for t in tools}
     line = [only] if only else _line(pilot)  # `only`: for the exam, no one may step in
-    why = ""
-    again: set[Model] = set()
-    start = ""  # the sentences you already heard from one that broke off
-    for i, model in enumerate(line):
-        headers = {"Authorization": f"Bearer {model.key}"} if model.key else {}
-        ask = messages if not start else [*messages, {"role": "assistant", "content": start}, {"role": "user", "content": CARRY_ON}]
-        body = {"model": model.name, "messages": ask, "stream": True}
-        if tools:  # some providers refuse an empty list
-            body["tools"] = tools
-        raw, calls, shown = "", {}, start
-        others = any(not m.local for m in line[i + 1:])
-        try:
-            async with asyncio.timeout(PATIENCE if others else None) as patience, _client().stream(
-                "POST", f"{model.base_url}/chat/completions", json=body, headers=headers) as r:
-                r.raise_for_status()
-                async for text in r.aiter_lines():
-                    data = text.removeprefix("data:").strip()
-                    if not text.startswith("data:") or data == "[DONE]":
-                        continue
-                    chunk = json.loads(data)
-                    if chunk.get("error"):
-                        raise ValueError("error in the stream")
-                    if not chunk.get("choices"):
-                        continue
-                    patience.reschedule(None)  # it is answering
-                    delta = chunk["choices"][0].get("delta") or {}
-                    for part in delta.get("tool_calls") or []:
+    why = start = ""  # start: the sentences you already heard from one that broke off
+    asked: list[_Ask] = []
+    try:
+        while line or asked:
+            # The local model is only for when nobody else can: it would slow down the whole computer.
+            if line and not (asked and line[0].local):
+                model = line.pop(0)
+                body: dict[str, Any] = {"stream": True, "messages": messages if not start else [
+                    *messages, {"role": "assistant", "content": start}, {"role": "user", "content": CARRY_ON}]}
+                if tools:  # some providers refuse an empty list
+                    body["tools"] = tools
+                asked.append(_Ask(model, body, PATIENCE if any(not m.local for m in line) else None))
+            await asyncio.wait({a.first for a in asked}, timeout=HEDGE if line and not line[0].local else None, return_when=asyncio.FIRST_COMPLETED)
+            winner = None
+            for a in [a for a in asked if a.first.done()]:
+                if exc := a.first.exception():
+                    asked.remove(a)
+                    a.stop()
+                    if not isinstance(exc, _BROKEN):
+                        raise exc
+                    why = _gave_up(a.model, exc, not only)
+                else:
+                    winner = winner or a
+            if not winner:
+                continue
+            for a in asked:
+                if a is not winner:
+                    a.stop()
+                    if asked.index(a) < asked.index(winner):  # it had a head start and still lost: the next questions go to the fast one
+                        log.info("%s at %s was slower", a.model.name, a.model.host)
+                        _resting[a.model] = time.monotonic() + REST
+                    elif not start:
+                        line.insert(0, a.model)  # still there in case the winner breaks off
+            asked = [winner]
+            raw, calls, shown = "", {}, start
+            piece: dict[str, Any] | None = winner.first.result()
+            try:
+                while piece is not None:
+                    for part in piece.get("tool_calls") or []:
                         _merge(calls, part)
-                    if delta.get("content"):
-                        raw += delta["content"]
+                    if piece.get("content"):
+                        raw += piece["content"]
                         now = _joined(start, speakable(raw, names))
                         if now != shown:
                             shown = now
                             await on_text(shown)
-            if not raw and not calls:
-                raise ValueError("empty reply")
-        except (httpx.HTTPError, TimeoutError, KeyError, IndexError, TypeError, AttributeError, ValueError) as exc:
-            if isinstance(exc, (httpx.RemoteProtocolError, httpx.WriteError)) and not raw and not calls and model not in again:
-                again.add(model)  # the kept connection had gone stale: that says nothing about the provider
-                line.insert(i + 1, model)
+                    piece = await winner.next()
+            except _BROKEN as exc:
+                why = _gave_up(winner.model, exc, not only)
+                asked = []
+                winner.stop()
+                # Half a tool call is not a tool call: it is dropped, and was never run. Sentences you
+                # already heard stay, and the next model goes on from there.
+                heard = re.match(r"[\s\S]*[.!?।](?=\s|$)", shown)
+                start = heard[0] if heard else ""
                 continue
-            log.warning("%s at %s failed: %s", model.name, model.host, _why(exc))
-            why = _why(exc)
-            if not only:
-                _resting[model] = time.monotonic() + REST
-            # Half a tool call is not a tool call: it is dropped, and was never run. Sentences you
-            # already heard stay, and the next model goes on from there.
-            heard = re.match(r"[\s\S]*[.!?।](?=\s|$)", shown)
-            start = heard[0] if heard else ""
-            continue
-        _resting.pop(model, None)
-        found = list(calls.values()) or written_calls(raw, names)
-        return {"content": _joined(start, speakable(raw, names, final=True)), "tool_calls": found, "model": model.name}
+            _resting.pop(winner.model, None)
+            found = list(calls.values()) or written_calls(raw, names)
+            return {"content": _joined(start, speakable(raw, names, final=True)), "tool_calls": found, "model": winner.model.name}
+    finally:
+        for a in asked:
+            a.stop()
     if start:
         return {"content": start, "tool_calls": [], "model": ""}
     raise NoModel(why)
