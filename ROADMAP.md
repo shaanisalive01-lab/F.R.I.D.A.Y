@@ -1,0 +1,47 @@
+# Roadmap
+
+What comes next for Ultron, in this order. One part at a time: each is finished and tested before the next one starts.
+
+**The rules for all of it:** no paid services, usable by anyone, light enough for a slower laptop, and a click before sending, paying or deleting.
+Every new model is checked for size, speed and licence first, and left out when it doesn't make Ultron better.
+
+## Part 1: Understanding you better
+
+- [ ] An exam of about 150 real requests, which also finds the best free AI model
+- [ ] A repair loop: Ultron saves what went wrong, and each mistake becomes an exam question
+- [ ] A list of your words: contacts, apps, modes and songs
+- [ ] A meaning model, for picking abilities, searching files, old conversations and facts about you
+- [ ] Knowing what you're doing right now
+- [ ] Learning from corrections, knowing people ("my brother"), asking when unsure, and "undo that"
+- [ ] A guided first setup
+
+## Part 2: Natural conversation
+
+- [ ] "Has he finished?", judged from your tone
+- [ ] A page to click through the island's shapes and pick a look: red, blue or clean
+- [ ] The Conversation, Scan, Briefing, Target and Alert shapes, with quiet sounds
+
+## Part 3: Working by itself
+
+- [ ] Background jobs, with the Mission shape
+- [ ] Your habits, and speaking up with linked ideas
+
+## Part 4: Fitness
+
+- [ ] The workout island with the muscle body, voice logging and a routine
+- [ ] The food island with the calorie gauge and your daily target
+- [ ] Reminders to log, and both in the morning briefing
+
+## Part 5: Everywhere
+
+- [ ] Panels for more than fitness, and the full-screen command centre
+- [ ] The smart home through Home Assistant
+- [ ] Screen features and the song on the island for Mac
+
+## Part 6: Harder or optional
+
+- [ ] "Is he talking to me?", off until it does well in the exam
+- [ ] Seeing icons without text
+- [ ] A wake word tuned to your voice, knowing who's speaking, and hearing the doorbell
+- [ ] The 2027 vision board
+- [ ] Free signing for Windows, if Ultron qualifies
