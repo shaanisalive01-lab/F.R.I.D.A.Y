@@ -29,6 +29,8 @@ Say "Ultron", ask, and it answers. It takes after JARVIS and FRIDAY: it briefs y
 - **The orb** in it is red while Ultron listens and talks, gold while it thinks, a ring while it uses your screen, and purple when it missed something.
 - **Looks and shapes.** The island can be red, blue or clean: "use the blue look", or click through them under **How the island looks** in the tray. It changes shape with what it does: your words above the answer, a light over the lines while it reads,
   a sight when it points at something, your day in rows for the briefing, and a bell when it needs your attention. "Turn off the beeps" silences its quiet sounds.
+<img src="docs/looks.png" alt="The island in red with a conversation, in blue with a briefing, and in clean with an alert" width="820">
+
 - **Your voice stays on your computer.** Wake word, speech to text, Voice ID and speech all run locally. It speaks as Michael, George (British) or Heart.
 - **It answers soon, but lets you finish.** It works out your words while you pause: "volume up" is acted on after about half a second, while
   "remind me to…" gets time.
@@ -48,6 +50,8 @@ Say "Ultron", ask, and it answers. It takes after JARVIS and FRIDAY: it briefs y
 - **Briefing.** "Good morning", "status report" or "what did I miss?". In the evening it tells you about tomorrow. Say "my city is Pune" once for the weather.
 - **The command centre.** "Open the command centre", or the tray: one full screen with your day, reminders, what Ultron is working on and watching, the music, and how your computer is doing. Esc closes it.
   Asked for one of these, it also shows it on the island: "what reminders do I have?", "how is my laptop doing?".
+<img src="docs/centre.png" alt="The command centre: the time in the middle with the computer's health around it, your day on the left, jobs and schedules on the right" width="620">
+
 - **Reminders and timers,** also every hour, day, weekday or week, Google Calendar and unread Gmail.
 - **Messages.** WhatsApp and email drafts you can edit. With the WhatsApp app for Windows, your click on Send also presses send there, but only once Ultron has read
   your exact words in the message box. Otherwise it opens WhatsApp Web and you press send.
@@ -65,7 +69,7 @@ Say "Ultron", ask, and it answers. It takes after JARVIS and FRIDAY: it briefs y
 - **Your files.** Choose folders in the tray, then ask "what do my biology notes say about mitosis?". It says which file and page the answer came from. Reads PDF, Word,
   PowerPoint, text, web pages and CSV.
 
-### Your screen (Windows and Linux)
+### Your screen
 
 - **Windows.** "Move Chrome to the left", "split screen with Zen and Claude", "minimize everything". An app that isn't open is opened first.
 - **Pointing and clicking.** "Click Export" and "where is the export button on my screen?" need no AI when the name is clear. "This" means what your mouse is on,
@@ -190,12 +194,14 @@ their buttons when Ultron opened them. Chrome and Chromium only do when started 
 | Opening apps, volume, music keys, dark mode | ✓ | ✓ | ✓ |
 | A browser of its own | ✓ | ✓ | ✓ |
 | Closing apps by voice | ✓ | ✓ | ✓ with X11 |
-| Song on the island | ✓ | – | ✓ |
-| Reading the window in front | ✓ | – | ✓ |
-| Pressing buttons and filling in boxes | ✓ | – | ✓ |
-| Holding a key to dictate | ✓ | – | ✓ with X11 |
-| Mouse, keys, dragging, moving windows, pointing at things, Esc twice to stop | ✓ | – | ✓ with X11 |
+| Song on the island | ✓ | Spotify and Music | ✓ |
+| Reading the window in front | ✓ | new | ✓ |
+| Pressing buttons and filling in boxes | ✓ | new | ✓ |
+| Holding a key to dictate | ✓ Right Ctrl | new, Right Option | ✓ with X11 |
+| Mouse, keys, dragging, moving windows, pointing at things, Esc twice to stop | ✓ | new | ✓ with X11 |
 | Pressing send in WhatsApp, calls through Phone Link | ✓ | – | – |
+
+**New on the Mac** means: built, but hardly tried on a real one yet. macOS asks once to allow it: **System Settings → Privacy & Security → Accessibility**, and Screen Recording for reading pictures. Please report what goes wrong.
 
 **X11 or Wayland?** Linux has two ways of showing windows. X11 lets Ultron do everything it can on Windows. Wayland, which many systems use now, keeps apps apart on
 purpose: there Ultron reads the window you are in, presses its buttons and fills in its boxes, but can't move the mouse, press keys or switch windows, and only "stop" stops it.
@@ -415,7 +421,7 @@ set `ULTRON_PILOT_MODEL` to use a stronger one just for this.
 | `ultron/echo.py` | Taking its own voice out of the microphone, so you can talk over it |
 | `ultron/models.py` | Downloads the speech models once and checks them |
 | `ultron/screen.py` | Windows: moving windows, reading controls, mouse and keyboard |
-| `ultron/linux.py` | The same on Linux, and its music and clipboard |
+| `ultron/linux.py`, `ultron/mac.py` | The same on Linux and on a Mac |
 | `ultron/pilot.py` | Using apps step by step, and the rules for what needs your yes |
 | `ultron/jobs.py`, `ultron/tabs.py` | Background jobs, and playing the videos in every tab |
 | `ultron/browser.py`, `ultron/web/page.js` | Its own browser: starting it and talking to it |
@@ -451,6 +457,7 @@ set `ULTRON_PILOT_MODEL` to use a stronger one just for this.
 | `ultron/calls.py` | Your phone, Ultron's own calls, and noticing incoming ones |
 | `ultron/sip.py` | The internet phone line |
 | `tests/windows_desktop.py` | Tries it all on a real Windows desktop, on GitHub |
+| `tests/zen_desktop.py`, `tests/mac_desktop.py` | The same in the real Zen browser, and on a Mac |
 | `tests/linux_desktop.py` | Tries its eyes and hands on a real Linux desktop |
 | `tests/speak_and_hear.py` | Lets the finished app speak and understand itself, on every system |
 | `ultron/llm.py` | Talking to your AI providers, and going on to the next one |
