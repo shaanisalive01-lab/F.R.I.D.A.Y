@@ -288,6 +288,7 @@ class Ears:
         self.heard: set[str] = set()  # those words
         self.echo = getattr(mouth, "echo", None)
         self.lessons: list[np.ndarray] | None = None  # voiceprints while learning a voice
+        self.dictation: Any = None  # you are holding the key: all of this goes on the page
 
     def feed(self, raw: np.ndarray, when: float | None = None) -> None:
         self.n += 1
@@ -296,6 +297,10 @@ class Ears:
         block = self.gain(raw)
         self.recent_levels.append(float(np.sqrt(np.mean(raw * raw))))
         talking = self.e.is_speech(block)
+        if self.dictation:
+            self.dictation.add(block, talking)
+            self.emit(type="level", value=round(min(1.0, float(np.sqrt(np.mean(block * block))) * 6), 2))
+            return
         if self.mouth.speaking:
             self.was_speaking = True
             self._interrupted(block, talking)
@@ -457,6 +462,14 @@ class Ears:
         self.was_speaking, self.quiet_until, self.lessons = False, 0, None
         self._begin(need_name=False)
         self.pressed = True
+
+    def dictate(self, take: Any) -> Any:
+        """Start or stop taking down everything, without a name and without answering. Returns what was going on."""
+        before, self.dictation = self.dictation, take
+        self.take, self.was_speaking = None, False
+        self.recent.clear()
+        self.speech.clear()
+        return before
 
     def _keep_last(self, n: int) -> None:
         self.take, self.voiced, self.near, self.levels = self.take[-n:], self.voiced[-n:], self.near[-n:], self.levels[-n:]

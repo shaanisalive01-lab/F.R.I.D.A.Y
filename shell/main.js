@@ -233,6 +233,7 @@ function moreMenu(s, change) {
         { label: 'Add or change modes…', click: () => openHome('modes') },
       ],
     },
+    { label: 'Schedule…', click: () => openHome('schedule') },
     { label: 'What Ultron knows about me…', click: () => openHome('memory') },
     { label: 'AI key…', click: () => openHome('ai') },
     { label: 'Connect my calendar…', click: () => openHome('calendar') },
@@ -334,6 +335,9 @@ async function refreshMenu(changes) {
         ]
       : [{ label: s ? 'Voice is off' : 'Not connected', enabled: false }]),
     ...(s ? moreMenu(s, change) : []),
+    ...(s?.available && s.dictate_available
+      ? [{ label: 'Hold a key to dictate', submenu: Object.entries({ 'right ctrl': 'Right Ctrl', f8: 'F8', f9: 'F9', off: 'Off' }).map(([k, label]) => ({ label, type: 'radio', checked: k === s.dictate, click: change({ dictate: k }) })) }]
+      : []),
     ...(s?.screen_available
       ? [{ label: 'Let Ultron use my screen', type: 'checkbox', checked: s.screen, click: change({ screen: !s.screen }) },
           { label: 'Full control: longer tasks, fewer questions', type: 'checkbox', checked: s.free, enabled: s.screen, click: change({ free: !s.free }) }]

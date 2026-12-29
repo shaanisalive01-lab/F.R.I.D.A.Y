@@ -41,7 +41,7 @@ The one-layer network was chosen because the bigger one was no better overall. A
 
 ## 2. Features others have
 
-- **Dictation into any app.** [Handy](https://github.com/cjpais/Handy) does only this, offline, and is popular. **A first version is built:** "type this: ...". Holding a key to dictate is the next step.
+- **Dictation into any app.** [Handy](https://github.com/cjpais/Handy) does only this, offline, and is popular. **Built:** hold a key, talk, let go.
 - **Memory, proactive alerts, confirmations for risky actions, MCP tools** are common in similar projects such as [Ari](https://github.com/DO0OG/Ari-VoiceCommand). Ultron has all of them.
 - **Plugins** that others can write are in some of those projects. Ultron has connected apps (MCP) for that.
 
@@ -71,8 +71,7 @@ Websites can also see that the browser is controlled, and some will say no. Ultr
 
 ## What to do next, in this order
 
-1. Hold a key to dictate anywhere.
-2. The wake word tuned to your voice.
+1. The wake word tuned to your voice.
 
 ## Gaps
 

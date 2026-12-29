@@ -79,9 +79,42 @@ def form(desk) -> None:
         said = "Übung नमस्ते 5€! The quick brown fox jumps over the lazy dog, twice and then once more."
         timed(f"typing {len(said)} letters", run, desk.type, said)
         until(lambda: f"text {said}" in log())
+        holding(desk)
         run(desk.close, win)
     finally:
         app.kill()
+
+
+def holding(desk) -> None:
+    """The key for dictation, and what is said goes into the box."""
+    from ultron import dictate
+
+    said = []
+    hold = dictate.Hold(type("V", (), {"dictate": lambda s, what: said.append(what)})())
+    key = lambda vk, up: desk.u.keybd_event(vk, 0, 1 | (2 if up else 0), 0)  # noqa: E731
+    try:
+        for what in ("alone", "with C"):
+            key(0xA3, False)
+            began = time.monotonic()
+            while time.monotonic() - began < 0.5:
+                if what == "with C" and time.monotonic() - began > 0.3:
+                    key(0x43, False)
+                hold.look(desk, "right ctrl", time.monotonic())
+                time.sleep(0.01)
+            key(0x43, True)
+            key(0xA3, True)
+            time.sleep(0.05)
+            hold.look(desk, "right ctrl", time.monotonic())
+    finally:
+        key(0xA3, True)
+    print("  holding right Ctrl:", said)
+    assert said == ["start", "stop", "start", "cancel"]
+    began = time.perf_counter()
+    for _ in range(100):
+        desk.other_keys("right ctrl")
+    print(f"  looking at every key: {10 * (time.perf_counter() - began):.2f} ms")
+    assert dictate.put("Dictated text. ") == ""
+    until(lambda: "Dictated text." in log())
 
 
 def browser(desk) -> None:

@@ -17,7 +17,7 @@ from typing import Any
 from fastapi import FastAPI, HTTPException, Request, WebSocket, WebSocketDisconnect
 from fastapi.responses import FileResponse
 
-from ultron import apps, calls, checks, config, day, exam, files, ideas, jobs as background, languages, learning, lessons, llm, lookout, meaning, memory, models, notice, playing, recall, report, routines, schedule, screen, settings, store, system, telegram
+from ultron import apps, browser, calls, checks, config, day, dictate, exam, files, ideas, jobs as background, languages, learning, lessons, llm, lookout, meaning, memory, models, notice, playing, recall, report, routines, schedule, screen, settings, store, system, telegram
 from ultron.brain import Brain, timers
 from ultron.tools import PROBLEMS, ToolError
 
@@ -130,6 +130,7 @@ def create_app(voice: bool = False, voice_problem: str = "") -> FastAPI:
             calls.line = None
         if ears:
             ears.stop()
+        await asyncio.to_thread(browser.stop)
         telegram.link = None
         for b in list(background.running):
             if b.task:
@@ -164,7 +165,7 @@ def create_app(voice: bool = False, voice_problem: str = "") -> FastAPI:
             from ultron.voice import _mics
 
             mics = [name for _, name in _mics()]
-        return {**settings.load(), "screen_available": screen.AVAILABLE, "whatsapp_available": screen.WINDOWS, "calls_available": screen.WINDOWS or calls.line is not None, "voice": models.voice_name(), "available": ears is not None, "asleep": bool(ears and ears.asleep), "status": (hub.voice_status or {}).get("text") or "Listening for \"Ultron\"",
+        return {**settings.load(), "screen_available": screen.AVAILABLE, "dictate_available": dictate.available(), "whatsapp_available": screen.WINDOWS, "calls_available": screen.WINDOWS or calls.line is not None, "voice": models.voice_name(), "available": ears is not None, "asleep": bool(ears and ears.asleep), "status": (hub.voice_status or {}).get("text") or "Listening for \"Ultron\"",
                 "mics": mics, "voices": {n: v[0] for n, v in models.voices().items()}, "male": sorted(models.MALE),
                 "languages": {k: v.name for k, v in languages.ALL.items()}, "language": languages.code(),
                 # Not while it is still counting: every change rebuilds the menu, which closes it.
@@ -182,7 +183,7 @@ def create_app(voice: bool = False, voice_problem: str = "") -> FastAPI:
     async def set_settings(request: Request) -> dict[str, Any]:
         check(request)
         changes = await request.json()
-        if not isinstance(changes, dict) or changes.get("voice") not in (None, "", *models.VOICES) or changes.get("language", "en") not in languages.ALL:
+        if not isinstance(changes, dict) or changes.get("voice") not in (None, "", *models.VOICES) or changes.get("language", "en") not in languages.ALL or changes.get("dictate", "off") not in ("off", *dictate.KEYS):
             raise HTTPException(400)
         if "folders" in changes and not (isinstance(changes["folders"], list) and all(
                 isinstance(f, str) and (f in settings.load()["folders"] or os.path.isdir(f)) for f in changes["folders"])):

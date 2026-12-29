@@ -33,7 +33,7 @@ EXTRA: list[str] = []  # for the tests
 
 
 def find() -> str:
-    """The browser it can use. Edge first: every Windows laptop has it."""
+    """The browser it can use. On Windows Edge first: every laptop has it."""
     if named := os.environ.get("ULTRON_BROWSER", "").strip():
         return named if Path(named).is_file() else ""
     if sys.platform == "win32":
@@ -42,7 +42,7 @@ def find() -> str:
     elif sys.platform == "darwin":
         places = [Path(b, f"{n}.app/Contents/MacOS/{n}") for n in ("Microsoft Edge", "Google Chrome", "Chromium") for b in ("/Applications", Path.home() / "Applications")]
     else:
-        places = [Path(p) for n in ("microsoft-edge", "microsoft-edge-stable", "google-chrome", "google-chrome-stable", "chromium", "chromium-browser") if (p := shutil.which(n))]
+        places = [Path(p) for n in ("google-chrome", "google-chrome-stable", "microsoft-edge", "microsoft-edge-stable", "chromium", "chromium-browser") if (p := shutil.which(n))]
     return next((str(p) for p in places if p.is_file()), "")
 
 
@@ -123,7 +123,7 @@ class Browser:
         self.fetching = 0  # how many tasks may download now
         self.gone = False
         # The last switch: a window behind yours is still open, so what plays in it goes on.
-        self.pipe = Pipe(exe, [f"--user-data-dir={profile}", *([] if sys.platform == "win32" else ["--remote-debugging-pipe"]), "--no-first-run", "--no-default-browser-check",
+        self.pipe = Pipe(exe, [f"--user-data-dir={profile}", "--remote-debugging-pipe", "--no-first-run", "--no-default-browser-check",
                                "--no-startup-window", "--disable-sync", "--hide-crash-restore-bubble",
                                "--disable-backgrounding-occluded-windows", *EXTRA])
         threading.Thread(target=self._listen, daemon=True, name="browser").start()

@@ -350,6 +350,7 @@ const on = {
     if (state === 'idle') linger(5000);
     if (state !== 'listening') swell(0);
   },
+  dictating: () => set({ state: 'listening', label: 'Dictating', text: '' }),
   level: ({ value }) => (swell(value), [...el.wave.children]).forEach((bar, i) => {
     bar.style.scale = `1 ${Math.max(.15, Math.min(1, value * [1.2, 2, 2.6, 1.8, 1.1][i] * (.7 + Math.random() * .6)))}`;
   }),

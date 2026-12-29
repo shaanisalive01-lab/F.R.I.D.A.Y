@@ -20,9 +20,9 @@ from typing import Any
 
 import numpy as np
 
-from ultron import config, llm, languages, models, settings
+from ultron import config, dictate, llm, languages, models, settings
 from ultron.listening import (  # noqa: F401
-    BLOCK, FILLER, IN_A_ROW, RATE, SEC, Ears, Engine, Gain, Microphone, _mics, after_name, own_names, pick_mic, split_wake)
+    AHEAD, BLOCK, FILLER, IN_A_ROW, RATE, SEC, Ears, Engine, Gain, Microphone, _mics, after_name, own_names, pick_mic, split_wake)
 from ultron.speaking import Mouth, clauses, effect, sentences  # noqa: F401
 from ultron.voiceid import LINES, SAME, Owner  # noqa: F401
 
@@ -53,6 +53,7 @@ class Voice:
 
     def start(self) -> None:
         threading.Thread(target=self._run, daemon=True, name="voice").start()
+        threading.Thread(target=dictate.run, args=(self,), daemon=True, name="dictation key").start()
 
     def stop(self) -> None:
         self.alive = False
@@ -114,6 +115,15 @@ class Voice:
         else:
             self.mouth.stop()
             self.orders.put("listen")
+
+    def dictate(self, what: str) -> None:
+        """The key went down (start), up (stop), or was part of a shortcut (cancel)."""
+        if what == "start" and not (self.ready and self.listening):
+            self._emit(type="missed", text="The microphone is off" if self.ready else "My voice isn't ready yet")
+        elif self.ready:
+            if what == "start":
+                self.mouth.stop()
+            self.orders.put(f"dictate {what}")
 
     def _cut_in(self) -> None:
         self.quiet = True
@@ -219,7 +229,18 @@ class Voice:
             ears.feed(block, mic.ended)
 
     def _order(self, ears: Ears, action: str) -> None:
-        if action == "listen":
+        if action == "dictate start":
+            ears.dictate(dictate.Take(list(ears.recent)[-3:], ears.e.full, AHEAD, 1 / SEC))
+            self._emit(type="state", state="listening")
+            self._emit(type="dictating")
+        elif action.startswith("dictate"):
+            take = ears.dictate(None)
+            if take and action == "dictate stop":
+                self._emit(type="state", state="thinking")
+                dictate.begin(take, self)
+            elif take:
+                self._emit(type="state", state="idle")
+        elif action == "listen":
             ears.listen()
         elif action == "learn":
             ears.learn()

@@ -77,7 +77,8 @@ Say "Ultron", ask, and it answers. It takes after JARVIS and FRIDAY: it briefs y
 - **Its own hands.** It presses buttons by asking the app directly, so your mouse stays where it is; on Windows a small red pointer shows where. Apps that don't allow that get the real mouse.
 - **Everyday keys.** "Go back", "scroll down", "new tab", "copy this", "find mitosis on this page", "zoom in".
 - **Searching and translating.** "Search lofi beats on YouTube", "open Google Translate and type good morning in Spanish".
-- **Typing for you.** Click in a text box and say "type this: see you at five".
+- **Dictating into any app.** Click in a text box, hold **Right Ctrl**, talk and let go: the text appears there, with commas and full stops. Pick F8 or F9 instead, or switch it off, under **Hold a key to dictate** in the tray.
+  Not in password boxes, terminals or banking, and it never presses Enter. If it finds no text box, it copies the text for you. "Type this: see you at five" works too.
 - **Reading.** "Explain this error", "draft a reply to this message", "sum this up": it reads the window in front, or just what you selected. Scans and apps like Google Docs
   are read by text recognition on your computer. To see what a picture or video shows, it asks before taking a picture of that one window; that needs a Gemini (free),
   OpenAI or Claude key, or an Ollama model that can see.
@@ -188,6 +189,7 @@ their buttons when Ultron opened them. Chrome and Chromium only do when started 
 | Song on the island | ✓ | – | ✓ |
 | Reading the window in front | ✓ | – | ✓ |
 | Pressing buttons and filling in boxes | ✓ | – | ✓ |
+| Holding a key to dictate | ✓ | – | ✓ with X11 |
 | Mouse, keys, dragging, moving windows, pointing at things, Esc twice to stop | ✓ | – | ✓ with X11 |
 | Pressing send in WhatsApp, calls through Phone Link | ✓ | – | – |
 
@@ -393,6 +395,7 @@ set `ULTRON_PILOT_MODEL` to use a stronger one just for this.
 | `ultron/speaking.py` | Turning answers into sound |
 | `ultron/stopwatch.py` | How long you wait, and for what |
 | `ultron/spoken.py` | Where sentences end, and how numbers and signs are said |
+| `ultron/dictate.py` | Holding a key to dictate |
 | `ultron/voiceid.py` | Knowing your voice |
 | `ultron/echo.py` | Taking its own voice out of the microphone, so you can talk over it |
 | `ultron/models.py` | Downloads the speech models once and checks them |

@@ -101,7 +101,31 @@ def try_app(version: str) -> None:
         app.kill()
 
 
+def holding(desk) -> None:
+    """The key for dictation, alone and as part of a shortcut."""
+    from ultron import dictate
+
+    said, code, c = [], desk.d.keysym_to_keycode(desk.XK.XK_Control_R), desk.d.keysym_to_keycode(desk.XK.XK_c)
+    hold = dictate.Hold(type("V", (), {"dictate": lambda s, what: said.append(what)})())
+    for other in (False, True):
+        run(lambda: desk._fake(desk.X.KeyPress, code))
+        began = time.monotonic()
+        while time.monotonic() - began < 0.4:
+            hold.look(desk, "right ctrl", time.monotonic())
+            time.sleep(0.01)
+        if other:
+            run(lambda: desk._fake(desk.X.KeyPress, c))
+            time.sleep(0.05)
+            hold.look(desk, "right ctrl", time.monotonic())
+            run(lambda: desk._fake(desk.X.KeyRelease, c))
+        run(lambda: desk._fake(desk.X.KeyRelease, code))
+        time.sleep(0.05)
+        hold.look(desk, "right ctrl", time.monotonic())
+    assert said == ["start", "stop", "start", "cancel"], said
+
+
 def x11(desk, win) -> None:
+    holding(desk)
     before = run(lambda: desk.rect(win.hwnd))
     run(lambda: desk.place(win, "left"))
     time.sleep(0.4)

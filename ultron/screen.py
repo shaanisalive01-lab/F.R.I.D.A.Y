@@ -656,6 +656,19 @@ class Desktop(Pointer):
             return 0.0
         return ((ctypes.windll.kernel32.GetTickCount() - last.time) & 0xFFFFFFFF) / 1000
 
+    def held(self, key: str) -> bool:
+        """Whether the key for dictation is down."""
+        from ultron.dictate import KEYS
+
+        return bool(self.u.GetAsyncKeyState(KEYS[key]) & 0x8000)
+
+    def other_keys(self, key: str) -> bool:
+        """Any other key or mouse button. Ctrl also counts as its left and right one."""
+        from ultron.dictate import KEYS
+
+        mine = {KEYS[key], *((0x11,) if "ctrl" in key else ())}
+        return any(self.u.GetAsyncKeyState(k) & 0x8000 for k in range(1, 0xFF) if k not in mine)
+
     def esc_down(self) -> bool:
         return bool(self.u.GetAsyncKeyState(VK["esc"]) & 0x8000)
 

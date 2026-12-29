@@ -551,6 +551,19 @@ class X11(Eyes):
 
     # -- mouse and keyboard --
 
+    def _hold_code(self, key: str) -> int:
+        return self.eye.keysym_to_keycode({"right ctrl": self.XK.XK_Control_R, "f8": self.XK.XK_F8, "f9": self.XK.XK_F9}[key])
+
+    def held(self, key: str) -> bool:
+        with self.look:
+            code = self._hold_code(key)
+            return bool(self.eye.query_keymap()[code // 8] >> code % 8 & 1)
+
+    def other_keys(self, key: str) -> bool:
+        with self.look:
+            code, now = self._hold_code(key), self.eye.query_keymap()
+            return any(b & ~(1 << code % 8 if n == code // 8 else 0) for n, b in enumerate(now))
+
     def esc_down(self) -> bool:
         with self.look:
             code = self.eye.keysym_to_keycode(self.XK.XK_Escape)
