@@ -10,7 +10,7 @@ from types import SimpleNamespace
 import pytest
 
 from test_ultron import FakeDesk, call, desk, do, go, home, make, script  # noqa: F401
-from ultron import instant, look, pilot, quick, screen, settings, store, system, tools, undo
+from ultron import instant, look, pilot, quick, screen, settings, store, system, telegram, tools, undo  # noqa: F401  (telegram adds its tools)
 from ultron.screen import Item, Window
 from ultron.system import CantDo
 from ultron.tools import TOOLS, ToolError

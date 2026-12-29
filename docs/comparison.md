@@ -24,7 +24,7 @@
 
 | | How much it would matter for Ultron |
 |---|---|
-| More than 20 chat apps (WhatsApp, Discord, Slack, Signal, iMessage and more). Ultron has Telegram | High: a second one, such as Discord |
+| More than 20 chat apps (WhatsApp, Discord, Slack, Signal, iMessage and more). Ultron has Telegram and Discord | Medium |
 | Phone apps, with camera and location | High, but a big project |
 | Skills and plugins that others write and share | Medium. It is also its weak spot, see below |
 | Web hooks, several helpers at once | Medium: Ultron has scheduled tasks, watches and 3 background jobs, but no web hooks |
@@ -48,6 +48,4 @@ Ultron listens only on your own computer, has no shared skills, and asks before 
 
 They all have stronger AI, more languages and phone apps. Ultron is free, open, keeps your voice on your computer, and does what you teach it.
 
-## What to take from this, in this order
-
-1. Discord as a second way to reach it.
+What this comparison asked for first, its own browser, tasks on a schedule and Discord, has been built since.

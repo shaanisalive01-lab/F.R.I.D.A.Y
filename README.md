@@ -146,7 +146,7 @@ It uses the Edge or Chrome you already have, in a separate window with its own s
 - **Honest replies.** If the AI claims it did something no tool did, you never hear the claim: it has to do it or admit it couldn't. Weather and news are looked up, not guessed.
 - **Backup AI.** Save keys for several providers and choose their order in the **AI** tab. If one is busy, broken or silent for 4 seconds, the next is asked too and the quickest answers. An action that
   already ran is never run again.
-- **More ways in:** your own [Telegram bot](#your-phone) on your phone, and [connected apps](#connected-apps) such as Notion and Linear.
+- **More ways in:** your own [Telegram or Discord bot](#your-phone) on your phone, and [connected apps](#connected-apps) such as Notion and Linear.
 
 <img src="docs/live.png" alt="The island showing the song that is playing, with a timer beside it" width="460">
 
@@ -316,11 +316,22 @@ To cover your mobile too, forward missed calls to it. Turn it off with "Help wit
 
 ## Your phone
 
+Telegram or Discord, or both. The pairing and the safety are the same.
+
+**Telegram**
+
 1. In Telegram, message **@BotFather**, send `/newbot` and follow the steps. It gives you a token.
 2. Add `TELEGRAM_BOT_TOKEN=` with that token to `~/.ultron/.env` and start Ultron again.
-3. In the tray choose **Connect my phone**, and send the code it shows to your bot.
+3. In the tray choose **Connect my phone → Telegram**, and send the code it shows to your bot.
 
-Only that one chat is ever answered. Your computer has to be on and awake. Reminders arrive on both. Things
+**Discord**
+
+1. On [discord.com/developers](https://discord.com/developers/applications) choose **New Application**, then **Bot → Reset Token**, and copy the token. Switch **Public Bot** off if you can.
+2. Add `DISCORD_BOT_TOKEN=` with that token to `~/.ultron/.env` and start Ultron again.
+3. Discord only lets a bot write to people it shares a server with. So under **OAuth2 → URL Generator** tick `bot`, open the address it makes and add the bot to a server of your own. It needs no permissions there.
+4. In the tray choose **Connect my phone → Discord**, and send the code to your bot as a private message.
+
+Only the chat you paired is ever answered, and never a Discord server. Your computer has to be on and awake. Reminders arrive on both. Things
 you need to be at the computer for, such as using the screen, calling from your phone or booking a table, don't work from there.
 
 ## Connected apps
@@ -430,7 +441,7 @@ set `ULTRON_PILOT_MODEL` to use a stronger one just for this.
 | `ultron/status.py` | The briefing, the check-up of the computer and early warnings |
 | `ultron/lookout.py` | Keeping watch on a program, a download or a web page |
 | `ultron/ideas.py` | Its own ideas, its principles, and what it may never offer |
-| `ultron/telegram.py` | Your phone |
+| `ultron/telegram.py`, `ultron/discord.py` | Your phone |
 | `ultron/apps.py` | Connected apps (MCP) |
 | `ultron/languages.py` | What each language needs |
 | `ultron/day.py` | Calendar and mail |
@@ -483,7 +494,7 @@ To build one yourself, in `shell`: `npm run bundle && npm run dist`, on the syst
 - The meaning model runs on your computer. `~/.ultron/meaning.db` holds only numbers, not your texts.
 - The index of your files stays in `~/.ultron/files.db`. Only the few passages that match a question go to your AI model.
   Files with names like "passwords" are skipped, and so are ones that exist only in the cloud.
-- What you send through Telegram passes through Telegram's servers, like any bot chat.
+- What you send through Telegram or Discord passes through their servers, like any bot chat.
 - Connected apps get what you ask them to do. Anything an app doesn't mark as read-only waits for your click, each time.
   Sign-ins are kept in `~/.ultron/apps`.
 - When Ultron talks on the phone, speech is turned to text on your computer; the text goes to your AI model

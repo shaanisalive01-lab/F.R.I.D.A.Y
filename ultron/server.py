@@ -17,7 +17,7 @@ from typing import Any
 from fastapi import FastAPI, HTTPException, Request, WebSocket, WebSocketDisconnect
 from fastapi.responses import FileResponse
 
-from ultron import apps, browser, calls, checks, config, day, dictate, exam, files, ideas, jobs as background, languages, learning, lessons, llm, lookout, meaning, memory, models, notice, panels, playing, recall, report, routines, schedule, screen, settings, store, system, telegram
+from ultron import apps, browser, calls, checks, config, day, dictate, discord, exam, files, ideas, jobs as background, languages, learning, lessons, llm, lookout, meaning, memory, models, notice, panels, playing, recall, report, routines, schedule, screen, settings, store, system, telegram
 from ultron.brain import Brain, timers
 from ultron.tools import PROBLEMS, ToolError
 
@@ -106,10 +106,11 @@ def create_app(voice: bool = False, voice_problem: str = "") -> FastAPI:
         jobs.append(asyncio.create_task(schedule.watch()))
         jobs.append(asyncio.create_task(memory.watch(lambda: brain.idle)))
         jobs.append(asyncio.create_task(playing.watch(hub.emit, lambda: settings.load()["playing"] and not notice.presenting())))
-        if link := telegram.from_env():
-            telegram.link = link
-            hub.listeners.append(link.heard)
-            jobs.append(asyncio.create_task(link.run()))
+        for app in (telegram, discord):
+            if link := app.from_env():
+                app.link = link
+                hub.listeners.append(link.heard)
+                jobs.append(asyncio.create_task(link.run()))
         threading.Thread(target=files.keep_fresh, daemon=True, name="files").start()
         if voice or os.environ.get("ULTRON_VERSION"):
             threading.Thread(target=_learn_meaning, daemon=True, name="meaning").start()
@@ -131,7 +132,7 @@ def create_app(voice: bool = False, voice_problem: str = "") -> FastAPI:
         if ears:
             ears.stop()
         await asyncio.to_thread(browser.stop)
-        telegram.link = None
+        telegram.link = discord.link = None
         for b in list(background.running):
             if b.task:
                 b.task.cancel()
@@ -172,7 +173,8 @@ def create_app(voice: bool = False, voice_problem: str = "") -> FastAPI:
                 "files_known": 0 if files.status["working"] else files.status["files"], "files_working": files.status["working"],
                 "modes": [r["name"] for r in store.query("SELECT name FROM routines ORDER BY name")],
                 "apps": dict(apps.apps.state) if apps.apps else {},
-                "phone": {"bot": telegram.link.name, "paired": telegram.link.chat is not None} if telegram.link else None}
+                "phone": {"bot": " and ".join(x.name for x in phones.values()), "paired": any(x.chat is not None for x in phones.values())} if (phones := telegram.links()) else None,
+                "phones": {n: x.chat is not None for n, x in phones.items()}}
 
     @app.get("/settings")
     def get_settings(request: Request) -> dict[str, Any]:
@@ -208,7 +210,7 @@ def create_app(voice: bool = False, voice_problem: str = "") -> FastAPI:
         """The tray menu's version of "connect Notion" and "connect my phone"."""
         check(request)
         name = (await request.json()).get("name")
-        fn = telegram.connect_phone if name == "phone" else telegram.disconnect_phone if name == "no phone" else lambda: apps.connect_app(str(name))
+        fn = (lambda: telegram.connect_phone(name.removeprefix("phone").strip())) if str(name).startswith("phone") else telegram.disconnect_phone if name == "no phone" else lambda: apps.connect_app(str(name))
         try:
             text = await asyncio.to_thread(fn)
         except ToolError as exc:

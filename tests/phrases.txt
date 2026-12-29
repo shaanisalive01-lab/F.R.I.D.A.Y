@@ -420,3 +420,12 @@ schedule_task | check the tickets for me each evening til i say stop
 - | i like the blue one more
 - | why is the sky blue
 - | clean your room they said
+# from the phone
+!connect_phone app~discord | connect discord bro
+!connect_phone app~telegram | link my phone to telegram
+!connect_phone | connect my phone
+!disconnect_phone app~discord | disconnect discord
+!open_app name~discord | open discord bro
+!close_app app~discord | kill discord
+- | discord is down again
+- | my friend is on telegram all day

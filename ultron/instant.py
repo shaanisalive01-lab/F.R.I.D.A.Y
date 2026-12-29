@@ -152,10 +152,13 @@ def _move(m: re.Match[str]):
     return schedule.move(m[1], m[2])
 
 
+_PHONE = r"(?:my |the )?(?:phone|mobile)|(?:my |the )?(?:(?:phone|mobile) (?:to|with|through|on|via) )?(telegram|discord)(?: bot| account)?"
 _ISLAND = r"(?:island|orb|look|theme|colou?rs?|style)"
 _PLANNED = r"(?:schedules?|scheduled (?:task|job|thing)s?|task|automation)"
 
 RULES: list[tuple[str, Any]] = [
+    (rf"{_LEAD}(?:connect|link|pair|set ?up) (?:{_PHONE})", lambda m: ("connect_phone", {"app": m[1].lower()} if m[1] else {})),
+    (rf"{_LEAD}(?:disconnect|unlink|unpair) (?:{_PHONE})", lambda m: ("disconnect_phone", {"app": m[1].lower()} if m[1] else {})),
     (rf"{_LEAD}(?:(?:change|switch|set|turn|make|use|go|show)(?: me)?(?: to)? )?(?:the |your )?(?:{_ISLAND} )?(?:to )?(?:the |your )?(red|blue|clean) {_ISLAND}|{_LEAD}(?:change|switch|set|turn|make) (?:the |your )(?:{_ISLAND} )+(?:to )?(red|blue|clean)",
      lambda m: ("island_look", {"look": (m[1] or m[2]).lower()})),
     (r"(?:turn|switch) (on|off) (?:the |your )?(?:island |quiet )?(?:sounds|sound effects|beeps|chimes)|(?:turn|switch) (?:the |your )?(?:island |quiet )?(?:sounds|sound effects|beeps|chimes) (on|off)", lambda m: ("island_look", {"sounds": (m[1] or m[2]).lower()})),

@@ -51,8 +51,8 @@ set_call_me: call me boss; stop calling me sir; use my nickname
 undo_last: undo that; take it back; put it back how it was; revert the last thing; that was a mistake, reverse it
 know_person: Tom is my brother; my sister is called Tara; my boss's name is Mr Lee; when I say mum I mean Anita
 search_chats: what did we talk about yesterday; what did I say about the trip last week; that idea I told you about; what did you suggest for dinner before; remember when we discussed
-connect_phone: connect my phone; link Telegram; pair my mobile; I want to use you from my phone
-disconnect_phone: disconnect my phone; unlink Telegram; remove my mobile
+connect_phone: connect my phone; link Telegram; pair the Discord bot; pair my mobile; I want to use you from my phone
+disconnect_phone: disconnect my phone; unlink Telegram; stop answering on Discord; remove my mobile
 play_tabs: play the videos in all my tabs; run every video in each browser tab; press play in every tab; start all the lectures I have open; keep my course videos running
 look_into: look into which laptop is best for students; research this for me while I work; find out in the background; compare the best options and tell me later
 list_jobs: how is it going; how far are you with that; what are you working on; is the job finished

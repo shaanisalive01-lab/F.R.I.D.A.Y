@@ -260,7 +260,7 @@ function moreMenu(s, change) {
     },
     s.phone?.paired
       ? { label: 'Disconnect my phone', click: () => ask('/connect', { name: 'no phone' }) }
-      : { label: 'Connect my phone', click: () => ask('/connect', { name: 'phone' }) },
+      : { label: 'Connect my phone', submenu: ['Telegram', 'Discord'].map((name) => ({ label: name, click: () => ask('/connect', { name: `phone ${name.toLowerCase()}` }) })) },
     { label: 'Show music on the island', type: 'checkbox', checked: s.playing, click: change({ playing: !s.playing }) },
     ...(s.whatsapp_available ? [{ label: 'Press send in WhatsApp after my click', type: 'checkbox', checked: s.whatsapp, click: change({ whatsapp: !s.whatsapp }) }] : []),
     { label: 'Speak up when useful', type: 'checkbox', checked: s.nudges, click: change({ nudges: !s.nudges }) },

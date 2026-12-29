@@ -26,6 +26,8 @@ link: Link | None = None
 
 
 class Link:
+    APP = "Telegram"
+
     def __init__(self, token: str):
         self.token = token
         self.http = httpx.AsyncClient(timeout=httpx.Timeout(20, read=70))
@@ -37,7 +39,7 @@ class Link:
 
     @property
     def chat(self) -> int | None:
-        saved = store.note("telegram")
+        saved = store.note(self.APP.lower())
         return int(saved) if saved else None
 
     def new_code(self) -> str:
@@ -51,6 +53,9 @@ class Link:
             raise RuntimeError(f"Telegram {method}: {data.get('error_code')} {data.get('description')}")
         return data["result"]
 
+    async def typing(self) -> None:
+        await self.call("sendChatAction", chat_id=self.chat, action="typing")
+
     async def send(self, chat: int, text: str, card: dict[str, Any] | None = None) -> None:
         body: dict[str, Any] = {"chat_id": chat, "text": text[:4000]}
         if card:
@@ -62,7 +67,7 @@ class Link:
     async def emit(self, event: dict[str, Any]) -> None:
         """What the phone's brain says. Cards become buttons under the reply."""
         if event["type"] == "state" and event["state"] == "thinking" and self.chat:
-            self._later(self.call("sendChatAction", chat_id=self.chat, action="typing"))
+            self._later(self.typing())
         elif event["type"] in ("confirm", "suggest"):
             self.card = event
         elif event["type"] == "clear":
@@ -76,7 +81,7 @@ class Link:
                 try:
                     await self.send(self.chat, text, card)
                 except Exception as exc:
-                    log.warning("Couldn't answer on Telegram: %s", self._safe(exc))
+                    log.warning("Couldn't answer on %s: %s", self.APP, self._safe(exc))
 
     def heard(self, event: dict[str, Any]) -> None:
         """Reminders and finished calls also go to the phone."""
@@ -88,7 +93,7 @@ class Link:
             try:
                 await coro
             except Exception as exc:
-                log.warning("Telegram: %s", self._safe(exc))
+                log.warning("%s: %s", self.APP, self._safe(exc))
 
         job = asyncio.get_running_loop().create_task(safely())
         self.jobs.add(job)
@@ -148,7 +153,7 @@ class Link:
         text = re.sub(r"\s", "", text)
         if text.isascii() and hmac.compare_digest(text, self.code):
             old, self.code = self.chat, ""
-            store.note("telegram", str(chat))
+            store.note(self.APP.lower(), str(chat))
             await self.send(chat, "Hello! This phone is connected. Ask me anything, or tell me what to do.")
             if old and old != chat:
                 await self.send(old, "Another phone was connected, so this one is not any more.")
@@ -156,20 +161,39 @@ class Link:
             self.tries += 1
 
 
-@tool("Connect the user's phone through Telegram: gives a code to send to the bot.", effect=True, when="phone|telegram|mobile")
-def connect_phone() -> str:
-    if not link:
-        raise ToolError("First make a bot: message BotFather on Telegram, send /newbot, and put the token in the settings file as TELEGRAM_BOT_TOKEN. The README shows how.")
-    if not link.name:
-        raise ToolError("I can't reach Telegram. Check the token and your internet.")
-    code = link.new_code()
-    return f"On your phone, open Telegram, find @{link.name} and send it this code within ten minutes: {code[:3]} {code[3:]}"
+HOW = {"telegram": "First make a bot: message BotFather on Telegram, send /newbot, and put the token in the settings file as TELEGRAM_BOT_TOKEN. The README shows how.",
+       "discord": "First make a bot on discord.com/developers and put its token in the settings file as DISCORD_BOT_TOKEN. The README shows how."}
 
 
-@tool("Disconnect the phone from Ultron on Telegram.", effect=True, when="phone|telegram|mobile")
-def disconnect_phone() -> str:
-    store.run("DELETE FROM notes WHERE name='telegram'")
-    return "Your phone is disconnected."
+def links() -> dict[str, Link]:
+    """The phone links that are set up."""
+    from ultron import discord
+
+    return {name: x for name, x in (("telegram", link), ("discord", discord.link)) if x}
+
+
+@tool("Connect the user's phone through Telegram or Discord: gives a code to send to the bot. app is telegram or discord, only when they say which.", {"app": "string?"}, effect=True, when="phone|telegram|discord|mobile")
+def connect_phone(app: str = "") -> str:
+    app, have = app.strip().lower(), links()
+    if app and app not in HOW:
+        raise ToolError("I can connect Telegram or Discord.")
+    app = app or next(iter(have), "telegram")
+    if app not in have:
+        raise ToolError(HOW[app])
+    bot = have[app]
+    if not bot.name:
+        raise ToolError(f"I can't reach {bot.APP}. Check the token and your internet.")
+    code = bot.new_code()
+    return f"On your phone, open {bot.APP}, find {'@' if app == 'telegram' else ''}{bot.name} and send it this code within ten minutes: {code[:3]} {code[3:]}"
+
+
+@tool("Disconnect the phone from Ultron. app is telegram or discord; empty for both.", {"app": "string?"}, effect=True, when="phone|telegram|discord|mobile")
+def disconnect_phone(app: str = "") -> str:
+    app = app.strip().lower()
+    for name in HOW:
+        if app in ("", name):
+            store.run("DELETE FROM notes WHERE name=?", name)
+    return f"{app.capitalize()} is disconnected." if app else "Your phone is disconnected."
 
 
 def from_env() -> Link | None:
