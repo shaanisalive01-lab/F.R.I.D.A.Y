@@ -15,6 +15,11 @@ Every new model is checked for size, speed and licence first, and left out when 
 - [x] Learning from corrections, knowing people ("my brother"), asking when unsure, and "undo that"
 - [x] A guided first setup
 
+## Proof that it works in daily life
+
+- [ ] The first exam score from a real computer, and a week of normal use written down
+- [ ] A scorecard: each day, how many requests worked the first time, were corrected, failed or were slow. Only counts, so it can be shared. The goal is 95 of 100
+
 ## Part 2: Natural conversation
 
 - [ ] A small neural network of its own that decides what to do, trained on the example sentences and on your corrections, on your own computer.
@@ -27,8 +32,13 @@ Every new model is checked for size, speed and licence first, and left out when 
 
 ## Part 3: Working by itself
 
+- [ ] Learning at night: retry what failed without carrying it out, tidy up what it learned, retrain the network, and keep that only if the exam score goes up
+- [ ] Plan, do, check, try again: a plan for big requests, with each step checked
 - [ ] Background jobs, with the Mission shape
+- [ ] "Watch me": show it something once, and it can repeat it. It remembers which button, not where it was
+- [ ] A map of your life: people, projects, files and dates, connected
 - [ ] Your habits, and speaking up with linked ideas
+- [ ] A second opinion: another AI checks difficult work before you get it
 
 ## Part 4: Fitness
 
@@ -49,3 +59,4 @@ Every new model is checked for size, speed and licence first, and left out when 
 - [ ] A wake word tuned to your voice, knowing who's speaking, and hearing the doorbell
 - [ ] The 2027 vision board
 - [ ] Free signing for Windows, if Ultron qualifies
+- [ ] Making its own tools: written by Ultron, tested in a locked box, and kept only with your yes. Last, because it is the riskiest
