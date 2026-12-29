@@ -18,7 +18,7 @@ Every new model is checked for size, speed and licence first, and left out when 
 
 ## Part 2: Natural conversation
 
-- [ ] "Has he finished?", judged from your tone (Smart Turn was tried and cut people off: see [research](docs/research.md))
+- [ ] "Has he finished?", judged from your tone (Smart Turn was tried and cut people off. Free recordings of real talk to measure the next idea on were found: see [research](docs/research.md))
 - [x] Answers in writing when you ask for that
 - [x] Hold a key to dictate into any app
 - [x] A page to click through the island's shapes and pick a look: red, blue or clean
@@ -42,7 +42,7 @@ Every new model is checked for size, speed and licence first, and left out when 
 - [x] Discord as a second way to reach Ultron from your phone
 - [x] Panels for more than fitness, and the full-screen command centre
 - [x] The smart home through Home Assistant
-- [ ] Screen features and the song on the island for Mac
+- [ ] Screen features and the song on the island for Mac (built; ticked off once a real Mac has tried it)
 
 ## Part 6: Harder or optional
 

@@ -34,6 +34,7 @@ The one-layer network was chosen because the bigger one was no better overall. A
 **Which app you open next: keep counting.** One study found that simple frequency had the highest precision ([Context-Based Prediction of App Usage](https://ar5iv.arxiv.org/html/1512.07851)). Ultron's habits already work that way. No direct comparison with trees was found.
 
 **Have you finished talking? Tried, and left out.** [Smart Turn](https://github.com/pipecat-ai/smart-turn) (read in full) hears it from your tone: free (BSD), 8 MB, 23 languages. Measured here on 211 recordings of people reading aloud (LibriSpeech), it called 80% of whole sentences finished, but also 64% of sentences cut off at a pause, at 57 ms each. Pauses in reading are not quite pauses in talking, so this is a hard test, but it would have cut people off. Ultron goes on deciding by your words.
+Better recordings to measure the next idea on exist: [real people talking](https://huggingface.co/datasets/pipecat-ai/human_5_all), 3,862 pieces marked as finished or not (BSD). They haven't been used yet.
 
 **A wake word tuned to your voice. Later.** [openWakeWord](https://github.com/dscripka/openWakeWord/blob/main/docs/custom_verifier_models.md) (read in full) adds a small logistic regression trained on three recordings of you and ten seconds of other speech. It publishes no figure for how much that helps, and it has to be redone in a room that sounds different.
 
@@ -68,6 +69,11 @@ nothing to connect to, and closing the pipe closes the browser. Measured on Linu
 It used 295 MB when empty and 811 MB with 8 of these tiny videos; real courses need more. **Tabs don't work for videos:** the browser doesn't load a video in a tab that was never visible, and pauses one without sound
 when it is hidden. Telling the page that it is being watched would get around that, but it is a lie to the website, so each lesson gets a small window of its own instead, which may be behind yours.
 Websites can also see that the browser is controlled, and some will say no. Ultron doesn't hide it.
+
+**Checked against the real thing.** Zen 1.28b on Linux: playing the videos in 5 lesson tabs (15 seconds), closing tabs by name, all others and all, bringing them back, and half the screen. Its address bar can't be read, so the address now comes from the page itself:
+2 seconds for 7 tabs instead of 14. Pages that other programs open in Zen come in separate "Little Zen" windows, not tabs. Home Assistant 2026.12.4 with its demo devices: lights, heating, blinds, fans, music, locks and doors, and a wrong token.
+
+**The island's sounds.** Mixed under 8 spoken requests, they changed no word that matters (14 of 16 exactly the same, the others "five" against "5"), and were never taken for speech.
 
 ## What to do next, in this order
 

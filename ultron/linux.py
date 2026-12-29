@@ -256,8 +256,15 @@ class Eyes:
     def boxes(self, win: Any) -> list[tuple[Any, str]]:
         from ultron.screen import Item
 
-        nodes = [n for n in self._inside(win) if KINDS.get(n.role) == "textbox" and not n.secret and n.has(EDITABLE)][:30]
+        # The address bar of Zen and Firefox is a list you can type in.
+        nodes = [n for n in self._inside(win) if KINDS.get(n.role) in ("textbox", "dropdown") and not n.secret and n.has(EDITABLE)][:30]
         return [(Item(0, "textbox", n.name, n.rect), t) for n, t in zip(nodes, self.reader.texts(nodes, 8000))]
+
+    def address(self, win: Any) -> str:
+        """The address of the page in a browser, as the page itself tells it."""
+        pages = sorted((n for n in self._inside(win) if n.role == "document web"), key=lambda n: (n.rect[2] - n.rect[0]) * (n.rect[3] - n.rect[1]), reverse=True)
+        got = self.reader._bus().ask([(*n.ref, A11Y + "Document", "GetAttributeValue", "s", ("DocURL",)) for n in pages[:3]])
+        return next((u for u in got if isinstance(u, str) and u.startswith("http")), "")
 
     def focused(self) -> Any:
         from ultron.screen import Item

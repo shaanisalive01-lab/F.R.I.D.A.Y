@@ -1,0 +1,85 @@
+"""Tries the tab features in the real Zen browser:  zen_desktop.py <path to zen>. On Linux under X11 with at-spi, or on Windows."""
+
+import asyncio
+import os
+import subprocess
+import sys
+import tempfile
+import time
+from pathlib import Path
+
+HERE = Path(__file__).parent
+sys.path.insert(0, str(HERE))
+HOME = Path(tempfile.mkdtemp())
+os.environ["ULTRON_HOME"] = str(HOME)
+from ultron import brain, jobs, screen, tabs, tools, undo  # noqa: E402
+from website import Site  # noqa: E402
+
+run = lambda f, *a: screen.THREAD.submit(f, *a).result()  # noqa: E731
+wrong = []
+
+
+def check(name, fn, want):
+    began = time.perf_counter()
+    try:
+        got = fn()
+    except Exception as exc:
+        got = f"{type(exc).__name__}: {exc}"
+    fine = want(got)
+    if not fine:
+        wrong.append(name)
+    print(f"  {'ok ' if fine else 'NOT'} {name}: {time.perf_counter() - began:.1f} s -> {str(got)[:300]}", flush=True)
+    return got
+
+
+site, profile = Site(), HOME / "zen"
+# Typed into new tabs, as you would: Zen puts what other programs open into small windows of its own.
+pages = [f"{site.url}/{p}" for p in ("lesson/1?long", "lesson/2?long", "quiz/1", "button", "lesson/4?long")]
+profile.mkdir()
+(profile / "user.js").write_text("".join(f"user_pref({k}, {v});\n" for k, v in (
+    ('"browser.shell.checkDefaultBrowser"', "false"), ('"zen.welcome-screen.seen"', "true"), ('"browser.aboutwelcome.enabled"', "false"), ('"datareporting.policy.dataSubmissionEnabled"', "false"),
+    ('"browser.sessionstore.resume_from_crash"', "false"), ('"browser.tabs.warnOnClose"', "false"), ('"app.update.enabled"', "false"))), encoding="utf-8")
+app = subprocess.Popen([sys.argv[1], "--no-remote", "--profile", str(profile)], env={**os.environ, "GNOME_ACCESSIBILITY": "1", "MOZ_ENABLE_WAYLAND": "0"}, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+try:
+    desk = run(screen.desktop)
+    end = time.monotonic() + 60
+    while time.monotonic() < end and not any(w.app in tabs.BROWSERS for w in run(desk.windows)):
+        time.sleep(0.5)
+    time.sleep(4)
+    run(desk.focus, run(tabs.browser, desk, ""))
+    for address in pages:
+        run(desk.press, "ctrl+t")
+        time.sleep(0.6)
+        run(desk.type, address)
+        run(desk.press, "enter")
+        time.sleep(1)
+    print("On screen:", [(w.app, w.title) for w in run(desk.windows)])
+    win = run(tabs.browser, desk, "")
+    run(desk.focus, win)
+    page = run(tabs.look, desk, win)
+    print("  the tab in front:", page.address, "|", page.title, "| tabs:", page.tabs, "| play:", page.play and page.play.name)
+    if "--list" in sys.argv:
+        print([(i.kind, i.name) for i in run(desk.items, win)])
+
+    async def videos():
+        async def emit(_e): pass
+        jobs.brain = brain.Brain(emit)
+        rounds = tabs.Rounds(jobs.Job("test"), "", 0)
+        await rounds.once()
+        return sorted(rounds.state.values()), rounds.report()
+
+    check("the addresses of the tabs", lambda: tabs.addresses(), lambda got: len(got) >= 5 and sum(site.url.removeprefix("http://") in a for a in got) == 5)
+    check("playing the videos", lambda: asyncio.run(videos()), lambda got: isinstance(got, tuple) and got[0].count("playing") == 4 and got[0].count("yours") >= 1)
+    check("closing the quiz tab by name", lambda: tabs.close_tabs("quiz"), lambda got: got == "Closed 1 tab.")
+    check("closing the others", lambda: tabs.close_tabs("other"), lambda got: str(got).startswith("Closed "))
+    check("bringing them back", lambda: undo.undo_last(), lambda got: "back" in str(got))
+    time.sleep(3)
+    check("half the screen", lambda: tools.arrange_window("left", "zen"), lambda got: got == "Done.")
+    check("closing everything", lambda: tabs.close_tabs("all"), lambda got: str(got).startswith("Closed "))
+    time.sleep(2)
+    print("  left on screen:", [(w.app, w.title) for w in run(desk.windows)])
+    print("All good in Zen." if not wrong else f"Not right in Zen: {', '.join(wrong)}")
+finally:
+    app.kill()
+    site.close()
+sys.exit(bool(wrong))

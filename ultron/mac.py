@@ -282,6 +282,13 @@ class Mac:
     def boxes(self, win: Any) -> list[tuple[Any, str]]:
         return [(i, str(d["AXValue"] or "")) for d in self._walk(win) if d["AXSubrole"] != "AXSecureTextField" and (i := self._item(d)) and i.kind == "textbox"][:30]
 
+    def address(self, win: Any) -> str:
+        """The address of the page in a browser, as the page itself tells it."""
+        for d in self._walk(win):
+            if d["AXRole"] == "AXWebArea" and (url := str(self._get(d["ref"], "AXURL") or "")).startswith("http"):
+                return url
+        return ""
+
     def focused(self) -> Any:
         e = self._get(self.A.AXUIElementCreateSystemWide(), "AXFocusedUIElement")
         if e is None:

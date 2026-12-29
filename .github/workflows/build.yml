@@ -42,6 +42,14 @@ jobs:
         if: runner.os == 'Windows' && !cancelled()
         timeout-minutes: 6
         run: uv run --frozen --extra voice --extra dev --python 3.13 python -X utf8 -u tests/windows_desktop.py
+      - name: In the real Zen browser on Windows
+        if: runner.os == 'Windows' && !cancelled()
+        timeout-minutes: 5
+        shell: bash
+        run: |
+          curl -fsSL -o "$RUNNER_TEMP/zen.exe" https://github.com/zen-browser/desktop/releases/latest/download/zen.installer.exe
+          powershell -Command "Start-Process -Wait '$(cygpath -w "$RUNNER_TEMP/zen.exe")' /S"
+          uv run --frozen --extra voice --extra dev --python 3.13 python -X utf8 -u tests/zen_desktop.py "$(cygpath -u "$PROGRAMFILES")/Zen Browser/zen.exe"
   pack:
     needs: test
     strategy:

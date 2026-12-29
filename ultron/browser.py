@@ -402,6 +402,14 @@ class Tab:
 
     def press(self, key: str) -> None:
         name, code, letter = KEYS[key]
+        if key == "enter":
+            try:
+                if self.run("ultron.enter()") == "done":
+                    return
+            except CantDo as exc:
+                if "navigated" in str(exc) or "context" in str(exc) or "closed" in str(exc):  # the page left at once: it worked
+                    return
+                raise
         for kind in ("keyDown", "keyUp"):
             self.browser.send("Input.dispatchKeyEvent", {"type": kind, "key": name, "code": name if name != " " else "Space", "windowsVirtualKeyCode": code,
                                                          **({"text": letter} if letter and kind == "keyDown" else {})}, self.session)

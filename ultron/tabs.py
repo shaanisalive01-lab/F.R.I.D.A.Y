@@ -67,9 +67,16 @@ def inside(items: list[Item]) -> list[Item]:
     return [i for i in items if l <= i.middle[0] <= r and t <= i.middle[1] <= b]
 
 
+def _address(desk: Any, win: Window) -> str:
+    try:
+        return desk.address(win) if hasattr(desk, "address") else ""
+    except Exception:  # then the address bar has to do
+        return ""
+
+
 def look(desk: Any, win: Window) -> Page:
     items = desk.items(win, 1500)
-    address = next((text for box, text in desk.boxes(win) if re.search(r"address|url|search with", box.name, re.I) and "." in text), "")
+    address = _address(desk, win) or next((text for box, text in desk.boxes(win) if re.search(r"address|url|search with", box.name, re.I) and "." in text), "")
     page = Page(address.strip(), win.title, tabs=sum(i.kind == "tab" for i in items))
     usable = [i for i in inside(items) if i.enabled and i.kind in PRESSED]
     size = lambda i: (i.rect[2] - i.rect[0]) * (i.rect[3] - i.rect[1])  # noqa: E731

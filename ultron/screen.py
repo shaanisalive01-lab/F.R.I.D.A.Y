@@ -552,7 +552,9 @@ class Desktop(Pointer):
         uia = self._automation()
         from comtypes.gen import UIAutomationClient as U
 
-        edits = uia.CreateAndCondition(uia.CreatePropertyCondition(30022, False), uia.CreatePropertyCondition(30003, 50004))
+        # The address bar of Zen and Firefox may be a list you can type in.
+        kinds = uia.CreateOrCondition(uia.CreatePropertyCondition(30003, 50004), uia.CreatePropertyCondition(30003, 50003))
+        edits = uia.CreateAndCondition(uia.CreatePropertyCondition(30022, False), kinds)
         got, out = uia.ElementFromHandle(win.hwnd).FindAll(4, edits), []
         for i in range(min(got.Length, 30) if got else 0):
             e = got.GetElement(i)
@@ -567,9 +569,25 @@ class Desktop(Pointer):
                         text = p.DocumentRange.GetText(8000) if kind == "Text" else p.CurrentValue or ""
                 except Exception:
                     log.debug("A text box couldn't be read", exc_info=True)
+            if e.CurrentControlType == 50003 and not text:
+                continue
             r = e.CurrentBoundingRectangle
             out.append((Item(0, "textbox", e.CurrentName or "", (r.left, r.top, r.right, r.bottom)), text))
         return out
+
+    def address(self, win: Window) -> str:
+        """The address of the page in a browser, as the page itself tells it."""
+        uia = self._automation()
+        from comtypes.gen import UIAutomationClient as U
+
+        shown = uia.CreateAndCondition(uia.CreatePropertyCondition(30022, False), uia.CreatePropertyCondition(30003, 50030))
+        got = uia.ElementFromHandle(win.hwnd).FindAll(4, shown)
+        for i in range(min(got.Length, 5) if got else 0):
+            raw = got.GetElement(i).GetCurrentPattern(10002)
+            value = (raw.QueryInterface(U.IUIAutomationValuePattern).CurrentValue or "") if raw else ""
+            if value.startswith("http"):
+                return value
+        return ""
 
     def picture(self, win: Window, widest: int = 1600) -> bytes:
         """A PNG of just this window, even if another one covers part of it."""

@@ -76,6 +76,19 @@
       }
       return 'ok';
     },
+    // Real keys only reach a page that is visible. In a tab behind another one, Enter does here what it would do there.
+    enter() {
+      if (document.visibilityState === 'visible') return 'key';
+      let e = document.activeElement;
+      while (e?.shadowRoot?.activeElement) e = e.shadowRoot.activeElement;
+      const key = (t) => (e || document.body).dispatchEvent(new KeyboardEvent(t, { key: 'Enter', code: 'Enter', keyCode: 13, which: 13, bubbles: true, cancelable: true, composed: true }));
+      const go = key('keydown') && key('keypress');
+      if (go && e?.form && e.localName === 'input') e.form.requestSubmit();
+      else if (go && /^(a|button|summary)$/.test(e?.localName)) e.click();
+      else if (go && (e?.localName === 'textarea' || e?.isContentEditable)) document.execCommand('insertLineBreak');
+      key('keyup');
+      return 'done';
+    },
     scroll(down) { scrollBy(0, (down ? .8 : -.8) * innerHeight); },
     video() {
       let best = null, size = -1;

@@ -171,6 +171,18 @@ def test_it_opens_reads_types_and_remembers(site):
 
 
 @real
+def test_enter_also_works_in_a_tab_behind_another(site):
+    b = browser.get()
+    front, form = b.open(f"{site.url}/course"), b.open(f"{site.url}/form")
+    front.show()
+    form.ready()
+    form.fill(next(i for i in form.items() if i.name == "Your name"), "Asha")
+    form.press("enter")
+    form.ready()
+    go(until(lambda: site.sent == [("/join", {"name": "Asha", "city": "Pune"})]))
+
+
+@real
 def test_names_that_lie_and_boxes_that_ask(site):
     tab = browser.get().open(f"{site.url}/trick")
     tab.answers_questions(True)

@@ -80,6 +80,8 @@ def _address() -> str:
 
     def work() -> str:
         desk, win = look._window("")
+        if hasattr(desk, "address") and (said := desk.address(win)):
+            return said
         for box, text in desk.boxes(win):
             if re.search(r"address|url|search with", box.name, re.I) and re.match(r"(?:https?://)?[\w-]+(?:\.[\w-]+)+(?:[/?#:]\S*)?$", text.strip()):
                 return text.strip() if "://" in text else f"https://{text.strip()}"

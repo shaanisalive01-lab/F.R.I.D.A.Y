@@ -47,7 +47,7 @@ class Site:
                     return self.reply("<title>Access denied</title>Verify you are human to go on.", code=403)
                 if page.startswith("private") and not known:
                     return self.reply("", code=302, Location="/login")
-                video = lambda name: f"<video src='/{name}.webm' width=300 height=200></video>"  # noqa: E731
+                video = lambda name: f"<video controls src='/{name}.webm' width=300 height=200></video>"  # noqa: E731
                 pages = {
                     "login": "<title>Sign in</title><form method=post>Name <input name=who> Password <input type=password name=pw><button>Sign in</button></form>",
                     "course": "<title>Biology</title><h1>Biology</h1>" + "".join(f"<p><a href='/lesson/{n}'>Lesson {n}: cells</a>" for n in range(1, 7))
@@ -64,7 +64,7 @@ class Site:
                     "chain/2": f"<title>Chain 2</title>{video('short')}<button onclick=\"location='/quiz/1'\">Next lesson</button>",
                     "stops": f"<title>It asks</title>{video('long')}<div id=q></div><script>document.querySelector('video').ontimeupdate=e=>{{if(e.target.currentTime>.5){{e.target.pause();q.innerHTML='<input type=radio> A'}}}}</script>",
                     "framed": f"<title>Framed</title><iframe width=400 height=300 src='http://localhost:{site.port}/lesson/9?long'></iframe>",
-                    "button": "<title>Late player</title><div id=p></div><button aria-label='Play video' onclick=\"p.innerHTML='<video src=/long.webm autoplay muted width=300 height=200></video>';this.remove()\">▶</button>",
+                    "button": "<title>Late player</title><div id=p></div><button aria-label='Play video' onclick=\"p.innerHTML='<video src=/long.webm autoplay muted controls width=300 height=200></video>';this.remove()\">▶</button>",
                     "bank": "<title>Net banking</title><button>Go</button>",
                 }
                 if page.startswith("lesson/") or page.startswith("private/lesson/"):
