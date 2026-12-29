@@ -139,10 +139,22 @@ class Mac:
         return box
 
     def _put(self, hwnd: int, to: tuple[int, int, int, int]) -> None:
-        w = self._window(hwnd)[0]
+        w, pid = self._window(hwnd)
+        program = self.A.AXUIElementCreateApplication(pid)
+        told = self._get(program, "AXEnhancedUserInterface") is True
+        if told:  # while a program describes itself that thoroughly, macOS lets its windows glide, and they end up in the wrong place
+            self._set(program, "AXEnhancedUserInterface", False)
         point, size = self.Q.CGPointMake(to[0], to[1]), self.Q.CGSizeMake(to[2] - to[0], to[3] - to[1])
         for what, kind, value in (("AXSize", self.A.kAXValueCGSizeType, size), ("AXPosition", self.A.kAXValueCGPointType, point), ("AXSize", self.A.kAXValueCGSizeType, size)):
             self._set(w, what, self.A.AXValueCreate(kind, value))  # smaller first, or it doesn't fit where it goes
+        for _ in range(10):
+            now = self._frame(w)
+            if not now or max(abs(now[0] - to[0]), abs(now[1] - to[1])) < 4:
+                break
+            time.sleep(0.05)
+            self._set(w, "AXPosition", self.A.AXValueCreate(self.A.kAXValueCGPointType, point))
+        if told:
+            self._set(program, "AXEnhancedUserInterface", True)
 
     def _screens(self) -> list[tuple[int, int, int, int]]:
         """What is left of each screen beside the menu bar and the Dock, counted from the top like everything else here."""
