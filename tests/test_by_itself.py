@@ -375,3 +375,91 @@ def test_the_server_starts_jobs_and_stops_them(monkeypatch):
     with TestClient(create_app()):
         assert jobs.brain and jobs.loop
     assert not jobs.brain
+
+
+# -- closing tabs, and "don't ask me" --
+
+
+@pytest.mark.parametrize("said,want", [
+    ("close all the tabs of the zen browser", {"which": "all", "browser": "zen"}), ("don't ask me shit just close all the tabs", {"which": "all"}),
+    ("dont ask me anything, just close every tab in zen", {"which": "all", "browser": "zen"}), ("close all my zen tabs", {"which": "all", "browser": "zen"}),
+    ("close all other tabs", {"which": "other"}), ("close every tab except this one", {"which": "other"}), ("close this tab", {"which": "this"}), ("close the youtube tabs", {"which": "youtube"})])
+def test_ways_to_ask_for_closed_tabs(said, want):
+    assert instant.match(said) == ("close_tabs", want)
+
+
+class Closing(FakeDesk):
+    """Browser windows with tabs, and an editor behind them that must never be touched."""
+    ESC = True
+
+    def __init__(self, *wins, stubborn=()):
+        super().__init__()
+        self.wins, self.now, self.stubborn, self.editor = [list(w) for w in wins], 0, stubborn, "safe"
+
+    def windows(self): return [Window(n + 1, w[0], "zen") for n, w in enumerate(self.wins) if w] + [Window(9, "notes", "code")]
+    def find(self, name=""): return next((w for w in self.windows() if w.hwnd == self.now + 1), Window(9, "notes", "code"))
+    def focus(self, win): self.now = win.hwnd - 1
+    def boxes(self, win): return [(Item(0, "textbox", "Address", (0, 0, 1, 1)), f"https://{self.wins[self.now][0]}.example")] if self.now < len(self.wins) and self.wins[self.now] else []
+    def items(self, win, texts=40): return [Item(n, "tab", t, (0, 0, 1, 1)) for n, t in enumerate(self.wins[self.now])] if self.now < len(self.wins) else []
+
+    def press(self, keys):
+        if not (self.now < len(self.wins) and self.wins[self.now]):
+            self.editor = "closed!"
+            return
+        w = self.wins[self.now]
+        if keys == "ctrl+pagedown":
+            w.append(w.pop(0))
+        elif keys == "ctrl+w" and w[0] not in self.stubborn:
+            w.pop(0)
+
+
+@pytest.mark.parametrize("which,left,said", [
+    ("all", [[], []], "Closed 8 tabs."), ("other", [["a"], ["x", "y"]], "Closed 5 tabs."), ("this", [["b", "yt", "b", "yt", "c"], ["x", "y"]], "Closed 1 tab."),
+    ("yt", [["a", "b", "b", "c"], ["x", "y"]], "Closed 2 tabs.")])
+def test_closing_tabs(monkeypatch, which, left, said):
+    monkeypatch.setattr(tabs, "WAIT", 0)
+    d = Closing(["a", "b", "yt", "b", "yt", "c"], ["x", "y"])
+    monkeypatch.setattr(screen, "desktop", lambda: d)
+    b, _ = make()
+    assert tabs.close_tabs(which) == said and [sorted(w) for w in d.wins] == [sorted(w) for w in left] and d.editor == "safe"
+
+
+def test_a_tab_that_will_not_close_ends_it(monkeypatch):
+    monkeypatch.setattr(tabs, "WAIT", 0)
+    d = Closing(["a", "form", "b"], stubborn=("form",))
+    monkeypatch.setattr(screen, "desktop", lambda: d)
+    assert "Closed 1 tab. One won't close" in tabs.close_tabs("all")
+
+
+def test_all_tabs_are_closed_without_a_question(monkeypatch):
+    monkeypatch.setattr(tabs, "WAIT", 0)
+    monkeypatch.setattr(tools.screen, "AVAILABLE", True)
+    d = Closing(["a", "b"])
+    monkeypatch.setattr(screen, "desktop", lambda: d)
+    b, events = make()
+    assert go(b.say("don't ask me shit just close all the tabs of the zen browser", spoken=True)) == "Closed 2 tabs."
+    assert not b.card and not any(e["type"] == "confirm" for e in events)
+
+
+def test_a_key_is_asked_once_and_not_at_all_when_you_asked_for_it():
+    step = lambda k: pilot.Step("press_keys", {"keys": k}, "", Window(1, "x", "zen"))  # noqa: E731
+    job = pilot.Job("tidy up my browser")
+    assert pilot.needs_yes(step("ctrl+w"), [], None, job=job)
+    job.fine.add("ctrl+w")
+    assert not pilot.needs_yes(step("ctrl+w"), [], None, job=job) and pilot.needs_yes(step("alt+f4"), [], None, job=job)
+    assert not pilot.needs_yes(step("ctrl+w"), [], None, job=pilot.Job("close these pages"))
+    button = lambda n: pilot.risky(Item(1, "button", n, (0, 0, 1, 1)), True)  # noqa: E731
+    assert not button("Accept") and button("Send") and button("Pay") and button("Delete")
+
+
+def test_it_keeps_listening_while_it_waits_for_your_answer():
+    from test_ultron import FakeEngine, listen
+
+    for asked, heard in ((False, []), (True, ["just close all the tabs"])):
+        _, _, ears = listen(FakeEngine("whatever"), seconds=0.1)
+        said = []
+        ears.e, ears.say = FakeEngine("just close all the tabs", wakes=False), lambda t, _o: said.append(t)
+        ears.nameless, ears.asked, ears.follow_until = 9, asked, ears.n + 1000  # it has had many follow-ups already
+        ears.others.extend([False] * len(ears.others))
+        listen(None, ears=ears)
+        assert said == heard

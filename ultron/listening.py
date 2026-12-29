@@ -28,6 +28,7 @@ RATE = 16000
 BLOCK = 1280  # 80 ms
 SEC = RATE / BLOCK  # blocks per second
 FOLLOW_UP = 7.0  # after an answer, this long without needing the wake word
+ANSWER = 15.0  # and this long when it asked you something
 # A video, a TV or other people must not count as follow-ups, or Ultron keeps answering them.
 CHATTER = 0.3  # more talk than this in the last 15 seconds, not for Ultron, and it wants its name every time
 IN_A_ROW = 2  # follow-ups from a voice it can't check, before it wants its name again
@@ -276,6 +277,7 @@ class Ears:
         self.asleep = False  # only "Ultron, wake up" counts
         self.others = collections.deque([False] * int(15 * SEC), maxlen=int(15 * SEC))  # talk in the room that wasn't for Ultron
         self.nameless = 0  # follow-ups in a row
+        self.asked = False  # Ultron waits for your answer: what you say now is for it
         self.called = False  # you said only its name, so the request itself comes without it
         self.quiet_until = 0.0
         self.next_look = 0.0
@@ -302,7 +304,7 @@ class Ears:
             self.was_speaking = False
             self.recent.clear()
             self.speech.clear()
-            self.follow_until = self.n + FOLLOW_UP * SEC
+            self.follow_until = self.n + (ANSWER if self.asked else FOLLOW_UP) * SEC
             self.quiet_until = self.n + 0.3 * SEC
         if self.n < self.quiet_until:
             return
@@ -320,7 +322,7 @@ class Ears:
         elif hit == "ULTRON":
             self._begin(need_name=True, shown=not self.asleep)
         elif talking:
-            follow_up = self.n < self.follow_until and not self.asleep and (self.called or self.owner.known or not self.chatter and self.nameless < IN_A_ROW)
+            follow_up = self.n < self.follow_until and not self.asleep and (self.called or self.asked or self.owner.known or not self.chatter and self.nameless < IN_A_ROW)
             self._begin(need_name=not follow_up, shown=follow_up)
 
     @property

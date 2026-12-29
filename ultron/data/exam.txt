@@ -172,6 +172,9 @@ workouts | have I been skipping any muscles lately
 smart_home device~kitchen action~off | kill the lights in the kitchen
 smart_lock action~lock | make sure the front door is locked, lock it if not
 
+close_tabs which~all | shut every tab I have open in Zen
+close_tabs which~all | stop asking and just wipe out all these tabs
+close_tabs which~netflix | get rid of the Netflix tabs
 type_here text~thanks | put the words thanks for your help where my cursor is
 
 ## going on

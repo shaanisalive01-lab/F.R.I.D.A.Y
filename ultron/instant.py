@@ -83,6 +83,7 @@ SHORT = re.compile(r"(?:yes|yeah|yep|no|nope|okay|ok|sure|stop|cancel|not now|no
 _BOTH = (r"(?:(?:in|on|as|into|with) )?(?:a |an |the |my )?(?:side[- ]by[- ]side|(?:next to|beside) (?:each other|one another)|split[- ]?(?:screen|view)(?: mode| view)?|"
          r"half and half|both on (?:the |my |one )?(?:same )?screen)")
 _NAME = r"((?!the bill|it up)[\w.+'-]+(?: [\w.+-]+){0,2}?)"
+_APPS_SAID = {"zen", "firefox", "chrome", "edge", "brave", "browser", "all", "the", "my", "every", "open", "old", "extra", "last", "first", "next", "previous", "right", "left"}
 _NOT_WINDOWS = re.compile(r"\b(?:files?|folders?|text|pictures?|images?|photos?|buttons?|cells?|columns?|rows?|cursor|mouse|words|icons?)\b", re.I)
 
 
@@ -96,6 +97,10 @@ def _pair(a: int, b: int):
 
 _PUT = r"(?:put|place|show|open|snap|have|get|arrange|keep|set|bring|move|make|run|compare)(?: me| up)?"
 _SPLIT = r"(?:(?:do|make|open|start|give me|go|get|create|use) )?(?:a |an )?split[- ]?(?:up )?(?:my |the |this |our )?(?:screens?|view|windows?|display)(?: mode| view)?(?: up)?"
+# "Don't ask me, just ...": what is left is the request. It is obeyed as far as it is safe; see pilot.needs_yes.
+JUST = re.compile(r"\b(?:(?:please )?(?:don'?t|do not|stop|quit|without|no need to|never)(?: keep| even| fucking)? ask(?:ing)?(?: (?:me|for)(?: (?:any ?thing|shit|questions?|again|my (?:input|permission)|permission|every ?time|about it|for (?:my )?(?:input|permission|anything)))*)?|"
+                  r"no (?:more )?questions?)\b[,.!]*(?: and| but)?(?: just)?", re.I)
+_BROWSER = r"(?:(?:the |my )?(zen|firefox|chrome|edge|brave|opera|vivaldi|arc)(?: browser)?|(?:the |my )?browser)"
 _LEFT, _RIGHT = (rf"(?:to|on|at|in) (?:the |my )?{side}{_ON_SCREEN}" for side in ("left", "(?:right|other(?: side| half)?)"))
 _LEFT2, _RIGHT2 = (rf"(?:to|on|at|in) (?:the |my )?{side}{_ON_SCREEN}" for side in ("(?:left|other(?: side| half)?)", "right"))
 _THEN = rf"(?:,| and|, and)(?: then)?(?: {_PUT})?"
@@ -145,6 +150,13 @@ RULES: list[tuple[str, Any]] = [
     (r"stop watching(?: (?:it|that|everything|all(?: of (?:it|them))?))?", lambda m: ("stop_watching", {})),
     (rf"{_LEAD}(?:play|start|run) (?:all |every |each )?(?:of )?(?:the |my )?(?:videos? )?(?:in|on|from) (?:all|every|each)(?: of)?(?: (?:the|my|these|those))?(?: (\d+))?(?: \w+)? tabs?(?: (?:in|on) (?:my )?([\w-]+))?",
      lambda m: ("play_tabs", {**({"tabs": float(m[1])} if m[1] else {}), **({"browser": m[2]} if m[2] and m[2].lower() != "browser" else {})})),
+    (rf"{_LEAD}(?:close|shut|kill|exit|get rid of)(?: down)? (?:all|every|each)(?: of)?(?: (?:the|my|these|those))?(?: single)?(?: \d+)?(?: open)?(?: (zen|firefox|chrome|edge|brave|browser))?(?: browser)? tabs?"
+     rf"(?: (?:of|in|on|from) {_BROWSER})?(?: (?:right )?now)?",
+     lambda m: ("close_tabs", {"which": "all", **({"browser": b} if (b := (m[2] or m[1] or "").lower()) not in ("", "browser") else {})})),
+    (rf"{_LEAD}(?:close|shut)(?: down)? (?:all |all the |the |my )?other tabs(?: (?:of|in|on) {_BROWSER})?|{_LEAD}close (?:all|every)(?: (?:the|my))? tabs? (?:except|but|apart from|other than) (?:this|the current)(?: one| tab)?",
+     lambda m: ("close_tabs", {"which": "other", **({"browser": m[1].lower()} if m[1] else {})})),
+    (rf"{_LEAD}(?:close|shut) (?:this|the current|that) tab", lambda m: ("close_tabs", {"which": "this"})),
+    (rf"{_LEAD}(?:close|shut) (?:all |the |my |all the |all my )?([\w.-]+) tabs?", lambda m: None if m[1].lower() in _APPS_SAID else ("close_tabs", {"which": m[1].lower()})),
     (rf"{_LEAD}(?:play|start|run) all(?: of)?(?: (?:the|my|these|those))?(?: (\d+))? tabs", lambda m: ("play_tabs", {"tabs": float(m[1])} if m[1] else {})),
     (r"what are you (?:working on|doing)(?: in the background| right now)?|how(?:'s| is) (?:it|the job|that|the work) (?:going|coming along)|how far are you", lambda m: ("list_jobs", {}) if jobs.running else None),
     (r"(?:stop|cancel|end) (?:the |that |this |your |all )?(?:background )?(?:jobs?|tabs|playing (?:the |my )?tabs)", lambda m: ("stop_job", {})),
@@ -198,6 +210,8 @@ def _digits(text: str) -> str:
 def match(said: str) -> str | tuple[str, dict[str, Any]] | None:
     """A finished answer, a (tool, args) call, or None to let the model handle it."""
     text = _POLITE.sub("", said.strip())
+    if JUST.search(text) and (rest := _POLITE.sub("", JUST.sub("", text).strip(" ,.!"))):
+        text = rest
     if "timer" in text.lower():
         text = _digits(text)
     if saved := _routine(text):

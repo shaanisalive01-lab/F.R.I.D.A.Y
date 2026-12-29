@@ -109,6 +109,8 @@ class Job:
     looks: int = 0
     booking: dict[str, Any] | None = None  # a table booking: what to do afterwards
     only: bool = False  # the one step was the whole task
+    quiet: bool = False  # "don't ask me": harmless steps don't, as with full control
+    fine: set[str] = field(default_factory=set)  # keys you said yes to once: not asked again for this task
 
 
 @dataclass
@@ -180,11 +182,11 @@ ENTRY = re.compile(r"(?:book|reserve|find) (?:a |your )?table|make a (?:booking|
 CONTACT = re.compile(r"\b(?:name|e-?mail|phone|mobile|contact)\b", re.I)
 
 
-def risky(item: Item) -> bool:
+def risky(item: Item, quiet: bool = False) -> bool:
     name = item.name
     if item.kind == screen.SEEN:  # reading from a picture mixes these up, and "5end" sends too
         name += " " + name.translate(str.maketrans("01|5$", "ollss"))
-    if settings.load()["free"]:
+    if quiet or settings.load()["free"]:
         name = EASY.sub("", name)
     return bool(RISKY.search(name))
 
@@ -193,13 +195,19 @@ def looks() -> int:
     return FREE_LOOKS if settings.load()["free"] else LOOKS
 
 
-def needs_yes(step: Step, items: list[Item], focus: Item | None, booking: bool = False) -> bool:
+CLOSES = re.compile(r"\b(?:clos(?:e|ing)|shut|kill|get rid of|quit|exit)\b", re.I)
+
+
+def needs_yes(step: Step, items: list[Item], focus: Item | None, booking: bool = False, job: Job | None = None) -> bool:
+    quiet = bool(job and job.quiet)
+    if step.name == "press_keys" and step.args["keys"] in ("ctrl+w", "alt+f4") and job and (step.args["keys"] in job.fine or CLOSES.search(job.task)):
+        return False  # closing is what you asked for, and the app can still offer to save
     if step.name == "click":
         # You asked for a booking, so opening the form is fine. Once it asks for your details, the
         # same words may be the final button.
         if booking and ENTRY.fullmatch(step.target.name.strip()) and not any(i.kind == "textbox" and CONTACT.search(i.name) for i in items):
             return False
-        return step.target.kind not in TEXT_KINDS and risky(step.target)
+        return step.target.kind not in TEXT_KINDS and risky(step.target, quiet)
     if step.name == "drag":
         return bool(BIN.search(step.onto.name))
     if step.name != "press_keys":
@@ -257,6 +265,8 @@ class Pilot:
 
     async def _loop(self, desk: Any, watch: Watch, job: Job, approved: Step | None) -> Outcome:
         if approved:
+            if approved.name == "press_keys":
+                job.fine.add(approved.args["keys"])
             await self._approved(desk, watch, job, approved)
             if job.only:
                 return Outcome("done", f'I clicked "{approved.target.name}".')
@@ -314,7 +324,7 @@ class Pilot:
                         step.window, now = win, await self._on(desk.items, win)
                     if name == "type_text":
                         self._no_password(step, items, focus)
-                    if needs_yes(step, now, focus, bool(job.booking)):
+                    if needs_yes(step, now, focus, bool(job.booking), job):
                         return Outcome("ask", step.label, step)
                     changed = await self._do(desk, watch, job, step)
                 except NotAllowed:
@@ -351,7 +361,7 @@ class Pilot:
             return None
         how = (m["how"] or "").lower()
         step = describe("click", {"id": hits[0].id, "double": how.startswith("double"), "right": how.startswith("right")}, items, win)
-        if needs_yes(step, items, None):
+        if needs_yes(step, items, None, job=job):
             job.only = True
             return Outcome("ask", step.label, step)
         await self._on(watch.settle)

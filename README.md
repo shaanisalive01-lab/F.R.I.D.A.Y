@@ -70,6 +70,8 @@ Say "Ultron", ask, and it answers. It takes after JARVIS and FRIDAY: it briefs y
   deleting and installing still ask, and passwords, banking and terminals stay off limits.
 - **Videos in many tabs.** "Play the videos in all my 52 tabs" presses play in each one, about 2 seconds per tab, without any AI. While you are away from the mouse it goes round again and
   presses Next where a video is over. It only presses play and next: quizzes are yours, and it tells you which tabs need you. Taking the mouse pauses it; Esc twice stops it.
+- **Closing tabs.** "Close all the tabs in Zen", "close the other tabs", "close the YouTube tabs". It does it at once and asks nothing; "undo that" brings them back if the browser is still open.
+- **"Don't ask me."** Say it with a request, and harmless steps no longer ask. Sending, paying, deleting and installing still do.
 - **Typing for you.** Click in a text box and say "type this: see you at five".
 - **Reading.** "Explain this error", "draft a reply to this message", "sum this up": it reads the window in front, or just what you selected. Scans and apps like Google Docs
   are read by text recognition on your computer. To see what a picture or video shows, it asks before taking a picture of that one window; that needs a Gemini (free),

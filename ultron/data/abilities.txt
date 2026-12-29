@@ -69,3 +69,4 @@ smart_home: turn on the bedroom light; dim the lamp to 30 percent; switch off th
 smart_lock: lock the front door; open the garage; unlock the back door
 home_state: is the kitchen light on; how warm is the living room; which lights are on; is the front door locked
 type_here: type this for me: see you tomorrow; dictate a sentence into this box; write down exactly what I say here
+close_tabs: close all my tabs; close every tab in the browser; close this tab; close the YouTube tabs; close all other tabs; clean up my browser; close three tabs

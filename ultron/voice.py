@@ -81,6 +81,13 @@ class Voice:
             self.sleep(event["action"] == "sleep")
         elif kind == "voice" and event["action"] != "hangup":
             self.orders.put(event["action"])
+        if self.ears:  # it has asked you something, so it mustn't go deaf before you answer
+            if kind in ("confirm", "suggest"):
+                self.ears.asked = True
+            elif kind in ("heard", "clear"):
+                self.ears.asked = False
+            elif kind == "reply" and str(event.get("text", "")).rstrip().endswith("?"):
+                self.ears.asked = True
         if kind == "tool" and event["name"] in PLAYS and self.ears:
             self.ears.nameless = IN_A_ROW  # a video may start now: the next request needs the name, or your voice
         if kind in ("partial", "reply", "alert") and self.ready:

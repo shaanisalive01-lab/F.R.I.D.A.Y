@@ -6,12 +6,13 @@ from __future__ import annotations
 
 import asyncio
 import re
+import threading
 import time
 from collections import Counter
 from dataclasses import dataclass
 from typing import Any
 
-from ultron import jobs, pilot, screen, settings
+from ultron import jobs, pilot, screen, settings, undo
 from ultron.screen import Item, Stopped, Watch, Window
 from ultron.system import CantDo
 from ultron.tools import ToolError, tool
@@ -40,6 +41,7 @@ class Page:
     pause: Item | None = None
     over: Item | None = None
     next: Item | None = None
+    tabs: int = 0  # how many the browser shows
 
     @property
     def key(self) -> str:
@@ -68,7 +70,7 @@ def inside(items: list[Item]) -> list[Item]:
 def look(desk: Any, win: Window) -> Page:
     items = desk.items(win, 1500)
     address = next((text for box, text in desk.boxes(win) if re.search(r"address|url|search with", box.name, re.I) and "." in text), "")
-    page = Page(address.strip(), win.title)
+    page = Page(address.strip(), win.title, tabs=sum(i.kind == "tab" for i in items))
     usable = [i for i in inside(items) if i.enabled and i.kind in PRESSED]
     size = lambda i: (i.rect[2] - i.rect[0]) * (i.rect[3] - i.rect[1])  # noqa: E731
     for name, words in (("play", PLAY), ("pause", PAUSE), ("over", OVER), ("next", NEXT)):
@@ -234,3 +236,98 @@ def play_tabs(tabs: float = 0, browser: str = "") -> str:
     screen.THREAD.submit(ready).result()
     jobs.start("Playing your tabs", lambda job: play(job, browser, min(MOST, int(tabs))))
     return "Starting the videos in your tabs. Leave the mouse alone for a moment, or press Esc twice to stop."
+
+
+# -- closing them -----------------------------------------------------------------
+
+halt = threading.Event()  # you said something new: stop where it is
+EMPTY = re.compile(r"(?:new tab|blank page|about:blank|start page|zen browser|zen|mozilla firefox|firefox|google chrome|chrome|microsoft edge|brave|)(?: [-—] .{0,40})?", re.I)
+
+
+def _on(fn: Any, *args: Any) -> Any:
+    return screen.THREAD.submit(fn, *args).result()
+
+
+def _close(desk: Any, watch: Watch, win: Window, wanted: Any, most: int) -> tuple[int, str]:
+    """Close what is wanted in this window. Returns how many, and why it stopped early."""
+    closed, stuck, kept, since = 0, 0, None, 0
+    for _ in range(3 * MOST):
+        if halt.is_set() or watch.why:
+            return closed, watch.why or "Stopped."
+        if closed >= most:
+            return closed, ""
+        now = _on(desk.find, "")
+        if now.hwnd != win.hwnd:  # never close anything in another window
+            still = any(w.hwnd == win.hwnd for w in _on(desk.windows))
+            return closed, "Another window came to the front." if still else ""
+        page = _on(look, desk, now)
+        if not wanted(page):
+            if kept and page.same(kept) and closed == since:
+                return closed, ""  # all the way round without finding another
+            if not kept or page.same(kept):
+                kept, since = kept or page, closed
+            _on(watch.act, desk.press, "ctrl+pagedown")
+            time.sleep(0.15 * WAIT)
+            continue
+        if EMPTY.fullmatch(page.title.strip()) and not page.address:
+            return closed, ""
+        count = page.tabs
+        _on(watch.act, desk.press, "ctrl+w")
+        for _wait in range(6):  # until it is really gone
+            time.sleep(0.1 * WAIT)
+            if not any(w.hwnd == win.hwnd for w in _on(desk.windows)):
+                return closed + 1, ""  # that was the last one, and the browser closed with it
+            after = _on(desk.find, "")
+            if after.hwnd != win.hwnd or after.title != page.title:
+                break
+            new = _on(look, desk, after)
+            if new.address != page.address or new.tabs != count:
+                break
+        else:
+            stuck += 1
+            if stuck >= 2:
+                return closed, "" if EMPTY.fullmatch(page.title.strip()) else "One won't close: it is pinned, or it asks whether you want to leave."
+            continue
+        closed, stuck = closed + 1, 0
+    return closed, ""
+
+
+@tool("Close browser tabs, straight away and without asking. which is all, this, other (all but the one in front), or words from the title or address of the ones to close, e.g. youtube. "
+      "browser is only for a named browser. count is only for 'close 3 tabs'.", {"which": "string", "browser": "string?", "count": "number?"}, effect=True)
+def close_tabs(which: str = "all", browser: str = "", count: float = 0) -> str:
+    if not settings.load()["screen"]:
+        raise ToolError("Screen control is switched off in the tray menu.")
+    which, find = which.strip().lower(), globals()["browser"]
+    halt.clear()
+    desk = _on(screen.desktop)
+    if not getattr(desk, "ESC", True):
+        raise CantDo("On Wayland I can't press keys, so I can't close tabs. Log in with an X11 session for this.")
+    win = _on(find, desk, browser)
+    _on(desk.focus, win)
+    front, total, why = _on(look, desk, _on(desk.find, "")), 0, ""
+    most = int(count) or (1 if which == "this" else 3 * MOST)
+    wanted = {"all": lambda p: True, "this": lambda p: True, "other": lambda p: not p.same(front)}.get(
+        which, lambda p: which in f"{p.title} {p.address}".lower())
+    with _on(Watch, desk) as watch:
+        try:
+            while True:
+                n, why = _close(desk, watch, win, wanted, most - total)
+                total += n
+                more = [w for w in _on(desk.windows) if w.app == win.app and w.hwnd != win.hwnd] if which == "all" and not count and not why else []
+                if not more or any(w.hwnd == win.hwnd for w in _on(desk.windows)):  # its other windows are only done when this one is gone
+                    break
+                win = more[0]
+                _on(desk.focus, win)
+        except Stopped as exc:
+            why = str(exc)
+    if total and any(w.hwnd == win.hwnd for w in _on(desk.windows)):
+        def back() -> None:
+            _on(desk.focus, win)
+            for _ in range(total):
+                _on(desk.press, "ctrl+shift+t")
+                time.sleep(0.15 * WAIT)
+
+        undo.can(f"{total} tab{'s are' if total != 1 else ' is'} back", back)
+    if not total:
+        raise ToolError(why or ("There's nothing to close." if which in ("all", "this", "other") else f"I found no tab about {which}."))
+    return f"Closed {total} tab{'s' * (total != 1)}." + (f" {why}" if why else "")
