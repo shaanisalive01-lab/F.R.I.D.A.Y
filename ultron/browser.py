@@ -50,6 +50,7 @@ class Pipe:
     """The browser's process and the two pipes that only it and Ultron hold."""
 
     def __init__(self, exe: str, args: list[str]) -> None:
+        self.said = config.HOME / "browser-start.log"  # why it didn't start, if it doesn't
         down, up = os.pipe(), os.pipe()  # what Ultron says, what the browser says; each (read, write)
         if sys.platform == "win32":
             import msvcrt
@@ -70,8 +71,8 @@ class Pipe:
 
             down, up = tuple(map(high, down)), tuple(map(high, up))
             self.process = None
-            nothing = (os.POSIX_SPAWN_OPEN, 2, os.devnull, os.O_WRONLY, 0)
-            self.pid = os.posix_spawn(exe, [exe, *args], clean_env(), file_actions=[(os.POSIX_SPAWN_DUP2, down[0], 3), (os.POSIX_SPAWN_DUP2, up[1], 4), nothing])
+            words = (os.POSIX_SPAWN_OPEN, 2, str(self.said), os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
+            self.pid = os.posix_spawn(exe, [exe, *args], clean_env(), file_actions=[(os.POSIX_SPAWN_DUP2, down[0], 3), (os.POSIX_SPAWN_DUP2, up[1], 4), words])
         os.close(down[0])
         os.close(up[1])
         self.writer, self.reader = open(down[1], "wb", 0), open(up[0], "rb", 0)
@@ -81,13 +82,14 @@ class Pipe:
             self.writer.close()
         except OSError:
             pass
+        # Give it time: what it remembers is written at the very end.
         if self.process:
             try:
-                self.process.wait(5)
+                self.process.wait(20)
             except subprocess.TimeoutExpired:
                 self.process.kill()
         else:
-            for _ in range(50):
+            for _ in range(200):
                 try:
                     if os.waitpid(self.pid, os.WNOHANG)[0]:
                         return
@@ -127,7 +129,9 @@ class Browser:
         threading.Thread(target=self._listen, daemon=True, name="browser").start()
         try:
             self.name = self.send("Browser.getVersion", wait=40)["product"]
-        except CantDo:
+        except CantDo as exc:
+            why = "".join(f.read_text(encoding="utf-8", errors="replace")[-1500:] for f in (self.pipe.said, profile / "chrome_debug.log") if f.exists())
+            log.warning("The browser didn't start: %s %s %s %s", exe, exc, self.pipe.process and self.pipe.process.poll(), why)
             self.close()
             raise CantDo("My browser didn't start. If a window of it is still open, close that and ask me again. A computer managed by a school or company may also forbid it.") from None
         self.send("Target.setDiscoverTargets", {"discover": True})

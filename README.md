@@ -108,6 +108,8 @@ Say "Ultron", ask, and it answers. It takes after JARVIS and FRIDAY: it briefs y
 
 - **Background jobs.** "Look into which laptop is best for students" searches and reads while you do something else, then tells you. The island shows how far a job is, with a Stop button.
   "How is it going?" and "stop the job" work too. Jobs end when Ultron closes.
+- **On a schedule.** "Every Monday at 9, look up new internships", "give me the news every morning", "at 6 pm turn on the lights". Hourly, daily, on weekdays, weekly or once. If the computer was off, it does it once when it is back on, and says so.
+  "What's scheduled?", "pause the internships task", "move the internships task to 10 am", or use **Schedule** in the tray's window. Looking up, opening, playing, timers and lights go by themselves; anything that sends, books, deletes or closes waits for your click.
 - **Your habits.** It notices what you ask it for at the same time of day, and what you always do together, and offers to do it or to make it one phrase.
 
 ### A browser of its own
@@ -400,6 +402,7 @@ set `ULTRON_PILOT_MODEL` to use a stronger one just for this.
 | `ultron/jobs.py`, `ultron/tabs.py` | Background jobs, and playing the videos in every tab |
 | `ultron/browser.py`, `ultron/web/page.js` | Its own browser: starting it and talking to it |
 | `ultron/errands.py` | Tasks and course videos in that browser, and their rules |
+| `ultron/schedule.py` | Tasks on a schedule |
 | `ultron/habits.py` | What you usually do, and when |
 | `ultron/fitness.py` | Food and training |
 | `ultron/house.py` | The smart home |

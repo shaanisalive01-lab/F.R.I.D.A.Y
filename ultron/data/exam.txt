@@ -166,6 +166,12 @@ use_browser task~syllabus | grab the syllabus pdf off my college site using that
 use_browser task~flight/flights | on your side, go through the airline's page and see what flights to Goa cost on Friday
 play_course page~learn.example.org | work through every lecture at learn.example.org/biology in your separate browser window
 open_here url~canvas | bring canvas.example.edu up on your browser, I'll type my login
+schedule_task every~week task~scholarship | each Saturday around ten, hunt for new scholarships and tell me what turned up
+schedule_task every~weekday task~traffic | Monday to Friday at quarter past seven, find out how the traffic to campus is
+schedule_task task~heater/heating | tonight at eleven switch the heater off by yourself
+list_schedules | which jobs run on their own at the moment
+change_schedule words~scholarship action~pause | put the scholarship hunt on hold for now
+change_schedule words~traffic action~delete | I don't need that traffic check on weekdays any longer
 own_browser action~hide | get that browser of yours out of sight
 look_into what~headphones/earbuds | do some digging on good headphones under 5000 rupees while I finish this essay
 list_jobs | how's that background thing coming along

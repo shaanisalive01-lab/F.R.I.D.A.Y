@@ -17,7 +17,7 @@ from typing import Any
 from fastapi import FastAPI, HTTPException, Request, WebSocket, WebSocketDisconnect
 from fastapi.responses import FileResponse
 
-from ultron import apps, calls, checks, config, day, exam, files, ideas, jobs as background, languages, learning, lessons, llm, lookout, meaning, memory, models, notice, playing, recall, report, routines, screen, settings, store, system, telegram
+from ultron import apps, calls, checks, config, day, exam, files, ideas, jobs as background, languages, learning, lessons, llm, lookout, meaning, memory, models, notice, playing, recall, report, routines, schedule, screen, settings, store, system, telegram
 from ultron.brain import Brain, timers
 from ultron.tools import PROBLEMS, ToolError
 
@@ -103,6 +103,7 @@ def create_app(voice: bool = False, voice_problem: str = "") -> FastAPI:
             brain, lambda: not (hub.asleep and hub.asleep["on"]) and not (calls.line and calls.line.phone.call))))
         jobs.append(asyncio.create_task(asyncio.to_thread(system.warm_up)))
         jobs.append(asyncio.create_task(lookout.watch(hub.emit)))
+        jobs.append(asyncio.create_task(schedule.watch()))
         jobs.append(asyncio.create_task(memory.watch(lambda: brain.idle)))
         jobs.append(asyncio.create_task(playing.watch(hub.emit, lambda: settings.load()["playing"] and not notice.presenting())))
         if link := telegram.from_env():
@@ -225,6 +226,7 @@ def create_app(voice: bool = False, voice_problem: str = "") -> FastAPI:
                 "facts": memory.facts()[::-1], "learn": settings.load()["learn"], "ai": "" if first.local else first.host,
                 "providers": {k: bool(os.environ.get(v[1])) for k, v in config.PROVIDERS.items()},
                 "calendar": bool(os.environ.get("GOOGLE_CALENDAR_ICS")),
+                "schedules": [{k: r[k] for k in ("id", "task", "every", "due", "paused", "often")} for r in schedule.every_one()],
                 "order": [] if first.local else config.order()}
 
     @app.get("/home-data")
@@ -250,6 +252,17 @@ def create_app(voice: bool = False, voice_problem: str = "") -> FastAPI:
                 routines.save_routine(**args)
             elif what == "delete mode":
                 store.run("DELETE FROM routines WHERE name=?", str(ask.get("name")))
+            elif what == "save schedule":
+                every, at = str(ask.get("every") or "once"), str(ask.get("at", ""))
+                if old := store.query("SELECT * FROM schedules WHERE id=?", int(ask.get("id") or 0)):
+                    if not str(ask.get("task", "")).strip():
+                        raise ToolError("What should I do then?")
+                    schedule.change(old[0], "change", str(ask["task"]), at, every)
+                else:
+                    schedule.schedule_task(str(ask.get("task", "")), at, every=every)
+            elif what in ("pause schedule", "resume schedule", "delete schedule", "run schedule"):
+                for r in store.query("SELECT * FROM schedules WHERE id=?", int(ask.get("id") or 0)):
+                    schedule.change(r, what.split()[0])
             elif what == "add fact":
                 if not memory.add(str(ask.get("text", ""))):
                     raise ToolError("I know that already, or it was empty.")

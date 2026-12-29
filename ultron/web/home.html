@@ -52,7 +52,7 @@
 <body>
 <main>
   <nav role="tablist">
-    <button role="tab" data-tab="modes">Modes</button><button role="tab" data-tab="memory">Memory</button><button role="tab" data-tab="ai">AI</button><button role="tab" data-tab="calendar">Calendar</button><button role="tab" data-tab="check">Check</button><button role="tab" data-tab="report">Report</button>
+    <button role="tab" data-tab="modes">Modes</button><button role="tab" data-tab="schedule">Schedule</button><button role="tab" data-tab="memory">Memory</button><button role="tab" data-tab="ai">AI</button><button role="tab" data-tab="calendar">Calendar</button><button role="tab" data-tab="check">Check</button><button role="tab" data-tab="report">Report</button>
   </nav>
 
   <section id="modes">
@@ -66,6 +66,21 @@
     </div>
     <div id="modeList"></div>
     <div class="row" id="starters"></div>
+  </section>
+
+  <section id="schedule" hidden>
+    <h1>Schedule</h1>
+    <p class="about">What Ultron does by itself. Write it the way you would say it. Sending, buying and deleting still wait for your click. If the computer was off, it is done once when it is back on.</p>
+    <form id="plan" class="card" hidden>
+      <label class="name">What to do <input id="planTask" maxlength="1000" placeholder="Look up new internships in Pune" autocomplete="off"></label>
+      <div class="fields" style="margin-top:14px">
+        <label class="name">How often <select id="planEvery" style="width:100%;margin-top:6px"><option value="once">Once</option><option value="hour">Every hour</option><option value="day">Every day</option><option value="weekday">Monday to Friday</option><option value="week">Every week</option></select></label>
+        <label class="name">Starting <input id="planAt" type="datetime-local"></label>
+      </div>
+      <div class="row"><button class="main">Save</button><button type="button" id="planCancel" class="plain">Cancel</button></div>
+    </form>
+    <div id="plans"></div>
+    <div class="row"><button class="main" id="newPlan">New task</button></div>
   </section>
 
   <section id="memory" hidden>
@@ -228,7 +243,30 @@ const sure = (button, act) => { // a second click confirms
   setTimeout(() => { delete button.dataset.sure; button.textContent = before; }, 3000);
 };
 
+let planned = 0;
+function plan(p) {
+  planned = p?.id || 0;
+  const at = new Date(p ? p.due * 1000 : Math.ceil(Date.now() / 36e5) * 36e5);
+  $('planTask').value = p?.task || '';
+  $('planEvery').value = p ? p.every || 'once' : 'day';
+  $('planAt').value = new Date(at - at.getTimezoneOffset() * 6e4).toISOString().slice(0, 16);
+  $('plan').hidden = false;
+  $('newPlan').hidden = true;
+  $('planTask').focus();
+}
+function closePlan() { $('plan').hidden = true; $('newPlan').hidden = false; }
+$('newPlan').onclick = () => plan();
+$('planCancel').onclick = closePlan;
+$('plan').onsubmit = async (e) => { e.preventDefault(); if (await talk({ do: 'save schedule', id: planned, task: $('planTask').value, every: $('planEvery').value, at: $('planAt').value })) closePlan(); };
+
 function draw() {
+  $('plans').replaceChildren(...(data.schedules || []).map((p) => el('article', { className: 'card' },
+    el('div', { className: 'top' }, el('h2', { textContent: p.task }),
+      el('button', { textContent: 'Run now', onclick: () => talk({ do: 'run schedule', id: p.id }) }),
+      el('button', { className: 'plain', textContent: p.paused ? 'Resume' : 'Pause', onclick: () => talk({ do: p.paused ? 'resume schedule' : 'pause schedule', id: p.id }) }),
+      el('button', { className: 'plain', textContent: 'Edit', onclick: () => plan(p) }),
+      el('button', { className: 'plain', textContent: 'Delete', onclick: (e) => sure(e.target, () => talk({ do: 'delete schedule', id: p.id })) })),
+    el('p', { className: 'about', style: 'margin:4px 0 0', textContent: (p.often[0].toUpperCase() + p.often.slice(1)) + (p.paused ? '. Paused' : p.every ? `. Next: ${new Date(p.due * 1000).toLocaleString([], { weekday: 'long', day: 'numeric', month: 'long', hour: 'numeric', minute: '2-digit' })}` : '') }))));
   $('modeList').replaceChildren(...data.modes.map((m) => el('article', { className: 'card' },
     el('div', { className: 'top' }, el('h2', { textContent: m.name }),
       el('button', { textContent: 'Start', onclick: () => talk({ do: 'run mode', name: m.name }) }),
@@ -344,9 +382,9 @@ $('runExam').onclick = () => startExam({});
 $('allExam').onclick = () => startExam({ all: true });
 $('stopExam').onclick = () => startExam({ stop: true });
 lookAtExam();
-show(['modes', 'memory', 'ai', 'calendar', 'check', 'report'].includes(first) ? first : 'modes');
+show(['modes', 'schedule', 'memory', 'ai', 'calendar', 'check', 'report'].includes(first) ? first : 'modes');
 talk();
-addEventListener('focus', () => $('editor').hidden && talk());
+addEventListener('focus', () => $('editor').hidden && $('plan').hidden && talk());
 </script>
 </body>
 </html>

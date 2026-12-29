@@ -21,7 +21,7 @@ real = pytest.mark.skipif(not browser.find(), reason="no Edge or Chrome here")
 def site(monkeypatch, tmp_path):
     s = Site()
     extra = [] if os.environ.get("DISPLAY") or not sys.platform.startswith("linux") else ["--headless=new"]
-    monkeypatch.setattr(browser, "EXTRA", extra + (["--no-sandbox"] if hasattr(os, "geteuid") and os.geteuid() == 0 else []))
+    monkeypatch.setattr(browser, "EXTRA", extra + ["--enable-logging"] * (sys.platform == "win32") + (["--no-sandbox"] if hasattr(os, "geteuid") and os.geteuid() == 0 else []))
     monkeypatch.setattr(browser, "folder", lambda: tmp_path)
     monkeypatch.setattr(errands, "LOCAL", True)
     monkeypatch.setattr(errands, "screen", type("NoScreen", (), {"AVAILABLE": False, "TEXT_KINDS": errands.screen.TEXT_KINDS}))

@@ -28,7 +28,7 @@ Every new model is checked for size, speed and licence first, and left out when 
 
 - [x] Background jobs, with the Mission shape
 - [x] Your habits, and speaking up with linked ideas
-- [ ] Any task on a schedule, like "every Monday, look up..."
+- [x] Any task on a schedule, like "every Monday, look up..."
 - [x] A browser of its own for tasks on websites, and for course videos 8 at a time ([what was measured](docs/research.md))
 
 ## Part 4: Fitness

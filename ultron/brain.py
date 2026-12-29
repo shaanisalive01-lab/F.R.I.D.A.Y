@@ -23,7 +23,7 @@ from uuid import uuid4
 from weakref import WeakSet
 
 from ultron import (  # noqa: F401  (importing them registers their tools)
-    abilities, apps, booking, browser, calls, day, errands, files, fitness, habits, house, ideas, instant, jobs, languages, learning, lessons, llm, look, lookout, memory, people, pilot, playing, quick, recall, routines,
+    abilities, apps, booking, browser, calls, day, errands, files, fitness, habits, house, ideas, instant, jobs, languages, learning, lessons, llm, look, lookout, memory, people, pilot, playing, quick, recall, routines, schedule,
     settings, spoken, status, store, tabs, undo)
 from ultron.safety import redact
 from ultron.tools import PROBLEMS, TOOLS, ToolError
@@ -75,6 +75,7 @@ with the whole task. For moving windows use arrange_window, for closing browser 
 if that found no text. "Tell me when" a program, download or web page is done or changes means keep_watch. "Where is" or "show me" something on the screen means point_at. After drafting a reply to a message on the screen, read it out and offer copy_text.
 To write a whole text (a letter, an essay, notes) use write_document. Keys such as copy, paste, scroll or go back: shortcut. To open a search on a site: search_site.
 For a task on websites that can run while the user goes on working, use_browser: that is your own browser, not theirs.
+To do something later or repeatedly by yourself, schedule_task; only to remind them, set_reminder.
 For questions about their own notes or documents use search_files, and say which file it came from.
 For a table, call book_table. To phone someone: call_contact if the user wants to talk, call_for_me if you should.
 

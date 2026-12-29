@@ -374,3 +374,37 @@ use_browser | go fill out the volunteer form on that website while i play
 - | why is chrome eating all my ram in the browser
 - | should i take over the family business
 - | what do you see in your browser
+# on a schedule
+!schedule_task every~week task~internships | every monday at 9, look up new internships
+!schedule_task every~week task~internships | bro look up new internships every monday at 9
+!schedule_task every~day task~news | give me the news every morning
+!schedule_task every~day task~briefing | every day at 7:30 am give me my briefing
+!schedule_task every~weekday task~spotify | open spotify on weekdays at 8 am
+!schedule_task every~hour task~ps5 | every hour check if the ps5 is in stock
+!schedule_task task~light | turn on the lights at 6 pm
+!schedule_task task~youtube | in 2 hours close youtube
+!schedule_task task~look | tomorrow at 9 look up train tickets to goa
+!schedule_task every~week task~assignments | on sundays at 6 pm check my assignments and tell me whats due
+!schedule_task every~week task~movie | every friday evening find me a fucking good movie to watch
+!set_reminder every~week text~grandma | every sunday at 5 remind me to call grandma
+!list_schedules | whats scheduled
+!list_schedules | show me my scheduled tasks bro
+!change_schedule action~pause words~internships | pause the internships task
+!change_schedule action~resume words~internships | resume the internships schedule
+!change_schedule action~delete words~news | delete the news schedule
+!change_schedule action~change at~10:00 | move the internships task to 10 am
+!change_schedule action~change every~week | change my internships schedule to every friday at 5
+schedule_task | once a week go see if theres any new jobs for me
+schedule_task | check the tickets for me each evening til i say stop
+!calendar_events | whats my schedule tomorrow
+!set_timer | set a timer for 20 minutes
+!set_volume percent~20 | turn the volume to 20
+- | every day i feel tired
+- | every monday at 9 i have biology
+- | how was your day
+- | i play football every friday at 5
+- | what happens every four years
+- | do you get better every day
+- | find me a gym that is open every day
+- | check if the bank is open at 9
+- | i want to look up at the stars tonight

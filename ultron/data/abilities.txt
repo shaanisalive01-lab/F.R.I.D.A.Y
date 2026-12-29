@@ -78,3 +78,6 @@ use_browser: do this in your own browser while I work; fill in that form on the 
 play_course: play my whole course in your browser; go through all the lessons of this course eight at a time; run the lecture list by yourself
 open_here: open the college portal in your browser so I can sign in; let me log in on your browser
 own_browser: show me your browser; hide your browser; let me take over your window; go on in your browser; close your browser
+schedule_task: every Tuesday look up cheap flights; each morning read me the headlines; at eight turn on the lamp; tomorrow at noon check whether the site is back; do this every weekday by yourself; once an hour see if tickets are available
+list_schedules: which things do you do automatically; what's scheduled; show the tasks you run by yourself
+change_schedule: pause the flight check; move the headlines to nine; stop doing that every week; do the ticket check only once a day; run the scheduled one now

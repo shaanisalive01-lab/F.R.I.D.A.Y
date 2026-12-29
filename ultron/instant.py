@@ -146,7 +146,19 @@ def _errand(task: str):
     return ("use_browser", {"task": task}) if len(task.split()) > 1 else None
 
 
+def _move(m: re.Match[str]):
+    from ultron import schedule
+
+    return schedule.move(m[1], m[2])
+
+
+_PLANNED = r"(?:schedules?|scheduled (?:task|job|thing)s?|task|automation)"
+
 RULES: list[tuple[str, Any]] = [
+    (r"(?:show|list|tell me|read)(?: me)? (?:all )?(?:of )?(?:my |the |your )?(?:scheduled (?:tasks?|jobs?|things?)|schedules|automations)|what(?:'s| is| do you have| have i got| have i| did i)? (?:currently )?scheduled?(?: for you)?|"
+     r"what (?:are my|are your|tasks are|are the) (?:scheduled(?: (?:tasks|jobs))?|schedules)", lambda m: ("list_schedules", {})),
+    (rf"{_LEAD}(pause|resume|delete|cancel|remove|stop|run) (?:the |my |that )?(.{{2,80}}?) {_PLANNED}(?: (?:right )?now)?", lambda m: ("change_schedule", {"words": m[2], "action": {"cancel": "delete", "remove": "delete", "stop": "delete"}.get(m[1].lower(), m[1].lower())})),
+    (rf"{_LEAD}(?:move|change|reschedule|shift|set) (?:the |my |that )?(.{{2,80}}?) {_PLANNED} to (.{{2,60}})", _move),
     (rf"{_LEAD}(?:show|open|bring up|let me see|see|watch)(?: me)? {_ITS}(?: up| again)?|(?:what|where)(?:'s| is) {_ITS}(?: doing)?", lambda m: ("own_browser", {"action": "show"})),
     (rf"{_LEAD}(?:hide|minimi[sz]e|put away) {_ITS}(?: away)?", lambda m: ("own_browser", {"action": "hide"})),
     (rf"{_LEAD}(?:close|quit|exit|shut)(?: down)? {_ITS}", lambda m: ("own_browser", {"action": "close"})),
@@ -310,6 +322,10 @@ def _match(text: str) -> str | tuple[str, dict[str, Any]] | None:
         text = _digits(text)
     if saved := _routine(text):
         return saved
+    from ultron import schedule
+
+    if planned := schedule.split(text):
+        return planned
     for pattern, action in ((_LEARN, "learn"), (_ASLEEP, "sleep"), (_DEAF, "mute")):
         if pattern.fullmatch(text.strip(" ,")):
             return "voice", {"action": action}
