@@ -261,7 +261,8 @@ def test_downloads_get_their_own_name_and_programs_are_dropped(monkeypatch, site
 def test_you_can_watch_hide_and_take_over(monkeypatch, site):
     with pytest.raises(ToolError, match="isn't open"):
         errands.own_browser("hide")
-    assert "is open in my browser" in errands.open_here(f"{site.url}/form") and browser.running().front().title == "Join the club"
+    assert "is open in my browser" in errands.open_here(f"{site.url}/form") 
+    go(until(lambda: browser.running().front().title == "Join the club"))
     state = lambda: browser.running().send("Browser.getWindowForTarget", {"targetId": next(iter(browser.running().targets))})["bounds"]["windowState"]  # noqa: E731
     if not sys.platform.startswith("linux"):  # there it takes a desktop that can minimize: tests/linux_desktop.py
         errands.own_browser("hide")

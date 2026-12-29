@@ -1,0 +1,126 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width">
+<title>Command centre</title>
+<style>
+  :root { --core: #ff4b33; --bg: #0b0a0a; --ink: #f5f3f1; --dim: #a39b95; --line: #2a2523; --lift: #1d1918; color-scheme: dark; }
+  :root[data-look=blue] { --core: #4aa3ff; --bg: #080b10; --ink: #f1f5fa; --dim: #93a0b0; --line: #212a36; --lift: #151c26; }
+  :root[data-look=clean] { --core: #f2f2f4; --bg: #0a0a0b; --ink: #fff; --dim: #98989d; --line: #29292b; --lift: #1c1c1e; }
+  * { box-sizing: border-box; margin: 0; min-width: 0; }
+  [hidden] { display: none !important; }
+  html, body { height: 100%; }
+  body { background: radial-gradient(circle at 50% 46%, color-mix(in srgb, var(--core) 13%, var(--bg)), var(--bg) 52%); color: var(--ink); font: 16px/1.45 "Segoe UI Variable Text", "SF Pro Text", "Segoe UI", system-ui, sans-serif; }
+  main { min-height: 100%; display: grid; grid-template: 1fr auto / minmax(0, 1fr) minmax(300px, min(40vw, 62vh)) minmax(0, 1fr); gap: 20px 44px; padding: 40px 48px 32px; }
+  .side { display: flex; flex-direction: column; gap: 34px; justify-content: center; }
+  h2 { font-size: 15px; font-weight: 600; color: var(--core); margin-bottom: 8px; }
+  ul { list-style: none; padding: 0; }
+  li { display: grid; grid-template-columns: 104px 1fr auto; gap: 14px; align-items: center; padding: 8px 0; border-top: 1px solid var(--line); }
+  li:first-child { border: 0; }
+  li time { color: var(--dim); font-variant-numeric: tabular-nums; font-size: 14px; }
+  li span { overflow: hidden; text-overflow: ellipsis; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow-wrap: anywhere; }
+  li small { color: var(--dim); font-size: 14px; display: block; } li progress { width: 100%; height: 4px; appearance: none; border: 0; margin-top: 6px; display: block; }
+  progress::-webkit-progress-bar { background: var(--line); border-radius: 2px; } progress::-webkit-progress-value { background: var(--core); border-radius: 2px; }
+  li.empty { display: block; color: var(--dim); }
+  button { font: inherit; font-weight: 600; min-height: 36px; padding: 0 15px; border: 0; border-radius: 18px; background: var(--lift); color: var(--ink); cursor: pointer; }
+  button:hover { background: var(--line); } :focus-visible { outline: 2px solid var(--core); outline-offset: 2px; }
+  #dial { align-self: center; position: relative; aspect-ratio: 1; }
+  #dial svg { width: 100%; height: 100%; overflow: visible; }
+  #dial circle { fill: none; stroke-linecap: round; transform: rotate(-225deg); transform-origin: 200px 200px; }
+  .back { stroke: var(--line); } .part { stroke: var(--core); transition: stroke-dasharray .8s ease; } .part.high { stroke: #ffb13d; }
+  #dial text { fill: var(--dim); font-size: 12.5px; } #dial tspan { fill: var(--ink); font-weight: 600; }
+  #middle { position: absolute; inset: 0; display: grid; place-content: center; text-align: center; padding-bottom: 7%; pointer-events: none; }
+  #clock { font-size: clamp(36px, 4.1vw, 78px); font-weight: 600; line-height: 1; letter-spacing: -.035em; font-variant-numeric: tabular-nums; } #date { color: var(--dim); margin-top: 8px; } #weather { margin: 10px auto 0; max-width: 24ch; font-size: 14.5px; }
+  #music { grid-column: 1 / -1; display: flex; align-items: center; gap: 16px; min-height: 60px; }
+  #art { width: 56px; height: 56px; border-radius: 12px; background: var(--lift) center / cover; flex: none; } #song { flex: 1; } #song b, #song p { display: block; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; } #song p { color: var(--dim); }
+  #close { margin-left: auto; }
+  @media (max-width: 1000px) { main { grid-template-columns: 1fr; padding: 24px 16px; } #dial { order: -1; max-width: 420px; width: 100%; margin: 0 auto; } .side { justify-content: start; } #music { flex-wrap: wrap; } }
+  @media (max-height: 760px) { main { padding-block: 24px 20px; } .side { gap: 22px; } li { padding: 5px 0; } }
+  @media (prefers-reduced-motion: reduce) { * { transition: none !important; } }
+</style>
+</head>
+<body>
+<main>
+  <div class="side">
+    <section><h2>My day</h2><ul id="events"></ul></section>
+    <section><h2>Reminders</h2><ul id="reminders"></ul></section>
+  </div>
+  <div id="dial">
+    <svg viewBox="0 0 400 400" role="img" aria-label="The health of this computer"><g id="rings"></g></svg>
+    <div id="middle"><div id="clock"></div><div id="date"></div><div id="weather"></div></div>
+  </div>
+  <div class="side">
+    <section><h2>Working on</h2><ul id="jobs"></ul></section>
+    <section><h2>On a schedule</h2><ul id="schedules"></ul></section>
+    <section><h2>Keeping watch</h2><ul id="watches"></ul></section>
+  </div>
+  <div id="music"><div id="art" hidden></div><div id="song"><b id="name">Nothing is playing</b><p id="artist"></p></div>
+    <div id="keys" hidden><button data-do="previous">Previous</button> <button data-do="play_pause" id="play">Pause</button> <button data-do="next">Next</button></div><button id="close">Close</button></div>
+</main>
+<script>
+const $ = (id) => document.getElementById(id), token = location.hash.slice(1);
+let ws, song = null;
+const el = (tag, text, props = {}) => Object.assign(document.createElement(tag), { textContent: text ?? '', ...props });
+const row = (when, what, more, button) => { const li = el('li'), words = el('div'); words.append(el('span', what), ...(more ? [more] : [])); li.append(el('time', when), words, button || ''); return li; };
+const list = (id, rows, none) => $(id).replaceChildren(...(rows.length ? rows : [el('li', none, { className: 'empty' })]));
+const send = (m) => ws?.readyState === 1 && ws.send(JSON.stringify(m));
+
+const RINGS = [['processor', 'Processor', 186], ['memory', 'Memory', 170], ['disk', 'Disk', 154], ['battery', 'Battery', 138]];
+$('rings').innerHTML = RINGS.map(([k, , r]) => `<g id="g-${k}"><circle class="back" cx="200" cy="200" r="${r}" stroke-width="7" pathLength="100" stroke-dasharray="75 100"/><circle class="part" id="r-${k}" cx="200" cy="200" r="${r}" stroke-width="7" pathLength="100" stroke-dasharray="0 100"/></g>`).join('')
+  + RINGS.map(([k, name], i) => `<text id="t-${k}" x="200" y="${316 + i * 19}" text-anchor="middle">${name} <tspan></tspan></text>`).join('');
+
+function clock() {
+  const now = new Date();
+  $('clock').textContent = now.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
+  $('date').textContent = now.toLocaleDateString([], { weekday: 'long', day: 'numeric', month: 'long' });
+}
+function draw(d) {
+  document.documentElement.dataset.look = d.look;
+  $('weather').textContent = d.weather;
+  list('events', d.events.map((e) => row(e.when, e.title)), d.problem || 'Nothing more today.');
+  list('reminders', d.reminders.slice(0, 6).map((r) => row(r.when, r.text, r.every ? el('small', `every ${r.every}`) : '', r.timer ? el('button', 'Stop', { onclick: () => send({ type: 'stop_timer', id: r.id }) }) : '')), 'Nothing coming up.');
+  list('jobs', d.jobs.map((j) => { const more = el('small', j.text); if (j.of) more.append(el('progress', '', { max: j.of, value: j.done })); return row(j.of ? `${j.done} of ${j.of}` : 'Now', j.title, more, el('button', 'Stop', { onclick: () => send({ type: 'stop_job', title: j.title }) })); }), 'Nothing right now. Ask me to look into something.');
+  list('schedules', d.schedules.map((s) => row(s.when, s.task, el('small', s.often))), 'Nothing yet. Say: every Monday at 9, look up…');
+  list('watches', d.watches.map((w) => row('', w)), 'Nothing. Say: tell me when the download is done.');
+  for (const [k] of RINGS) {
+    const v = d.computer[k], high = k === 'battery' ? v <= 20 && !d.computer.plugged : v >= 90;
+    $(`g-${k}`).style.display = $(`t-${k}`).style.display = v == null ? 'none' : '';
+    $(`r-${k}`).setAttribute('stroke-dasharray', `${(v || 0) * .75} 100`);
+    $(`r-${k}`).classList.toggle('high', high);
+    $(`t-${k}`).lastElementChild.textContent = `${v}%`;
+  }
+}
+function play() {
+  $('name').textContent = song ? song.title : 'Nothing is playing';
+  $('artist').textContent = song?.artist || '';
+  $('art').hidden = !song?.art;
+  $('art').style.backgroundImage = song?.art ? `url("${song.art}")` : '';
+  $('keys').hidden = !song;
+  $('play').textContent = song?.playing ? 'Pause' : 'Play';
+}
+async function look() {
+  if (document.hidden) return;
+  try {
+    const r = await fetch('/centre-data', { headers: { 'X-Ultron-Token': token } });
+    if (r.ok) draw(await r.json());
+  } catch { /* it is starting again: the next look finds it */ }
+}
+function connect() {
+  ws = new WebSocket(`ws://${location.host}/ws?token=${encodeURIComponent(token)}`);
+  ws.onmessage = (e) => {
+    const m = JSON.parse(e.data);
+    if (m.type === 'playing') { song = m.song; play(); }
+    if (['job', 'timers', 'look'].includes(m.type)) look();
+  };
+  ws.onclose = () => setTimeout(connect, 2000);
+}
+for (const b of document.querySelectorAll('[data-do]')) b.onclick = () => send({ type: 'media', action: b.dataset.do });
+$('close').onclick = () => close();
+addEventListener('keydown', (e) => e.key === 'Escape' && close());
+clock(); setInterval(clock, 1000);
+look(); setInterval(look, 4000);
+connect(); play();
+</script>
+</body>
+</html>

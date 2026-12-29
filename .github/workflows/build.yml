@@ -35,7 +35,7 @@ jobs:
       - timeout-minutes: 8
         run: uv run --frozen --extra voice --extra dev --python 3.13 python -X utf8 -u -m pytest -q
       - name: On a real Windows desktop
-        if: runner.os == 'Windows'
+        if: runner.os == 'Windows' && !cancelled()
         timeout-minutes: 6
         run: uv run --frozen --extra voice --extra dev --python 3.13 python -X utf8 -u tests/windows_desktop.py
   pack:

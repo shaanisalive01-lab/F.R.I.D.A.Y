@@ -157,6 +157,8 @@ _ISLAND = r"(?:island|orb|look|theme|colou?rs?|style)"
 _PLANNED = r"(?:schedules?|scheduled (?:task|job|thing)s?|task|automation)"
 
 RULES: list[tuple[str, Any]] = [
+    (rf"{_LEAD}(?:(?:open|show|start|bring up|launch|give me|go to)(?: me)? )?(?:the |your |my )?(?:command (?:cent(?:er|re)|room|deck)|control (?:cent(?:er|re)|room)|dashboard)(?: up)?", lambda m: ("command_centre", {})),
+    (rf"{_LEAD}(?:close|hide|leave|exit|quit) (?:the |your |my )?(?:command (?:cent(?:er|re)|room|deck)|control (?:cent(?:er|re)|room)|dashboard)", lambda m: ("command_centre", {"action": "close"})),
     (rf"{_LEAD}(?:connect|link|pair|set ?up) (?:{_PHONE})", lambda m: ("connect_phone", {"app": m[1].lower()} if m[1] else {})),
     (rf"{_LEAD}(?:disconnect|unlink|unpair) (?:{_PHONE})", lambda m: ("disconnect_phone", {"app": m[1].lower()} if m[1] else {})),
     (rf"{_LEAD}(?:(?:change|switch|set|turn|make|use|go|show)(?: me)?(?: to)? )?(?:the |your )?(?:{_ISLAND} )?(?:to )?(?:the |your )?(red|blue|clean) {_ISLAND}|{_LEAD}(?:change|switch|set|turn|make) (?:the |your )(?:{_ISLAND} )+(?:to )?(red|blue|clean)",

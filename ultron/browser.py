@@ -107,13 +107,9 @@ class Browser:
         if not exe:
             raise CantDo("I need Microsoft Edge or Google Chrome for a browser of my own, and found neither.")
         profile = config.HOME / "browser"
-        first = not profile.exists()
         profile.mkdir(parents=True, exist_ok=True)
         if sys.platform != "win32":
             profile.chmod(0o700)  # your sign-ins are in here
-        if first:  # go on where it was: otherwise sites that only remember you until the window closes ask you to sign in each time
-            (profile / "Default").mkdir(exist_ok=True)
-            (profile / "Default" / "Preferences").write_text(json.dumps({"session": {"restore_on_startup": 1}}), encoding="utf-8")
         self._ids, self._lock, self._waiting = itertools.count(1), threading.Lock(), {}
         self.targets: dict[str, dict[str, Any]] = {}  # every tab: its address, title, and who opened it
         self.inside: dict[str, list[str]] = {}  # a page -> the frames of other sites in it
@@ -241,6 +237,14 @@ class Browser:
         for w in {self.send("Browser.getWindowForTarget", {"targetId": t})["windowId"] for t in list(self.targets)}:
             self.send("Browser.setWindowBounds", {"windowId": w, "bounds": {"windowState": state}})
 
+    def stay_signed_in(self) -> None:
+        """Some sites only remember you until the window closes. The browser then keeps that for a month, in its own encrypted
+        place, the way it does when you let it go on where you left off. The site itself can still sign you out."""
+        keep = ("name", "value", "domain", "path", "secure", "httpOnly", "sameSite", "priority", "sourceScheme", "sourcePort", "partitionKey")
+        some = [{**{k: c[k] for k in keep if k in c}, "expires": time.time() + 30 * 86400} for c in self.send("Storage.getCookies")["cookies"] if c.get("session")]
+        for c in some:
+            self.ask("Storage.setCookies", {"cookies": [c]})  # one by one: a strange one mustn't stop the rest
+
     # -- files ----------------------------------------------------------------
 
     def downloads(self, allowed: bool) -> None:
@@ -250,6 +254,7 @@ class Browser:
     def close(self) -> None:
         if not self.gone:
             try:
+                self.stay_signed_in()
                 self.send("Browser.close", wait=5)  # saves what it remembers
             except (CantDo, AttributeError):
                 pass

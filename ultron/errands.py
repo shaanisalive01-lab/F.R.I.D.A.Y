@@ -347,6 +347,7 @@ async def errand(job: jobs.Job, task: str) -> str:
         if not b.gone:
             if not b.fetching:
                 await asyncio.shield(asyncio.to_thread(b.downloads, False))
+            await asyncio.shield(asyncio.to_thread(b.stay_signed_in))
             if surfer.page.tab.open:
                 b.ask("Page.disable", session=surfer.page.tab.session)
         store.run("INSERT INTO actions VALUES (?,?,?,?)", time.time(), "use_browser", redact(json.dumps({"task": task, "steps": work.done})), redact(f"{out.kind}: {out.text}"))
@@ -378,6 +379,7 @@ async def yours(job: jobs.Job, tab: browser.Tab, what: str) -> bool:
     if tab.open:
         await asyncio.to_thread(tab.answers_questions, True)
         await asyncio.to_thread(tab.ready)
+        await asyncio.to_thread(tab.browser.stay_signed_in)
     return ok
 
 

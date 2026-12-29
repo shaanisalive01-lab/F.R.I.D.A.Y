@@ -40,7 +40,7 @@ Every new model is checked for size, speed and licence first, and left out when 
 ## Part 5: Everywhere
 
 - [x] Discord as a second way to reach Ultron from your phone
-- [ ] Panels for more than fitness, and the full-screen command centre
+- [x] Panels for more than fitness, and the full-screen command centre
 - [x] The smart home through Home Assistant
 - [ ] Screen features and the song on the island for Mac
 

@@ -175,6 +175,7 @@ change_schedule words~traffic action~delete | I don't need that traffic check on
 island_look look~blue | I would like your little orb better if it glowed blue
 island_look sounds~off | those little chimes you make are annoying, drop them
 connect_phone app~discord | I want to talk to you over Discord when I am out
+command_centre | put the whole overview up across my display, day and jobs and all
 own_browser action~hide | get that browser of yours out of sight
 look_into what~headphones/earbuds | do some digging on good headphones under 5000 rupees while I finish this essay
 list_jobs | how's that background thing coming along

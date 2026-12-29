@@ -355,8 +355,10 @@ class Brain:
             self._did.append((name, args))
             if TOOLS[name].effect and name != "undo_last" and undo.last() is newest:
                 undo.cannot(name)
-        if self._worked and name in panels.PANELS and not self.blocked:
+        if self._worked and panels.fits(name, args) and not self.blocked:
             await self.emit(await asyncio.to_thread(panels.PANELS[name]))
+        if name == "command_centre" and not self.blocked:
+            await self.emit({"type": "centre", "open": args.get("action", "open") != "close"})
         if name in ("undo_last", "island_look"):
             await self.emit(panels.look())
         if name in ("undo_last", "set_timer", "set_reminder", "cancel_reminder", "run_routine"):

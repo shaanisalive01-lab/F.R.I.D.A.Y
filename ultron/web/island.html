@@ -203,6 +203,7 @@ const DOING = {
 };
 let s = { state: 'idle', label: '', text: '', card: null, typing: false, editing: false, timers: [], offline: false, enroll: null, voice: null, driving: '', call: null, song: null, peek: false, problem: false, asleep: false, first: 'song', flash: null, job: null, panel: null, doing: '', alert: false, asked: '' };
 const SCANS = new Set(['look_at_screen', 'look_at_picture', 'search_files', 'search_chats', 'web_search', 'diagnose', 'check_email', 'look_into']);
+const ROWS = new Set(['briefing', 'rows']); // panels that are a title and lines
 const demo = new URLSearchParams(location.search).has('demo'); // shown in the page where you pick a look
 let drivingSince = 0, drivingStep = 1, aside = '';
 let aimTimer, quiet = true;
@@ -325,8 +326,8 @@ function draw() {
   el.halt.hidden = !s.driving;
   el.clock.hidden = !(flash || s.driving || (showTimer && !s.peek) || (showJob && s.job.of && !s.peek));
   el.panel.hidden = !panel;
-  el.body.hidden = !open || (panel && s.panel.panel === 'briefing');
-  el.text.hidden = !s.text || (panel && s.panel.panel === 'briefing');
+  el.body.hidden = !open || (panel && ROWS.has(s.panel.panel) && !s.silent);
+  el.text.hidden = !s.text || (panel && ROWS.has(s.panel.panel) && !s.silent);
   el.text.textContent = s.text;
   el.card.hidden = !s.card;
   if (s.card) {
@@ -410,6 +411,7 @@ const on = {
   tool: ({ name }) => (name === 'point_at' ? sound('target') : SCANS.has(name) && s.doing !== name && sound('scan'), set({ doing: name, state: 'thinking', label: DOING[name] || (name.includes('__') ? 'Asking ' + name.split('__')[0] : 'Working on it') })),
   job: ({ job }) => set({ job, ...(job && !s.job ? { first: 'job' } : {}) }),
   panel: (p) => { drawPanel(p); if (p.panel === 'briefing') sound('briefing'); set({ panel: p, alert: false }); },
+  centre: ({ open }) => window.shell?.centre?.(open),
   pointer: ({ x, y }) => {
     window.shell?.point?.(x, y);
     if (!s.driving) return;
@@ -420,7 +422,7 @@ const on = {
   look: ({ look, sounds }) => { document.documentElement.dataset.look = look; quiet = !sounds; draw(); },
   reply: ({ text, silent }) => {
     // The confirm card already shows everything the spoken question says.
-    set({ state: s.state === 'speaking' ? 'speaking' : 'idle', label: '', text: s.card?.type === 'confirm' ? '' : text, doing: '', alert: false });
+    set({ state: s.state === 'speaking' ? 'speaking' : 'idle', label: '', text: s.card?.type === 'confirm' ? '' : text, silent: !!silent, doing: '', alert: false });
     linger(silent ? 12000 + text.length * 90 : 4000 + text.length * 60); // reading takes longer than hearing
     el.text.classList.toggle('long', !!silent);
   },
@@ -476,9 +478,9 @@ const MUSCLES = { // front, then the back beside it
 const BODY = (x) => `<circle class="skin" cx="${x}" cy="13" r="7.5"/><path class="skin" d="M${x - 4} 19h8v4l9 2q6 2 6 9l3 27h-5l-4-20-1 20 1 28-2 28h-6l-3-50h-4l-3 50h-6l-2-28 1-28-1-20-4 20h-5l3-27q0-7 6-9l9-2z"/>`;
 function drawPanel(p) {
   const line = (tag, text) => Object.assign(document.createElement(tag), { textContent: text });
-  el.figure.hidden = p.panel === 'briefing';
-  el.facts.id = p.panel === 'briefing' ? 'day' : 'facts';
-  if (p.panel === 'briefing') {
+  el.figure.hidden = ROWS.has(p.panel);
+  el.facts.id = ROWS.has(p.panel) ? 'day' : 'facts';
+  if (ROWS.has(p.panel)) {
     const rows = document.createElement('dl');
     for (const [what, text] of p.rows) rows.append(line('dt', what), line('dd', text));
     el.facts.replaceChildren(line('h2', p.time), line('p', p.day), rows);

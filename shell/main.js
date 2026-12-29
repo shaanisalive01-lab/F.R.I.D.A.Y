@@ -151,6 +151,22 @@ function openHome(tab) {
   homeWin.loadURL(url);
 }
 
+// -- the command centre: one full screen, Esc closes it --
+let centreWin;
+function openCentre() {
+  if (centreWin) return centreWin.focus();
+  centreWin = new BrowserWindow({
+    fullscreen: true, title: 'Command centre', backgroundColor: '#0b0a0a', autoHideMenuBar: true, icon: path.join(DIR, 'icon.png'),
+    webPreferences: { sandbox: true, contextIsolation: true },
+  });
+  centreWin.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
+  centreWin.webContents.on('will-navigate', (e) => e.preventDefault());
+  centreWin.webContents.on('before-input-event', (e, key) => { if (key.type === 'keyDown' && key.key === 'Escape') centreWin?.close(); });
+  centreWin.on('closed', () => { centreWin = null; });
+  centreWin.loadURL(`${URL_BASE}/centre#${token}`);
+}
+ipcMain.on('centre', (_e, open) => (open ? openCentre() : centreWin?.close()));
+
 // -- updates: fetched quietly, put in place when you quit or restart --
 let updating = ''; // what the tray says about it
 function watchUpdates() {
@@ -311,6 +327,7 @@ async function refreshMenu(changes) {
     { type: 'separator' },
     { label: 'Talk to Ultron', accelerator: TALK, click: talk },
     { label: 'Type to Ultron', accelerator: HOTKEY, click: summon },
+    { label: 'Command centre', enabled: !!s, click: openCentre },
     { type: 'separator' },
     ...(s?.available
       ? [

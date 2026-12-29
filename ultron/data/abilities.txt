@@ -82,3 +82,4 @@ schedule_task: every Tuesday look up cheap flights; each morning read me the hea
 list_schedules: which things do you do automatically; what's scheduled; show the tasks you run by yourself
 change_schedule: pause the flight check; move the headlines to nine; stop doing that every week; do the ticket check only once a day; run the scheduled one now
 island_look: use your blue look; make the island clean; go back to red; no more beeps from the island; turn on your sound effects
+command_centre: open the command centre; show me everything at once on one big screen; full overview please; close the big screen

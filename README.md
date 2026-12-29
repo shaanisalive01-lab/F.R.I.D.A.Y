@@ -46,6 +46,8 @@ Say "Ultron", ask, and it answers. It takes after JARVIS and FRIDAY: it briefs y
 ### Your day
 
 - **Briefing.** "Good morning", "status report" or "what did I miss?". In the evening it tells you about tomorrow. Say "my city is Pune" once for the weather.
+- **The command centre.** "Open the command centre", or the tray: one full screen with your day, reminders, what Ultron is working on and watching, the music, and how your computer is doing. Esc closes it.
+  Asked for one of these, it also shows it on the island: "what reminders do I have?", "how is my laptop doing?".
 - **Reminders and timers,** also every hour, day, weekday or week, Google Calendar and unread Gmail.
 - **Messages.** WhatsApp and email drafts you can edit. With the WhatsApp app for Windows, your click on Send also presses send there, but only once Ultron has read
   your exact words in the message box. Otherwise it opens WhatsApp Web and you press send.
@@ -456,6 +458,7 @@ set `ULTRON_PILOT_MODEL` to use a stronger one just for this.
 | `ultron/report.py` | The problem report |
 | `ultron/server.py` | Local server and WebSocket |
 | `ultron/web/island.html` | The island |
+| `ultron/web/centre.html` | The command centre |
 | `ultron/web/home.html` | The window for modes, memory and your AI key |
 | `ultron/settings.py` | Tray menu choices |
 | `ultron/panels.py` | The island's looks, and what it can show |

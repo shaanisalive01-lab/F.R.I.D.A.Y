@@ -429,3 +429,11 @@ schedule_task | check the tickets for me each evening til i say stop
 !close_app app~discord | kill discord
 - | discord is down again
 - | my friend is on telegram all day
+# the command centre
+!command_centre | open the command center
+!command_centre | bro show me the command centre
+!command_centre | command centre
+!command_centre action~close | close the dashboard
+- | who is in command here
+- | i work at a call center
+- | my cars dashboard light is on

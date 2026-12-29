@@ -301,6 +301,15 @@ def create_app(voice: bool = False, voice_problem: str = "") -> FastAPI:
             return {**await asyncio.to_thread(home_data), "error": str(exc)}
         return {**await asyncio.to_thread(home_data), "error": note, "note": "".join(said)}
 
+    @app.get("/centre")
+    def centre() -> FileResponse:
+        return FileResponse(WEB / "centre.html", headers=FRESH)
+
+    @app.get("/centre-data")
+    def centre_data(request: Request) -> dict[str, Any]:
+        check(request)
+        return panels.centre()
+
     @app.get("/report")
     def get_report(request: Request) -> dict[str, str]:
         check(request)
@@ -380,7 +389,8 @@ def create_app(voice: bool = False, voice_problem: str = "") -> FastAPI:
                     store.run("UPDATE reminders SET done=1 WHERE id=? AND kind='timer'", msg["id"])
                     job = hub.emit(timers())
                 elif kind == "stop_job":
-                    background.stop(background.running[-1:])
+                    title = msg.get("title")  # the command centre shows all of them, the island the newest
+                    background.stop([j for j in background.running if j.title == title] if title else background.running[-1:])
                     continue
                 elif kind == "hangup":
                     if calls.line:
