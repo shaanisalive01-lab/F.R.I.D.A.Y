@@ -354,7 +354,7 @@ async function refreshMenu(changes) {
       : [{ label: s ? 'Voice is off' : 'Not connected', enabled: false }]),
     ...(s ? moreMenu(s, change) : []),
     ...(s?.available && s.dictate_available
-      ? [{ label: 'Hold a key to dictate', submenu: Object.entries({ 'right ctrl': 'Right Ctrl', f8: 'F8', f9: 'F9', off: 'Off' }).map(([k, label]) => ({ label, type: 'radio', checked: k === s.dictate, click: change({ dictate: k }) })) }]
+      ? [{ label: 'Hold a key to dictate', submenu: Object.entries({ 'right ctrl': MAC ? 'Right Option' : 'Right Ctrl', f8: 'F8', f9: 'F9', off: 'Off' }).map(([k, label]) => ({ label, type: 'radio', checked: k === s.dictate, click: change({ dictate: k }) })) }]
       : []),
     ...(s?.screen_available
       ? [{ label: 'Let Ultron use my screen', type: 'checkbox', checked: s.screen, click: change({ screen: !s.screen }) },

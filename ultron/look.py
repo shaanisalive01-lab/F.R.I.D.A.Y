@@ -14,7 +14,7 @@ from concurrent.futures import ThreadPoolExecutor
 
 import httpx
 
-from ultron import config, linux, screen, settings
+from ultron import config, linux, mac, screen, settings
 from ultron.system import CantDo
 from ultron.tools import ToolError, tool
 
@@ -71,6 +71,12 @@ def _words(png: bytes) -> list[list[Word]]:
             return linux.words(png)
         except (OSError, subprocess.SubprocessError):
             log.info("Tesseract couldn't read the picture", exc_info=True)
+            return []
+    if sys.platform == "darwin":
+        try:
+            return mac.words(png)
+        except Exception:
+            log.info("macOS couldn't read the picture", exc_info=True)
             return []
     if sys.platform != "win32":
         return []

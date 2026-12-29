@@ -21,12 +21,12 @@ from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass, field
 from typing import Any
 
-from ultron import linux
+from ultron import linux, mac
 from ultron.system import CALLED, CantDo, likeness
 
 log = logging.getLogger(__name__)
 WINDOWS = sys.platform == "win32"
-AVAILABLE = WINDOWS or linux.possible()
+AVAILABLE = WINDOWS or linux.possible() or mac.possible()
 # Windows' accessibility objects belong to the thread that made them: use one, always.
 THREAD = ThreadPoolExecutor(max_workers=1, thread_name_prefix="screen")
 
@@ -849,7 +849,7 @@ def desktop() -> Desktop:
     if not AVAILABLE:
         raise CantDo("Seeing and using the screen doesn't work on this computer yet.")
     if not _desk:
-        _desk = Desktop() if WINDOWS else type("LinuxDesktop", (linux.Wayland,) if linux.wayland() else (linux.X11, Pointer), {})()
+        _desk = Desktop() if WINDOWS else type("MacDesktop", (mac.Mac, Pointer), {})() if mac.possible() else type("LinuxDesktop", (linux.Wayland,) if linux.wayland() else (linux.X11, Pointer), {})()
     return _desk
 
 

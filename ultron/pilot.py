@@ -46,7 +46,9 @@ OFF_LIMITS = {"cmd", "powershell", "pwsh", "windowsterminal", "conhost", "openco
               "terminal", "console", "gnome-terminal", "gnome-terminal-", "gnome-terminal-server", "gnome-terminal-s", "ptyxis", "kgx", "konsole", "xterm", "uxterm", "urxvt", "rxvt",
               "kitty", "alacritty", "foot", "footclient", "tilix", "terminator", "xfce4-terminal", "mate-terminal", "lxterminal", "qterminal", "wezterm", "wezterm-gui",
               "ghostty", "guake", "yakuake", "st", "st-256color", "seahorse", "kwalletmanager5", "kwalletmanager", "secrets", "gcr-prompter", "pinentry", "pinentry-gtk-2",
-              "pinentry-gnome3", "pinentry-qt", "polkit-gnome-authentication-agent-1", "polkit-kde-authentication-agent-1", "lxpolkit", "mate-polkit", "ksshaskpass"}
+              "pinentry-gnome3", "pinentry-qt", "polkit-gnome-authentication-agent-1", "polkit-kde-authentication-agent-1", "lxpolkit", "mate-polkit", "ksshaskpass",
+              # and on a Mac
+              "iterm2", "iterm", "warp", "hyper", "keychain access", "passwords", "securityagent", "screensharing"}
 OFF_TITLE = re.compile(r"\b(?:net ?banking|online banking|bank(?:ing)?|password manager|1password|bitwarden|wallet)\b|^Run$", re.I)
 KEYS = {
     "enter", "tab", "shift+tab", "esc", "space", "backspace", "delete", "home", "end", "pageup", "pagedown", "left", "right", "up",

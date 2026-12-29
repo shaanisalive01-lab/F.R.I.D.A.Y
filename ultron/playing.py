@@ -1,4 +1,4 @@
-"""What's playing and whether you're charging, for the island, on Windows and Linux. Anything that
+"""What's playing and whether you're charging, for the island, on every system. Anything that
 goes wrong here just means the island doesn't show it."""
 
 from __future__ import annotations
@@ -11,7 +11,7 @@ import sys
 from collections.abc import Awaitable, Callable
 from typing import Any
 
-from ultron import linux, notice, settings
+from ultron import linux, mac, notice, settings
 
 log = logging.getLogger(__name__)
 BIGGEST_ART = 400_000
@@ -93,9 +93,9 @@ current: dict[str, Any] | None = None  # for "what am I listening to" and the li
 
 
 async def watch(emit: Callable[[dict[str, Any]], Awaitable[None]], allowed: Callable[[], bool], music: Any = None) -> None:
-    if not music and not (sys.platform == "win32" or sys.platform.startswith("linux") and importlib.util.find_spec("jeepney")):
+    if not music and not (sys.platform in ("win32", "darwin") or sys.platform.startswith("linux") and importlib.util.find_spec("jeepney")):
         return
-    music = music or (Music() if sys.platform == "win32" else LinuxMusic())
+    music = music or (Music() if sys.platform == "win32" else mac.Music() if sys.platform == "darwin" else LinuxMusic())
     shown, plugged, broken = None, None, 0
     while True:
         try:
@@ -115,4 +115,4 @@ async def watch(emit: Callable[[dict[str, Any]], Awaitable[None]], allowed: Call
             broken += 1
             if broken == 5:
                 log.info("Can't see what's playing: %s", type(exc).__name__)
-        await asyncio.sleep(settings.pace(1))
+        await asyncio.sleep(settings.pace(3 if sys.platform == "darwin" else 1))

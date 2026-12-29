@@ -34,6 +34,10 @@ jobs:
       - uses: astral-sh/setup-uv@v6
       - timeout-minutes: 8
         run: uv run --frozen --extra voice --extra dev --python 3.13 python -X utf8 -u -m pytest -q
+      - name: On a real Mac desktop
+        if: runner.os == 'macOS' && !cancelled()
+        timeout-minutes: 5
+        run: uv run --frozen --extra voice --extra dev --python 3.13 python -X utf8 -u tests/mac_desktop.py
       - name: On a real Windows desktop
         if: runner.os == 'Windows' && !cancelled()
         timeout-minutes: 6
