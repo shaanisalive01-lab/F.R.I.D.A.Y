@@ -64,14 +64,15 @@ nothing to connect to, and closing the pipe closes the browser. Measured on Linu
 | 5 lessons open and playing | 0.76 |
 | 8 lessons open and playing | 0.69 |
 | The next lesson in the same 8 windows | 0.25 |
-| 5 tabs on the screen, the old way (Windows) | 7.9 |
+| 5 lessons on GitHub's Windows machine, which is slow and has no graphics card | 2.6 |
+| 5 tabs on that machine's screen, the old way | 7.1 |
 
 It used 295 MB when empty and 811 MB with 8 of these tiny videos; real courses need more. **Tabs don't work for videos:** the browser doesn't load a video in a tab that was never visible, and pauses one without sound
 when it is hidden. Telling the page that it is being watched would get around that, but it is a lie to the website, so each lesson gets a small window of its own instead, which may be behind yours.
 Websites can also see that the browser is controlled, and some will say no. Ultron doesn't hide it.
 
-**Checked against the real thing.** Zen 1.28b on Linux: playing the videos in 5 lesson tabs (15 seconds), closing tabs by name, all others and all, bringing them back, and half the screen. Its address bar can't be read, so the address now comes from the page itself:
-2 seconds for 7 tabs instead of 14. Pages that other programs open in Zen come in separate "Little Zen" windows, not tabs. Home Assistant 2026.12.4 with its demo devices: lights, heating, blinds, fans, music, locks and doors, and a wrong token.
+**Checked against the real thing.** Zen 1.28b on Linux and Windows: playing the videos in 5 lesson tabs (15 seconds), closing tabs by name, all others and all, bringing them back, and half the screen. Its address bar can't be read, so the address now comes from the page itself:
+2 seconds for 7 tabs instead of 14 (6.5 on GitHub's Windows machine). Pages that other programs open in Zen come in separate "Little Zen" windows, not tabs. Home Assistant 2026.12.4 with its demo devices: lights, heating, blinds, fans, music, locks and doors, and a wrong token.
 
 **The island's sounds.** Mixed under 8 spoken requests, they changed no word that matters (14 of 16 exactly the same, the others "five" against "5"), and were never taken for speech.
 
