@@ -132,7 +132,19 @@ def browser(desk) -> None:
         subprocess.run(["taskkill", "/im", "msedge.exe", "/f"], capture_output=True)
 
 
+def memory() -> None:
+    from ultron import store
+
+    timed("making the database", store.query, "SELECT 1 AS one")
+    for name, act in (("read", lambda: store.query("SELECT * FROM notes")), ("write", lambda: store.note("x", "y"))):
+        began = time.perf_counter()
+        for _ in range(100):
+            act()
+        print(f"  one {name}: {10 * (time.perf_counter() - began):.1f} ms", flush=True)
+
+
 if __name__ == "__main__":
+    memory()
     desk = run(screen.desktop)
     print("On screen:", [(w.app, w.title) for w in run(desk.windows)])
     form(desk)

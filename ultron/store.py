@@ -30,17 +30,30 @@ CREATE TABLE IF NOT EXISTS habits (kind TEXT PRIMARY KEY, accepted INTEGER DEFAU
 """
 
 
+_prepared: set[tuple[str, int]] = set()  # databases whose tables are known to be there
+
+
+def _prepare(con: sqlite3.Connection) -> None:
+    """All tables in one go: one by one, each is a separate wait for the disk, which adds up on Windows."""
+    con.executescript(f"BEGIN;{SCHEMA}COMMIT;")
+    for table, column in (("facts", "learned INTEGER DEFAULT 0"), ("reminders", "every TEXT DEFAULT ''")):  # from before these were there
+        if not any(c["name"] == column.split()[0] for c in con.execute(f"PRAGMA table_info({table})")):
+            con.execute(f"ALTER TABLE {table} ADD COLUMN {column}")
+
+
 @contextmanager
 def _db():
-    config.HOME.mkdir(parents=True, exist_ok=True)
-    con = sqlite3.connect(config.HOME / "ultron.db", timeout=10)
+    file = config.HOME / "ultron.db"
+    mark = (str(file), len(SCHEMA))  # other parts of Ultron add their tables when they are loaded
+    new = mark not in _prepared or not file.exists()
+    if new:
+        config.HOME.mkdir(parents=True, exist_ok=True)
+    con = sqlite3.connect(file, timeout=10)
     con.row_factory = sqlite3.Row
     try:
-        con.executescript(SCHEMA)
-        if not any(c["name"] == "learned" for c in con.execute("PRAGMA table_info(facts)")):  # from before it learned by itself
-            con.execute("ALTER TABLE facts ADD COLUMN learned INTEGER DEFAULT 0")
-        if not any(c["name"] == "every" for c in con.execute("PRAGMA table_info(reminders)")):  # from before they could repeat
-            con.execute("ALTER TABLE reminders ADD COLUMN every TEXT DEFAULT ''")
+        if new:
+            _prepare(con)
+            _prepared.add(mark)
         with con:
             yield con
     finally:
@@ -77,6 +90,7 @@ def look_after() -> None:
     if not file.exists():
         return
     if not _sound(file):
+        _prepared.clear()
         good = next((b for b in _backups() if _sound(b)), None)
         log.warning("The memory was damaged, so I went back to %s", "the last copy" if good else "an empty one")
         for part in ("-wal", "-shm", "-journal"):
