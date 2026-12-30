@@ -203,6 +203,7 @@ def follow(tree: Leaf | Split, x: tuple) -> float:
 
 ENOUGH = 30  # offers before it dares to say anything
 UNWELCOME = 0.2
+CLEARLY = 0.05  # how much better than counting it must be for each answer. Without this, 60 answers by pure chance looked like a habit 1 time in 5; now 1 in 20
 
 
 def _facts(about: str, when: datetime) -> tuple:
@@ -221,7 +222,7 @@ def timing() -> Leaf | Split | None:
     cut = len(rows) * 2 // 3
     tree, usual = grow(rows[:cut]), (sum(y for _, y in rows[:cut]) + 1) / (cut + 2)
     mine, plain = (sum(_loss(p(x), y) for x, y in rows[cut:]) for p in (lambda x: follow(tree, x), lambda x: usual))
-    return grow(rows) if mine < plain else None
+    return grow(rows) if mine < plain - CLEARLY * (len(rows) - cut) else None
 
 
 def offered(about: str, accepted: bool) -> None:

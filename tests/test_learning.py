@@ -78,9 +78,9 @@ def test_what_goes_well_is_kept_and_what_was_wrong_is_not(monkeypatch):
 # -- the tree --
 
 
-def offers(rule, many=60):
+def offers(rule, many=60, today=None):
     for n in range(many):
-        then = (datetime.now() - timedelta(days=many - n)).replace(hour=(8, 14, 21)[n % 3], minute=0)
+        then = ((today or datetime.now()) - timedelta(days=many - n)).replace(hour=(8, 14, 21)[n % 3], minute=0)
         store.run("INSERT INTO offers VALUES (?,?,?)", then.timestamp(), "habit:open_notion>open_app", int(rule(then, n)))
 
 
@@ -95,9 +95,11 @@ def test_the_tree_learns_when_you_want_offers(monkeypatch):
 
 
 def test_the_tree_stays_out_when_there_is_no_pattern():
-    r = random.Random(3)
-    offers(lambda _t, _n: r.random() < 0.6)
-    assert learning.timing() is None
+    for weekday in range(7):  # by chance the weekends can look special
+        store.run("DELETE FROM offers")
+        r = random.Random(3)
+        offers(lambda _t, _n: r.random() < 0.6, today=datetime.now() - timedelta(days=weekday))
+        assert learning.timing() is None, weekday
 
 
 # -- waiting for a provider --
