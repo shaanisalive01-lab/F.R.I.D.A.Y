@@ -80,8 +80,8 @@ def form(desk) -> None:
         said = "Übung नमस्ते 5€! The quick brown fox jumps over the lazy dog, twice and then once more."
         timed(f"typing {len(said)} letters", run, desk.type, said)
         until(lambda: f"text {said}" in log())
-        pictures(desk, win)
         holding(desk)
+        pictures(desk, win)  # last: pressing them takes the focus out of the box that is dictated into
         run(desk.close, win)
     finally:
         app.kill()
