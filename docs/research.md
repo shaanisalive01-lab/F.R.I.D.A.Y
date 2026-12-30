@@ -64,6 +64,17 @@ data, so that says little; on recordings it didn't know it failed, see above.
 
 With "Ultron" itself it could only be tried on 12 computer voices, some with an accent: 117 of 180 heard instead of 111, and no false alarm in 60 other sentences.
 
+**Who is speaking. Built.** The model behind Voice ID also tells several people apart, so nothing was added. Measured on the 40 readers of [LibriSpeech](https://www.openslr.org/12) dev-clean (CC BY 4.0) with real room noise: you and 3 others known,
+five sentences each, a margin of 0.05 between two people:
+
+| Seconds of speech | You are known | Guest named right | Wrong guest | Guest taken for you | Stranger taken for a guest |
+|---|---|---|---|---|---|
+| 1.2 | 78% | 83% | 0.1% | 0.00% | 0.9% |
+| 2 | 95% | 96% | 0.0% | 0.00% | 1.9% |
+| 3 | 95% | 95% | 0.1% | 0.00% | 0.4% |
+
+Who isn't named is mostly turned away, not mixed up. With 5 others, a stranger passes for one of them up to 3 times in 100, so 5 is the most. Brothers and sisters can sound much more alike than these readers do; that was not measured.
+
 **Not worth it now:** training or fine-tuning a language model on the laptop, and training wake words from nothing.
 
 ## 2. Features others have
@@ -104,7 +115,7 @@ Websites can also see that the browser is controlled, and some will say no. Ultr
 
 ## What to do next
 
-Knowing who is speaking, and hearing the doorbell.
+Hearing the doorbell.
 
 ## Gaps
 

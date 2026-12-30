@@ -18,7 +18,7 @@ Say "Ultron", ask, and it answers. It takes after JARVIS and FRIDAY: it briefs y
 | "Summarize this page" | Reads the window in front of you (Windows and Linux) |
 | "Split screen with Zen and Claude" | Half the screen each, and opens them if they are closed (Windows, Linux with X11) |
 | "Study mode" | Sets up your apps, sound and timer in one go, once you've [made the mode](#modes) |
-| "Learn my voice" | From then on it answers only you |
+| "Learn my voice" | From then on it answers only you, and the friends whose voice you teach it |
 
 ## What it can do
 
@@ -34,6 +34,8 @@ Say "Ultron", ask, and it answers. It takes after JARVIS and FRIDAY: it briefs y
 - **Your voice stays on your computer.** Wake word, speech to text, Voice ID and speech all run locally. It speaks as Michael, George (British) or Heart.
 - **It answers soon, but lets you finish.** It works out your words while you pause: "volume up" is acted on after about half a second, while
   "remind me to…" gets time. It also hears from your tone whether a sentence is over (not in light mode).
+- **Family and friends.** "Learn Rahul's voice", and Rahul reads five sentences. From then on Ultron knows them by name, for up to 5 people. Guests can ask for the weather, look things up, set timers, and do music and lights.
+  Your messages, calendar, files, memory and screen stay yours, and guests can't answer a question that is meant for you. "Who am I?", "whose voices do you know?", "forget Rahul's voice". Learn your own voice first.
 - **Interrupt it** with "Ultron", "stop", or by just talking.
 - **In writing.** "Don't speak, just give it to me in writing" shows that answer on the island without a word. "Text only" keeps it that way until "speak again".
 - **Writing for you.** "Draft a leave application" writes it, saves it in Documents, Ultron, and opens it. "In Google Docs" puts it in a new Google Doc.
@@ -417,7 +419,7 @@ set `ULTRON_PILOT_MODEL` to use a stronger one just for this.
 | `ultron/stopwatch.py` | How long you wait, and for what |
 | `ultron/spoken.py` | Where sentences end, and how numbers and signs are said |
 | `ultron/dictate.py` | Holding a key to dictate |
-| `ultron/voiceid.py` | Knowing your voice |
+| `ultron/voiceid.py`, `ultron/voices.py` | Knowing your voice, and those of your family and friends |
 | `ultron/echo.py` | Taking its own voice out of the microphone, so you can talk over it |
 | `ultron/models.py` | Downloads the speech models once and checks them |
 | `ultron/screen.py` | Windows: moving windows, reading controls, mouse and keyboard |
@@ -524,6 +526,7 @@ To build one yourself, in `shell`: `npm run bundle && npm run dist`, on the syst
 - Questions about news, scores or prices go to a web search. Ones that mention you or your
   messages are never searched automatically.
 - Keys, card numbers and one-time codes are hidden before text goes to a model.
+- The voices of others are kept as numbers in `~/.ultron/guests.npz`, never as sound; ask people before you teach it theirs. What a guest asks isn't saved, and their conversation holds nothing about you. Very similar voices, such as brothers, may be mixed up.
 - Until you say "learn my voice", anyone in the room can ask it things; risky actions still need your click. Voice ID keeps honest
   people out; it is not a lock, and a recording could fool it. Tried on recordings of 38 people reading aloud, with the echo and
   noise of a desk added, it turned the right person away 6 times in 100 and let a stranger in 3 times in 1000. From

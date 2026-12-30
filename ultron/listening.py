@@ -22,7 +22,7 @@ from typing import Any
 import numpy as np
 
 from ultron import config, instant, languages, models, settings, stopwatch
-from ultron.voiceid import LINES, SAME, SURE_SECONDS, Owner
+from ultron.voiceid import LINES, SAME, SURE_SECONDS, Guests, Owner
 
 log = logging.getLogger("ultron.voice")
 RATE = 16000
@@ -341,6 +341,7 @@ class Ears:
         self.heard: set[str] = set()  # those words
         self.echo = getattr(mouth, "echo", None)
         self.lessons: list[np.ndarray] | None = None  # voiceprints while learning a voice
+        self.guests, self.who, self.pupil = Guests(), "", ""  # who else it knows, who just spoke, and who it is learning now
         self.dictation: Any = None  # you are holding the key: all of this goes on the page
 
     def feed(self, raw: np.ndarray, when: float | None = None) -> None:
@@ -630,10 +631,14 @@ class Ears:
                 self.emit(type="missed", text='Asleep. Say "Ultron, wake up"')
             return
         known = self.owner.known and not self.pressed  # whoever presses the key is at your computer
-        score = self.owner.match(self.e.voiceprint(audio) if print_ is None else print_) if known else None
+        if known and print_ is None:
+            print_ = self.e.voiceprint(audio)
+        score = self.owner.match(print_) if known else None
+        guest, maybe_me = self.guests.who(print_, self.owner, voiced) if known else ("", True)
+        guest = guest if voiced >= SURE_SECONDS and not self.asleep else ""
         log.info("Heard %r (named: %s, voice match: %s, %.1f s)", text, named, score and round(score, 2), voiced)
-        me = score is not None and self.owner.is_me(score, voiced)
-        if not named and not self.need_name and not self.pressed and not me and not called and not instant.SHORT.fullmatch(request.strip()) and (
+        me = score is not None and maybe_me and self.owner.is_me(score, voiced)
+        if not named and not self.need_name and not self.pressed and not me and not guest and not called and not instant.SHORT.fullmatch(request.strip()) and (
                 known and voiced < SURE_SECONDS or not known and (endless or self.chatter)):
             log.info("Ignored: may be a video or somebody else")  # a scrap too short to know your voice by, or talk that never stops
             self.emit(type="state", state="idle")
@@ -642,12 +647,12 @@ class Ears:
             self.nameless = 0
         elif not self.need_name:
             self.nameless += 1
-        if score is not None and not me and voiced >= SURE_SECONDS:
+        if score is not None and not me and not guest and voiced >= SURE_SECONDS:
             log.info("Ignored: not the owner's voice")
             if shown or named:
                 self.emit(type="missed", text="That didn't sound like you")
                 return
-        elif self.need_name and not named and (score is None or not me):
+        elif self.need_name and not named and (score is None or not (me or guest)):
             log.info("Ignored: that wasn't my name")
             self.emit(type="missed", text="Didn't catch that")
             return
@@ -661,6 +666,7 @@ class Ears:
             sure = None if score is None else me and voiced >= SURE_SECONDS
             if not shown:
                 self.emit(type="state", state="listening")
+            self.who = guest
             stopwatch.begin(self.ended)
             self.say(request, sure)
             return
@@ -668,9 +674,11 @@ class Ears:
 
     # -- learning a voice -----------------------------------------------------
 
-    def learn(self) -> None:
+    def learn(self, name: str = "") -> None:
+        """Your voice, or with a name somebody else's."""
+        self.pupil = name
         self.lessons, self.take, self.names, self.takes = [], None, set(), []
-        self._next_line("Read this out loud so I know your voice.")
+        self._next_line(f"{name}, read this out loud so I know your voice." if name else "Read this out loud so I know your voice.")
 
     def cancel_learning(self) -> None:
         if self.lessons is not None:
@@ -699,6 +707,9 @@ class Ears:
             if len(self.lessons) < len(LINES):
                 self._next_line("Good. Now this one.")
                 return
+            if self.pupil:
+                self._know(self.pupil)
+                return
             self.owner.learn(self.lessons)
             (config.HOME / "names.json").write_text(json.dumps(sorted(self.names)), encoding="utf-8")
             self.lessons = None
@@ -707,6 +718,23 @@ class Ears:
             self.emit(type="enroll", step=0)
             self.emit(type="alert", title="Voice ID", text="Got it. I'll only answer you now.",
                       speech="Got it. I'll only answer you now.")
+
+
+    def _know(self, name: str) -> None:
+        """Somebody else has read the lines."""
+        prints, self.lessons, takes, self.takes = self.lessons, None, self.takes, []
+        self.emit(type="enroll", step=0)
+        voice = np.mean(prints, axis=0)
+        voice = voice / np.linalg.norm(voice)
+        if self.owner.match(voice) >= self.owner.limit:
+            text = f"That sounds like you, not like {name}. Let {name} read the lines."
+        elif any(float(voice @ p) >= SAME for n, p in self.guests.prints.items() if n.lower() != name.lower()):
+            text = "I know that voice under another name already, so I didn't save it."
+        else:
+            self.guests.learn(name, prints)
+            threading.Thread(target=learn_names, args=(self.e, takes), daemon=True, name="names").start()
+            text = f"Hello {name}. You can ask me things now. What is private stays private."
+        self.emit(type="alert", title="Voice ID", text=text, speech=text)
 
 
 def pick_mic() -> int | None:

@@ -437,3 +437,20 @@ schedule_task | check the tickets for me each evening til i say stop
 - | who is in command here
 - | i work at a call center
 - | my cars dashboard light is on
+# other voices
+!learn_person name~rahul | learn rahul's voice
+!learn_person name~rahul | bro learn rahuls voice
+!learn_person name~brother | learn my brother's voice pls
+!learn_person name~asha | learn the voice of asha
+!forget_person name~rahul | forget rahul's voice
+!known_voices | whose voices do you know
+!voice action~whoami | who am i
+!voice action~whoami | bro do you know whos talking
+!voice action~whoami | who is speaking
+!voice action~learn | learn my voice
+!voice action~forget | forget my voice
+learn_person | this is my friend asha get to know how she sounds
+- | whos the best singer
+- | i love that singers voice
+- | who is talking in that podcast clip
+- | i lost my voice yesterday

@@ -37,6 +37,7 @@ class Voice:
     def __init__(self, hub: Any, brain: Any, loop: asyncio.AbstractEventLoop):
         self.hub, self.brain, self.loop = hub, brain, loop
         self.alive = True
+        self.talking_to = brain  # yours, or a guest's
         self.owner = Owner()
         self.engine: Engine | None = None
         self.ears: Ears | None = None
@@ -127,7 +128,7 @@ class Voice:
 
     def _cut_in(self) -> None:
         self.quiet = True
-        self.loop.call_soon_threadsafe(self.brain.interrupt)
+        self.loop.call_soon_threadsafe(self.talking_to.interrupt)
 
     def apply(self, changes: dict[str, Any]) -> None:
         """Save settings and use them straight away."""
@@ -153,7 +154,15 @@ class Voice:
                 self._status("Couldn't get that voice", problem=True)
 
     def _say(self, text: str, owner: bool | None) -> None:
-        asyncio.run_coroutine_threadsafe(self.brain.say(text, owner, spoken=True), self.loop)
+        who = self.ears.who if self.ears else ""
+        if who and not self.brain.idle:  # you go first, and a question to you stays yours
+            self._emit(type="state", state="idle")
+            return
+        brain = self.brain.for_guest(who) if who else self.brain
+        if self.talking_to is not brain and self.talking_to is not self.brain:
+            self.loop.call_soon_threadsafe(self.talking_to.interrupt)
+        self.talking_to = brain
+        asyncio.run_coroutine_threadsafe(brain.say(text, owner, spoken=True), self.loop)
 
     def _progress(self, pct: int) -> None:
         if pct != getattr(self, "_shown", -1):
@@ -242,8 +251,10 @@ class Voice:
                 self._emit(type="state", state="idle")
         elif action == "listen":
             ears.listen()
-        elif action == "learn":
-            ears.learn()
+        elif action.startswith("learn"):
+            ears.learn(action.partition(":")[2])
+        elif action.startswith("forget:"):
+            ears.guests.forget(action.partition(":")[2])
         elif action == "cancel":
             ears.cancel_learning()
         elif action == "forget":

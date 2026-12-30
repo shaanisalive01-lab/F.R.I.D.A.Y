@@ -23,8 +23,8 @@ from uuid import uuid4
 from weakref import WeakSet
 
 from ultron import (  # noqa: F401  (importing them registers their tools)
-    abilities, apps, booking, browser, calls, day, errands, files, fitness, habits, house, ideas, instant, jobs, languages, learning, lessons, llm, look, lookout, memory, panels, people, pilot, playing, quick, recall, routines, schedule,
-    settings, spoken, status, store, tabs, undo)
+    abilities, apps, booking, browser, calls, config, day, errands, files, fitness, habits, house, ideas, instant, jobs, languages, learning, lessons, llm, look, lookout, memory, panels, people, pilot, playing, quick, recall, routines, schedule,
+    settings, spoken, status, store, tabs, undo, voices)
 from ultron.safety import redact
 from ultron.tools import PROBLEMS, TOOLS, ToolError
 
@@ -34,6 +34,8 @@ ROUNDS = 6
 NEEDS_SCREEN = {"control_screen", "arrange_window", "look_at_screen", "look_at_picture", "point_at", "play_tabs", "full_control", "less_control", "type_here", "close_tabs", "shortcut"}  # not every system has eyes and hands yet
 CARD_SECONDS = 120
 HANDS_ON = {"control_screen", "arrange_window", "point_at", "open_app", "open_website", "close_app", "book_table", "run_routine", "look_at_screen", "type_here", "close_tabs", "shortcut", "google_translate", "search_site", "write_document"}
+# What somebody else whose voice it knows may do. Everything that isn't here is yours alone.
+FOR_GUESTS = {"get_weather", "web_search", "set_timer", "media", "set_volume", "smart_home", "search_site", "google_translate"}
 YES = re.compile(r"\W*((ultron|just do it|yes|yeah|yep|sure|ok|okay|go ahead|do it|send( it| that)?|open it|please( do)?|and|haan)\W*)+", re.I)
 NO = re.compile(r"\W*(no|nope|cancel|stop|don'?t|not now|no thanks|never ?mind|nahi)\W*", re.I)
 
@@ -147,13 +149,16 @@ class Brain:
     everyone: WeakSet[Brain] = WeakSet()  # the one at the computer, and one for the phone
 
     def __init__(self, emit: Callable[[dict[str, Any]], Awaitable[None]], blocked: set[str] | None = None,
-                 card_seconds: int = CARD_SECONDS):
+                 card_seconds: int = CARD_SECONDS, guest: str = ""):
         self.emit, self.card_seconds = emit, card_seconds
-        self.blocked = blocked or set()  # tools that make no sense from here
+        self.guest = guest  # somebody else whose voice it knows: a conversation of their own, without anything of yours
+        self._guests: dict[str, Brain] = {}
+        self.blocked = blocked or ({"anything of the owner's"} if guest else set())  # tools that make no sense from here
         Brain.everyone.add(self)
-        self.history = [m for c in store.recent_chat() for m in (
+        self.history = [] if guest else [m for c in store.recent_chat() for m in (
             {"role": "user", "content": c["user"]}, {"role": "assistant", "content": c["answer"]})]
         self._spoken = False  # the current request came by voice
+        self._owner: bool | None = None  # whether your voice was recognised just now
         self._silent = False  # "in writing, please": this answer is only shown
         self._said = ""  # the part of the current reply already shown and spoken
         self._cut = False
@@ -174,12 +179,25 @@ class Brain:
     def idle(self) -> bool:
         return not self._busy.locked() and not self._waiting()
 
+    def for_guest(self, name: str) -> Brain:
+        if name not in self._guests:
+            async def emit(event: dict[str, Any]) -> None:
+                if self.card and event["type"] in ("suggest", "confirm", "clear"):
+                    return  # yours is still waiting, and stays
+                await self.emit({**event, "text": f"{name}: {event['text']}"} if event["type"] == "heard" else event)
+
+            self._guests[name] = Brain(emit, guest=name)
+        return self._guests[name]
+
+    def _not_yours(self) -> str:
+        return f"That's private, {self.guest}. I can look things up, tell you the weather, set a timer, and do music and lights."
+
     # -- entry points ---------------------------------------------------------
 
     async def say(self, text: str, owner: bool | None = None, spoken: bool = False) -> str:
         """Something the user said or typed. owner is False when Voice ID is on but the
         words were too few to be sure who said them; None when typed or Voice ID is off."""
-        self._spoken = spoken or owner is not None
+        self._spoken, self._owner = spoken or owner is not None, owner
         text = text.strip()
         self._silent = not settings.load()["aloud"]
         if instant.WRITING.search(text) and not instant.match(text):
@@ -289,7 +307,7 @@ class Brain:
         return result
 
     async def _suggest(self, question: str, tool: str, args: Any, after: str, tainted: bool = False) -> str:
-        if tool not in TOOLS or not TOOLS[tool].effect or tool in self.blocked:
+        if tool not in TOOLS or not TOOLS[tool].effect or tool in self.blocked or self.guest:
             return "Not offered: that isn't an action I have."
         if self.card:
             return "Not offered: something is already waiting for the user."
@@ -350,7 +368,10 @@ class Brain:
         except Exception as exc:
             log.warning("%s failed: %s", name, exc)
             result = "That didn't work. The service may be down or unreachable."
-        store.run("INSERT INTO actions VALUES (?,?,?,?)", time.time(), name, redact(json.dumps(args)), redact(result))
+        if not self.guest:  # your habits are learned from this
+            store.run("INSERT INTO actions VALUES (?,?,?,?)", time.time(), name, redact(json.dumps(args)), redact(result))
+        if self._worked and name in ("learn_person", "forget_person") and not self.blocked:
+            await self.emit({"type": "voice", "action": f"{name.partition('_')[0]}:{voices.resolve(args['name'])}"})
         if self._worked:
             self._did.append((name, args))
             if TOOLS[name].effect and name != "undo_last" and undo.last() is newest:
@@ -450,6 +471,8 @@ class Brain:
         tool, self._worked = TOOLS.get(name), False
         if not tool:
             return f"There is no tool called {name}.", False
+        if self.guest and (name not in FOR_GUESTS or tool.confirm or (tainted and tool.effect)):
+            return self._not_yours(), False
         if name in self.blocked:
             return "That only works when you're at the computer.", False
         if name in HANDS_ON:
@@ -486,6 +509,8 @@ class Brain:
 
     def _tools_for(self, asked: str, said: str = "") -> list[Any]:
         """Not every tool every time: a small model gets lost in a long list."""
+        if self.guest:
+            return [t for n, t in TOOLS.items() if n in FOR_GUESTS]
         fit = abilities.fitting(said, self._before, tuple(n for n, _ in self._did)) if said and not self._wide else None
         out = set() if pilot.screen.AVAILABLE else NEEDS_SCREEN
         own = [t for t in list(TOOLS.values()) if not t.app and t.name not in self.blocked and t.name not in out and
@@ -599,15 +624,18 @@ class Brain:
             return quick
 
         await self.emit({"type": "state", "state": "thinking"})
-        if learn:
+        if learn and not self.guest:
             memory.heard(text)
-        facts = await asyncio.to_thread(lambda: memory.for_prompt(text) + lessons.for_prompt(text))
+        facts = "nothing" if self.guest else await asyncio.to_thread(lambda: memory.for_prompt(text) + lessons.for_prompt(text))
         lang = languages.now()
         speak = "" if lang.english == "English" else (
             f"\nAlways answer in {lang.english}, in its own script, whatever language a tool answers in. Tool names and fixed choices stay in English.")
         if self._silent:
             speak += "\nThis answer is read, not heard: write it out in full, as long as it needs to be, with line breaks where they help. Still no markdown."
-        if name := settings.load()["call_me"]:
+        if self.guest:
+            facts += (f"\nYou are talking with {self.guest}, a guest of your owner. Be friendly and use their name now and then. You know nothing about your owner that you may tell: "
+                      "their messages, plans, files and what they said are private. Don't guess about them.")
+        elif name := settings.load()["call_me"]:
             facts += f"\nCall them {name} now and then, not in every answer."
         system = instructions(facts, speak, await self._now())
         if not pilot.screen.AVAILABLE:
@@ -619,6 +647,8 @@ class Brain:
 
         if look := instant.lookup(text):  # facts first, so there is nothing to make up
             name, args = look
+            if self.guest and name not in FOR_GUESTS:
+                return self._not_yours()
             result, _ = await self._call(name, args, tainted=False)
             messages += _as_called(name, args, _label(name, result))  # also when it failed: that's the answer
             if self._worked:
@@ -703,6 +733,12 @@ class Brain:
         return f"{self.card.view['title'].rstrip('?')}. {self.card.view.get('body', '')} {lang.click if self._spoken and self.card.needs_click else lang.ask}"
 
     async def _voice(self, action: str) -> str:
+        if action == "whoami":
+            return f"You're {self.guest}." if self.guest else "You're the one I listen to first." if self._owner else (
+                "I didn't listen to who you are just now." if self._owner is None and (config.HOME / "voice.npz").exists() else
+                "I can't tell voices apart yet. Say: learn my voice." if self._owner is None else "That was too short to be sure. Say a little more.")
+        if self.guest and action not in ("hush", "cancel", "sleep", "wake"):
+            return self._not_yours()
         if action == "forget_chat":
             for brain in Brain.everyone:
                 brain.history = []
@@ -713,7 +749,7 @@ class Brain:
             return "Done. I've forgotten our conversations."
         if action == "hangup":
             return "" if calls.line and calls.line.hang_up() else "I'm not on a call."
-        if self.blocked and action not in ("hush", "cancel"):
+        if self.blocked and not self.guest and action not in ("hush", "cancel"):
             return "That only works when you're at the computer."
         if action == "hush":
             await jobs.step_aside(end=True)
@@ -733,6 +769,8 @@ class Brain:
     def _note(self, user: str, answer: str) -> None:
         self.history += [{"role": "user", "content": redact(user)}, {"role": "assistant", "content": redact(answer)}]
         self.history = self.history[-20:]
+        if self.guest:
+            return  # not among your conversations
         store.save_chat(redact(user), redact(answer))
 
     async def _reply(self, text: str) -> str:

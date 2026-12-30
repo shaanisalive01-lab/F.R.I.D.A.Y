@@ -105,6 +105,11 @@
     <form class="add" id="addFact"><input id="fact" maxlength="200" placeholder="Rahul is my project partner" aria-label="Something to remember" autocomplete="off"><button>Remember</button></form>
     <div class="card"><ul id="facts"></ul></div>
     <button id="forget" class="plain">Forget everything</button>
+    <div id="voiceBox" hidden>
+      <h2>Voices I know besides yours</h2>
+      <p class="about">They can ask for the weather, look things up, set timers, and do music and lights. Your messages, plans, files and memory stay private. To add one, say "learn Rahul's voice" while Rahul is with you.</p>
+      <div class="card"><ul id="voices"></ul></div>
+    </div>
     <div id="mistakeBox" hidden>
       <h2>What I got wrong</h2>
       <p class="about">Say "no, I meant…" and I keep it here. I use it when you say something similar, and it becomes a question in the exam.</p>
@@ -321,6 +326,8 @@ function draw() {
   $('facts').replaceChildren(...(data.facts.length ? data.facts.map((f) => el('li', { className: 'fact' }, el('span', { textContent: f.text }), el('small', { textContent: f.learned ? 'noticed' : 'you told me' }),
     el('button', { className: 'x', textContent: '×', ariaLabel: `Forget: ${f.text}`, onclick: () => talk({ do: 'delete fact', id: f.id }) }))) : [el('li', { textContent: 'Nothing yet. Tell me something above, or just talk to me.' })]));
   $('forget').hidden = !data.facts.length;
+  $('voiceBox').hidden = !data.voices?.length;
+  $('voices').replaceChildren(...(data.voices || []).map((n) => el('li', { className: 'fact' }, el('span', { textContent: n }), el('button', { className: 'x', textContent: '×', ariaLabel: `Forget the voice of ${n}`, onclick: () => talk({ do: 'forget voice', name: n }) }))));
   $('mistakeBox').hidden = !data.mistakes?.length;
   $('mistakes').replaceChildren(...(data.mistakes || []).map((m) => el('li', { className: 'fact' }, el('span', { textContent: m.meant ? `"${m.said}" meant "${m.meant}"` : `"${m.said}" went wrong` }),
     el('button', { className: 'x', textContent: '×', ariaLabel: `Forget this mistake: ${m.said}`, onclick: () => talk({ do: 'delete mistake', id: m.id }) }))));

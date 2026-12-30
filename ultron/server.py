@@ -17,7 +17,7 @@ from typing import Any
 from fastapi import FastAPI, HTTPException, Request, WebSocket, WebSocketDisconnect
 from fastapi.responses import FileResponse
 
-from ultron import apps, browser, calls, checks, config, day, dictate, discord, exam, files, ideas, jobs as background, languages, learning, lessons, llm, lookout, meaning, memory, models, notice, panels, playing, recall, report, routines, schedule, screen, settings, store, system, telegram
+from ultron import apps, browser, calls, checks, config, day, dictate, discord, exam, files, ideas, jobs as background, languages, learning, lessons, llm, lookout, meaning, memory, models, notice, panels, playing, recall, report, routines, schedule, screen, settings, store, system, telegram, voices
 from ultron.brain import Brain, timers
 from ultron.tools import PROBLEMS, ToolError
 
@@ -228,11 +228,17 @@ def create_app(voice: bool = False, voice_problem: str = "") -> FastAPI:
         return {"modes": [{"name": r["name"], "steps": routines.check(r["steps"]), "words": [routines.words(s) for s in routines.check(r["steps"])]}
                           for r in store.query("SELECT * FROM routines ORDER BY name")],
                 "mistakes": [{"id": x["id"], "said": x["said"], "meant": x["meant"]} for x in lessons.every()],
-                "facts": memory.facts()[::-1], "learn": settings.load()["learn"], "look": panels.look()["look"], "sounds": panels.look()["sounds"], "ai": "" if first.local else first.host,
+                "facts": memory.facts()[::-1], "voices": voice_names(), "learn": settings.load()["learn"], "look": panels.look()["look"], "sounds": panels.look()["sounds"], "ai": "" if first.local else first.host,
                 "providers": {k: bool(os.environ.get(v[1])) for k, v in config.PROVIDERS.items()},
                 "calendar": bool(os.environ.get("GOOGLE_CALENDAR_ICS")),
                 "schedules": [{k: r[k] for k in ("id", "task", "every", "due", "paused", "often")} for r in schedule.every_one()],
                 "order": [] if first.local else config.order()}
+
+    def voice_names() -> list[str]:
+        try:
+            return sorted(voices._guests().prints)
+        except ToolError:
+            return []
 
     @app.get("/home-data")
     def get_home(request: Request) -> dict[str, Any]:
@@ -243,7 +249,7 @@ def create_app(voice: bool = False, voice_problem: str = "") -> FastAPI:
     async def change_home(request: Request) -> dict[str, Any]:
         check(request)
         ask = await request.json()
-        what, said = ask.get("do"), []
+        what, said, forgotten = ask.get("do"), [], []
 
         def act() -> None:
             if what == "save mode":
@@ -274,6 +280,9 @@ def create_app(voice: bool = False, voice_problem: str = "") -> FastAPI:
             elif what == "delete fact":
                 store.run("DELETE FROM facts WHERE id=?", int(ask.get("id", 0)))
                 store.drop_backups()
+            elif what == "forget voice":
+                voices.forget_person(str(ask.get("name")))
+                forgotten.append(str(ask.get("name")))
             elif what == "delete mistake":
                 store.run("DELETE FROM lessons WHERE id=?", int(ask.get("id", 0)))
             elif what == "forget all":
@@ -296,6 +305,8 @@ def create_app(voice: bool = False, voice_problem: str = "") -> FastAPI:
                 task.add_done_callback(running.discard)
             else:
                 await asyncio.to_thread(act)
+                for name in forgotten:
+                    await hub.emit({"type": "voice", "action": f"forget:{name}"})  # the ears have their own copy
             note = await llm.try_key() if what == "save key" else ""
         except (*PROBLEMS, ValueError) as exc:
             return {**await asyncio.to_thread(home_data), "error": str(exc)}

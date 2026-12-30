@@ -57,3 +57,51 @@ class Owner:
     def forget(self) -> None:
         self.print, self.limit, self.outdated = None, SAME, False
         self.file.unlink(missing_ok=True)
+
+
+GUESTS = 5
+APART = 0.05  # how much more it must sound like one person than like the next
+
+
+class Guests:
+    """The other people whose voice it knows, by name: one small file of numbers for each. No recording is kept."""
+
+    def __init__(self) -> None:
+        self.file = config.HOME / "guests.npz"
+        self.prints: dict[str, np.ndarray] = {}
+        if self.file.exists():
+            with np.load(self.file) as saved:
+                if str(saved.get("model", "")) == models.SPEAKER:
+                    self.prints = {str(n): p for n, p in zip(saved["names"], saved["prints"])}
+
+    def _save(self) -> None:
+        if self.prints:
+            np.savez(self.file, names=np.array(list(self.prints)), prints=np.stack(list(self.prints.values())), model=models.SPEAKER)
+        else:
+            self.file.unlink(missing_ok=True)
+
+    def named(self, name: str) -> str:
+        """The name as it was saved."""
+        return next((n for n in self.prints if n.lower() == name.strip().lower()), "")
+
+    def learn(self, name: str, prints: list[np.ndarray]) -> None:
+        v = np.mean(prints, axis=0)
+        self.prints = {**{n: p for n, p in self.prints.items() if n.lower() != name.lower()}, name: v / np.linalg.norm(v)}
+        self._save()
+
+    def forget(self, name: str) -> bool:
+        known = self.named(name)
+        if known:
+            self.prints = {n: p for n, p in self.prints.items() if n != known}
+            self._save()
+        return bool(known)
+
+    def who(self, voice: np.ndarray, owner: Owner, voiced: float) -> tuple[str, bool]:
+        """(the guest who is talking, whether it may be you). In doubt it is neither."""
+        every = sorted(((float(voice @ p), n) for n, p in self.prints.items()), reverse=True)
+        mine = owner.match(voice)
+        best, name = every[0] if every else (-1.0, "")
+        if mine >= best + APART or not every:
+            return "", True
+        rest = max([mine, *(s for s, _ in every[1:])])
+        return (name if best >= SAME + (MORE if voiced >= LONGER else 0) and best - rest >= APART else ""), False

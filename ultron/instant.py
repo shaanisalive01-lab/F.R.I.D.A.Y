@@ -156,7 +156,12 @@ _PHONE = r"(?:my |the )?(?:phone|mobile)|(?:my |the )?(?:(?:phone|mobile) (?:to|
 _ISLAND = r"(?:island|orb|look|theme|colou?rs?|style)"
 _PLANNED = r"(?:schedules?|scheduled (?:task|job|thing)s?|task|automation)"
 
+_WHOSE = r"((?!my voice|the voice|your voice)(?:my )?[^\W\d_][\w-]*(?: [\w-]+)?)['’]?s"
 RULES: list[tuple[str, Any]] = [
+    (rf"{_LEAD}(?:learn|remember|save|train on|get to know) {_WHOSE} voice|{_LEAD}(?:learn|remember|save) the voice of (.{{2,30}})", lambda m: ("learn_person", {"name": m[1] or m[2]})),
+    (rf"{_LEAD}(?:forget|delete|remove) {_WHOSE} voice|{_LEAD}(?:forget|delete|remove) the voice of (.{{2,30}})", lambda m: ("forget_person", {"name": m[1] or m[2]})),
+    (r"(?:whose|which|what) voices? do you (?:know|recogni[sz]e)|who(?:se voices?)? do you (?:know|recogni[sz]e) by voice", lambda m: ("known_voices", {})),
+    (r"who(?: am i|(?:'s| is) (?:speaking|talking)(?: to you)?)|do you know who(?: i am|(?:'s| is) (?:speaking|talking)| this is)|do you (?:recogni[sz]e|know) my voice", _voice("whoami")),
     (rf"{_LEAD}(?:(?:open|show|start|bring up|launch|give me|go to)(?: me)? )?(?:the |your |my )?(?:command (?:cent(?:er|re)|room|deck)|control (?:cent(?:er|re)|room)|dashboard)(?: up)?", lambda m: ("command_centre", {})),
     (rf"{_LEAD}(?:close|hide|leave|exit|quit) (?:the |your |my )?(?:command (?:cent(?:er|re)|room|deck)|control (?:cent(?:er|re)|room)|dashboard)", lambda m: ("command_centre", {"action": "close"})),
     (rf"{_LEAD}(?:connect|link|pair|set ?up) (?:{_PHONE})", lambda m: ("connect_phone", {"app": m[1].lower()} if m[1] else {})),
