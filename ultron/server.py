@@ -288,7 +288,7 @@ def create_app(voice: bool = False, voice_problem: str = "") -> FastAPI:
             elif what == "forget all":
                 memory.forget_all()
             elif what == "save key":
-                config.save_key(str(ask.get("provider")), str(ask.get("key", "")))
+                config.save_key(str(ask.get("provider")), str(ask.get("key", "")), str(ask.get("url", "")), str(ask.get("model", "")))
             elif what == "connect calendar":
                 said.append(day.connect_calendar(str(ask.get("link", ""))))
             elif what == "disconnect calendar":
@@ -307,6 +307,8 @@ def create_app(voice: bool = False, voice_problem: str = "") -> FastAPI:
                 await asyncio.to_thread(act)
                 for name in forgotten:
                     await hub.emit({"type": "voice", "action": f"forget:{name}"})  # the ears have their own copy
+            if what == "save key":
+                await llm.find_model(str(ask.get("provider")))
             note = await llm.try_key() if what == "save key" else ""
         except (*PROBLEMS, ValueError) as exc:
             return {**await asyncio.to_thread(home_data), "error": str(exc)}

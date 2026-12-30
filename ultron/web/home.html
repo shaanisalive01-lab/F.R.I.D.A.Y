@@ -123,9 +123,13 @@
     <form class="card" id="keyForm">
       <label class="name">1. Choose who thinks for Ultron <br><select id="provider" style="margin-top:6px;width:100%"></select></label>
       <p class="about" id="aboutProvider" style="margin:8px 0 0"></p>
-      <p class="name" style="margin:16px 0 0">2. <a id="getKey" target="_blank" rel="noopener">Open their page</a>, sign in, and make a key</p>
+      <div id="ownBox" hidden>
+        <label class="name" style="margin-top:16px">2. The address <input id="ownUrl" autocomplete="off" placeholder="http://localhost:1234/v1"></label>
+        <label class="name" style="margin-top:12px">Name of the model (empty: I pick one) <input id="ownModel" autocomplete="off"></label>
+      </div>
+      <p class="name" id="getStep" style="margin:16px 0 0">2. <a id="getKey" target="_blank" rel="noopener">Open their page</a>, sign in, and make a key</p>
       <p class="about" id="howKey" style="margin:4px 0 0"></p>
-      <label class="name" style="margin-top:16px">3. Copy the key and paste it here <input id="key" type="password" autocomplete="off" placeholder="Paste your key"></label>
+      <label class="name" style="margin-top:16px"><span id="keyLabel">3. Copy the key and paste it here</span> <input id="key" type="password" autocomplete="off" placeholder="Paste your key"></label>
       <div class="row"><button class="main">Save and test</button></div>
       <p class="about" id="keyDone" role="status" hidden>It works. Now say "Ultron, good morning", or press Ctrl+Shift+Space and type it.</p>
     </form>
@@ -332,9 +336,9 @@ function draw() {
   $('mistakes').replaceChildren(...(data.mistakes || []).map((m) => el('li', { className: 'fact' }, el('span', { textContent: m.meant ? `"${m.said}" meant "${m.meant}"` : `"${m.said}" went wrong` }),
     el('button', { className: 'x', textContent: '×', ariaLabel: `Forget this mistake: ${m.said}`, onclick: () => talk({ do: 'delete mistake', id: m.id }) }))));
   $('allExam').hidden = (data.order || []).length < 2;
-  $('aiNow').textContent = data.ai ? `Ultron thinks with ${data.ai}.` : 'No key yet. Ultron needs one to think, unless you run Ollama. NVIDIA, OpenRouter and Gemini have free ones.';
+  $('aiNow').textContent = data.ai ? `Ultron thinks with ${data.ai}.` : 'No key yet. Ultron needs one to think, unless you run Ollama. NVIDIA, OpenRouter, Gemini, Mistral and GLM have free ones.';
   const order = data.order || [];
-  const NAMES = { nvidia: 'NVIDIA (free)', openrouter: 'OpenRouter (free)', gemini: 'Gemini (free)', openai: 'OpenAI (paid)', claude: 'Claude (paid)' };
+  const NAMES = { nvidia: 'NVIDIA (free)', openrouter: 'OpenRouter (free)', gemini: 'Gemini (free)', groq: 'Groq (free)', mistral: 'Mistral (free)', glm: 'GLM from Z.ai (free)', openai: 'OpenAI (paid)', claude: 'Claude (paid)', deepseek: 'DeepSeek (paid)', own: 'Another address' };
   $('calendarNow').textContent = data.calendar ? 'Connected. Ask "what\'s on my calendar today?"' : 'Not connected yet.';
   $('calendarOff').hidden = !data.calendar;
   $('orderBox').hidden = order.length < 2;
@@ -346,17 +350,26 @@ function draw() {
   if (chosen) $('provider').value = chosen;
   keyLink();
 }
-const KEYS = { nvidia: 'https://build.nvidia.com', openrouter: 'https://openrouter.ai/keys', gemini: 'https://aistudio.google.com/apikey', openai: 'https://platform.openai.com/api-keys', claude: 'https://platform.claude.com' };
+const KEYS = { nvidia: 'https://build.nvidia.com', openrouter: 'https://openrouter.ai/keys', gemini: 'https://aistudio.google.com/apikey', openai: 'https://platform.openai.com/api-keys', claude: 'https://platform.claude.com', groq: 'https://console.groq.com/keys', mistral: 'https://console.mistral.ai', glm: 'https://z.ai', deepseek: 'https://platform.deepseek.com' };
 const ABOUT = {
   nvidia: ['Free, with a limit per minute.', 'Look for Get API Key. The key starts with nvapi-'],
   openrouter: ['Free models with a limit per day.', 'Look for Create Key. The key starts with sk-or-'],
   gemini: ['Free, with a limit per day. It can also look at pictures.', 'Look for Create API key. The key starts with AIza'],
   openai: ['Paid: it needs credit on your account.', 'Look for Create new secret key. The key starts with sk-'],
   claude: ['Paid: it needs credit on your account.', 'Look for API keys, then Create Key. The key starts with sk-ant-'],
+  groq: ['Very fast, but the free limit is small: about 100 questions per day. Good as a second one.', 'Look for Create API Key. The key starts with gsk_'],
+  mistral: ['From France. Has a free plan with limits.', 'Look for API keys, then Create new key.'],
+  glm: ['Ultron uses their free model.', 'Look for API keys, then create one.'],
+  deepseek: ['Paid: it needs credit on your account.', 'Look for API keys, then Create new API key. The key starts with sk-'],
+  own: ['For any service or program that works like OpenAI, such as LM Studio on this computer. What you ask goes to this address.', ''],
 };
 function keyLink() {
   const p = $('provider').value;
-  $('getKey').href = KEYS[p];
+  const own = p === 'own';
+  $('ownBox').hidden = !own;
+  $('getStep').hidden = own;
+  $('keyLabel').textContent = own ? '3. The key, if it needs one' : '3. Copy the key and paste it here';
+  if (!own) $('getKey').href = KEYS[p];
   [$('aboutProvider').textContent, $('howKey').textContent] = ABOUT[p] || ['', ''];
 }
 $('provider').onchange = keyLink;
@@ -372,7 +385,7 @@ $('calendarOff').onclick = (e) => sure(e.target, () => talk({ do: 'disconnect ca
 $('keyForm').onsubmit = async (e) => {
   e.preventDefault();
   say('Testing the key…');
-  if (await talk({ do: 'save key', provider: $('provider').value, key: $('key').value })) { $('key').value = ''; $('keyDone').hidden = false; say('It works.'); }
+  if (await talk({ do: 'save key', provider: $('provider').value, key: $('key').value, url: $('ownUrl').value, model: $('ownModel').value })) { $('key').value = ''; $('keyDone').hidden = false; say('It works.'); }
 };
 
 async function makeReport() {

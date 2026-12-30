@@ -264,8 +264,9 @@ The meaning model (83 MB) downloads by itself a little later. Light mode does wi
 Create `~/.ultron/.env` (Windows: `C:\Users\<you>\.ultron\.env`) with one AI key:
 
 ```ini
-# Free: NVIDIA_API_KEY, OPENROUTER_API_KEY or GEMINI_API_KEY
-# Paid: OPENAI_API_KEY or ANTHROPIC_API_KEY
+# Free: NVIDIA_API_KEY, OPENROUTER_API_KEY, GEMINI_API_KEY, MISTRAL_API_KEY, ZAI_API_KEY (GLM) or GROQ_API_KEY (few questions per day)
+# Paid: OPENAI_API_KEY, ANTHROPIC_API_KEY or DEEPSEEK_API_KEY
+# Anything else that works like OpenAI: OWN_URL, OWN_MODEL and OWN_API_KEY
 NVIDIA_API_KEY=
 
 # Optional

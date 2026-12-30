@@ -137,7 +137,7 @@ async def take(providers: list[str] | None = None, tell: Callable[[], None] = la
     every = some if some is not None else questions() + lessons.questions()
     models = [m for m in config.models() if (not m.local if any(not x.local for x in config.models()) else True)]
     if providers:
-        urls = {config.PROVIDERS[p][0] for p in providers if p in config.PROVIDERS}
+        urls = {config.address(p) for p in providers if p in config.PROVIDERS}
         models = [m for m in models if m.base_url in urls]
     state.update(running=True, done=0, of=len(every) * len(models), results=[], problem="")
     try:

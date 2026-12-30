@@ -74,7 +74,8 @@ SOONEST = 1.2  # with a provider that is usually quick, it is less, down to this
 _waits: dict[Model, collections.deque[float]] = {}  # how long each took to say its first word, lately
 # Thinking before every answer is what makes small models slow. How each provider is told not to; a model that refuses this is asked without it.
 _DIRECT = {"integrate.api.nvidia.com": {"chat_template_kwargs": {"enable_thinking": False}}, "openrouter.ai": {"reasoning": {"effort": "none"}},
-           "generativelanguage.googleapis.com": {"reasoning_effort": "minimal"}}
+           "generativelanguage.googleapis.com": {"reasoning_effort": "minimal"}, "api.groq.com": {"reasoning_effort": "low"},
+           "api.deepseek.com": {"thinking": {"type": "disabled"}}, "api.z.ai": {"thinking": {"type": "disabled"}}}
 _refuses: set[Model] = set()
 _BROKEN = (httpx.HTTPError, TimeoutError, KeyError, IndexError, TypeError, AttributeError, ValueError)
 
@@ -243,9 +244,35 @@ def _joined(start: str, more: str) -> str:
     return f"{start} {more}" if more and not "(complete)".startswith(more) else start
 
 
+# Names of models change. These providers are asked which ones they have, so an old name in here does no harm.
+# Not the ones that sell and give away models side by side: a pick of mine could cost you money there.
+_ASK_WHICH = {"groq", "mistral", "deepseek", "own"}
+_NO_CHAT = re.compile(r"embed|whisper|tts|speech|audio|voice|guard|moderation|ocr|image|rerank|transcri|vision|prompt|safety", re.I)
+_QUICK = re.compile(r"flash|small|mini|instant|lite|fast|\b(?:[1-3]?\d)b\b", re.I)
+
+
+async def find_model(provider: str) -> None:
+    """Pick a model this provider really has, when the usual one is gone or none was named."""
+    if provider not in _ASK_WHICH:
+        return
+    model = config.models()[0]
+    try:
+        async with httpx.AsyncClient(timeout=15) as http:
+            r = await http.get(f"{model.base_url}/models", headers={"Authorization": f"Bearer {model.key}"} if model.key else {})
+        ids = [i for x in r.json()["data"] if re.fullmatch(r"[\x21-\x7e]{1,120}", i := str(x["id"]))] if r.status_code == 200 else []
+    except (httpx.HTTPError, ValueError, KeyError, TypeError):
+        return
+    if not ids or model.name in ids or (provider == "own" and model.name):
+        return
+    chat = [i for i in ids if not _NO_CHAT.search(i)] or ids
+    config.write_env({f"{provider.upper()}_MODEL": next((i for i in chat if _QUICK.search(i)), chat[0])})
+
+
 async def try_key(model: Model | None = None) -> str:
     """Ask the chosen AI, or this one, for one word. Returns what's wrong, or nothing."""
     model = model or config.models()[0]
+    if not model.name:
+        return "Saved, but I couldn't find out which models are there. Fill in the name of one."
     try:
         async with httpx.AsyncClient(timeout=30) as http:
             r = await http.post(f"{model.base_url}/chat/completions", headers={"Authorization": f"Bearer {model.key}"} if model.key else {},
