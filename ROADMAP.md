@@ -47,7 +47,7 @@ Every new model is checked for size, speed and licence first, and left out when 
 ## Part 6: Harder or optional
 
 - [ ] "Is he talking to me?", off until it does well in the exam
-- [ ] Seeing icons without text
+- [x] Seeing icons without text ([what was measured](docs/research.md))
 - [x] A wake word tuned to your voice ([what was measured](docs/research.md))
 - [x] Knowing who's speaking: family and friends by name ([what was measured](docs/research.md))
 - [ ] Hearing the doorbell

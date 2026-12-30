@@ -27,6 +27,7 @@ $b = New-Object Windows.Forms.Button; $b.Text = 'Export'; $b.Top = 20; $b.Left =
 $q = New-Object Windows.Forms.Button; $q.Text = 'Ask me'; $q.Top = 60; $q.Left = 20; $q.Add_Click({{ & $log 'asked'; [Windows.Forms.MessageBox]::Show('Really?', 'Question') }})
 $c = New-Object Windows.Forms.CheckBox; $c.Text = 'Remember this'; $c.Top = 100; $c.Left = 20; $c.Width = 200; $c.Add_CheckedChanged({{ & $log 'ticked' }})
 $t = New-Object Windows.Forms.TextBox; $t.AccessibleName = 'Note'; $t.Top = 140; $t.Left = 20; $t.Width = 300; $t.Add_TextChanged({{ & $log ('text ' + $t.Text) }})
+$n = 0; foreach ($p in 'search', 'trash') {{ $i = New-Object Windows.Forms.Button; $i.Image = [Drawing.Image]::FromFile('{Path(__file__).resolve().parent}\' + $p + '.png'); $i.Tag = $p; $i.Top = 180; $i.Left = 20 + 60 * $n; $i.Width = 44; $i.Height = 40; $i.Add_Click({{ & $log ('clicked the ' + $this.Tag + ' picture') }}); $f.Controls.Add($i); $n++ }}
 $f.Controls.AddRange(@($b, $q, $c, $t)); [Windows.Forms.Application]::Run($f)
 """
 
@@ -79,10 +80,22 @@ def form(desk) -> None:
         said = "Übung नमस्ते 5€! The quick brown fox jumps over the lazy dog, twice and then once more."
         timed(f"typing {len(said)} letters", run, desk.type, said)
         until(lambda: f"text {said}" in log())
+        pictures(desk, win)
         holding(desk)
         run(desk.close, win)
     finally:
         app.kill()
+
+
+def pictures(desk, win) -> None:
+    """Buttons with only a picture on them."""
+    from ultron import look, pilot
+
+    items = timed("reading the pictures on buttons", run, lambda: [i for i in look.add_seen(desk, win, desk.items(win)) if i.name.endswith(" icon")])
+    assert [i.name for i in items] == ["search icon", "delete icon"], items
+    assert not pilot.risky(items[0]) and pilot.risky(items[1]), "a bin must wait for a yes"
+    run(screen.tap, desk, items[0])
+    until(lambda: "clicked the search picture" in log())
 
 
 def holding(desk) -> None:

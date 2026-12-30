@@ -75,6 +75,10 @@ five sentences each, a margin of 0.05 between two people:
 
 Who isn't named is mostly turned away, not mixed up. With 5 others, a stranger passes for one of them up to 3 times in 100, so 5 is the most. Brothers and sisters can sound much more alike than these readers do; that was not measured.
 
+**Icons without words. Built.** A network of 200 KB, computed with numpy in 3 ms for each icon, no new library. Trained on ten free icon sets (Tabler, Bootstrap, Lucide, Phosphor, Ionicons, Material Design Icons, Remix, Feather, Eva and Heroicons; MIT, ISC and Apache 2.0)
+and tried on four it never saw (Microsoft's Fluent, Google's Material Symbols, Font Awesome and GitHub's Octicons), at 16 to 32 pixels, light and dark: 47 kinds of icon are named right 75% of the time and wrong 0.8%, the rest stays unnamed. 5% of other pictures get a name they shouldn't.
+That is why only harmless icons, such as search or play, are pressed without asking.
+
 **Not worth it now:** training or fine-tuning a language model on the laptop, and training wake words from nothing.
 
 ## 2. Features others have

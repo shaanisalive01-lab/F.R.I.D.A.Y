@@ -18,7 +18,7 @@ from collections.abc import Awaitable, Callable
 from dataclasses import dataclass, field
 from typing import Any
 
-from ultron import llm, look, screen, settings, system
+from ultron import icons, llm, look, screen, settings, system
 from ultron.safety import redact
 from ultron.screen import PLACES, STATES, TEXT_KINDS, Item, Stopped, Watch, Window
 from ultron.system import CantDo
@@ -188,6 +188,8 @@ def risky(item: Item, quiet: bool = False) -> bool:
     name = item.name
     if item.kind == screen.SEEN:  # reading from a picture mixes these up, and "5end" sends too
         name += " " + name.translate(str.maketrans("01|5$", "ollss"))
+    if name.endswith(icons.ICON) and not icons.is_harmless(name):
+        return True  # a guess from a picture: "send" and "delete" look like many things
     if quiet or settings.load()["free"]:
         name = EASY.sub("", name)
     return bool(RISKY.search(name))

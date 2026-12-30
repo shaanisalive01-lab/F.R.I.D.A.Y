@@ -124,8 +124,29 @@ def holding(desk) -> None:
     assert said == ["start", "stop", "start", "cancel"], said
 
 
+def pictures(win) -> None:
+    """Buttons with only a picture on them."""
+    log = Path(os.environ["ULTRON_HOME"], "log3.0")
+    began = time.perf_counter()
+    seen = [i.name for i in run(lambda: look.add_seen(desk_now(), win, desk_now().items(win))) if i.name.endswith(" icon")]
+    print(f"  pictures on buttons: {seen}, {1000 * (time.perf_counter() - began):.0f} ms")
+    assert seen == ["search icon", "delete icon"]
+    assert ask("click the search icon")[1].kind == "done"
+    job, out = ask("click the delete icon")
+    assert out.kind == "ask" and "trash" not in log.read_text(), "a bin must wait for a yes"
+    ask("", out.step, job)
+    time.sleep(0.4)
+    assert "clicked the search picture" in log.read_text() and "clicked the trash picture" in log.read_text()
+
+
+def desk_now():
+    return screen.desktop()
+
+
 def x11(desk, win) -> None:
     holding(desk)
+    if sys.argv[1:] != ["4.0"] and os.path.exists(Path(os.environ["ULTRON_HOME"], "log3.0")) and "4.0" not in win.title:
+        pictures(win) if any(i for i in getattr(desk, "unnamed", [])) else print("  this app says nothing about its picture buttons")
     before = run(lambda: desk.rect(win.hwnd))
     run(lambda: desk.place(win, "left"))
     time.sleep(0.4)

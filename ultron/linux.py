@@ -226,9 +226,10 @@ class Eyes:
         raise NotImplementedError
 
     def items(self, win: Any, texts: int = 40) -> list[Any]:
-        from ultron.screen import MOST as SHOWN, TEXT_KINDS, Item, tidy
+        from ultron.screen import DIRECT, MOST as SHOWN, TEXT_KINDS, Item, tidy
 
         found = []
+        self.unnamed: list[Any] = []  # buttons with only a picture on them: see icons.py
         for n in self._inside(win):
             kind = KINDS.get(n.role)
             if kind == "text" and n.has(EDITABLE):
@@ -236,6 +237,8 @@ class Eyes:
             if n.role == "text" and not n.has(EDITABLE):
                 kind = "text"
             name = re.sub(r"\s+", " ", n.name).strip()[:90 if texts <= 40 else 500]
+            if kind in DIRECT and not name and n.rect[2] > n.rect[0]:
+                self.unnamed.append(Item(0, kind, "", n.rect, False, n.has(FOCUSED), n.has(ENABLED) or n.has(SENSITIVE), n.ref))
             if kind and (name or kind in TEXT_KINDS) and n.rect[2] > n.rect[0] and n.rect[3] > n.rect[1]:
                 found.append(Item(0, kind, name, n.rect, n.secret, n.has(FOCUSED), n.has(ENABLED) or n.has(SENSITIVE), n.ref))
         return tidy(found, *((SHOWN, texts) if texts <= 40 else (texts, texts)))

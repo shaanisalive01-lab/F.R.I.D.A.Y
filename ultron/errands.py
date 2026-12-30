@@ -242,7 +242,7 @@ class Surfer(pilot.Pilot):
             plain = not urlsplit(address).query and len(urlsplit(address).path) < 40
             return bool(address and job.done) and not (plain or address in self.page.links or address in self.found or host(address) in job.task.lower())
         if step.name == "click" and step.target.kind not in screen.TEXT_KINDS:
-            if step.target.ref[2]["sends"] and not pilot.SEARCH.search(step.target.name) or not step.target.name.strip():
+            if step.target.ref[2]["sends"] and not pilot.SEARCH.search(step.target.name) or step.target.name.startswith("unlabelled") or not step.target.name.strip():
                 return True  # it sends off a form, or doesn't say what it does
         if step.name == "press_keys" and step.args["keys"] in ("enter", "space") and focus:
             if step.args["keys"] == "space" and focus.kind in screen.TEXT_KINDS:

@@ -170,7 +170,8 @@ def pinpoint(items: list[Item], what: str, at: tuple[int, int] | None = None, su
         return [hit] if hit else []
     want = re.sub(rf"^(?:the|my|a) | (?:{_KIND_WORDS})$", "", what.strip().lower())
     # A button wins from a line of text that says the same.
-    fit = [(max(likeness(want, i.name), likeness(what, i.name)) - 0.01 * (i.kind in ("text", "image", SEEN)), i) for i in items if i.name]
+    whole = re.sub(r"^(?:the|my|a) ", "", what.strip().lower())  # "the delete icon" is that one, not "Delete everything"
+    fit = [(max(likeness(want, i.name), likeness(whole, i.name)) - 0.01 * (i.kind in ("text", "image", SEEN)), i) for i in items if i.name]
     top = max((f for f, _ in fit), default=0)
     return [i for f, i in fit if f == top] if top >= sure else []
 
@@ -496,7 +497,9 @@ class Desktop(Pointer):
             want.AddProperty(prop)
         visible = uia.CreatePropertyCondition(30022, False)
         found: list[Item] = []
+        self.unnamed: list[Item] = []  # buttons with only a picture on them: see icons.py
         for attempt in range(2):
+            self.unnamed.clear()
             for hwnd in self._parts(win):
                 got = uia.ElementFromHandle(hwnd).FindAllBuildCache(4, visible, want)
                 l, t, r, b = self.rect(hwnd)
@@ -505,6 +508,8 @@ class Desktop(Pointer):
                     kind, box = KINDS.get(e.CachedControlType), e.CachedBoundingRectangle
                     name = re.sub(r"\s+", " ", e.CachedName or "").strip()[:90 if texts <= 40 else 500]
                     x, y = (box.left + box.right) // 2, (box.top + box.bottom) // 2
+                    if kind in DIRECT and not name and box.right > box.left and l <= x <= r and t <= y <= b:
+                        self.unnamed.append(Item(0, kind, "", (box.left, box.top, box.right, box.bottom), False, bool(e.CachedHasKeyboardFocus), bool(e.CachedIsEnabled), e))
                     if kind and (name or kind in TEXT_KINDS) and box.right > box.left and l <= x <= r and t <= y <= b:
                         found.append(Item(0, kind, name, (box.left, box.top, box.right, box.bottom),
                                           bool(e.CachedIsPassword), bool(e.CachedHasKeyboardFocus), bool(e.CachedIsEnabled), e))

@@ -14,7 +14,7 @@ from concurrent.futures import ThreadPoolExecutor
 
 import httpx
 
-from ultron import config, linux, mac, screen, settings
+from ultron import config, icons, linux, mac, screen, settings
 from ultron.system import CantDo
 from ultron.tools import ToolError, tool
 
@@ -133,7 +133,9 @@ FEW = 5  # fewer usable controls than this, and the app probably draws its own
 
 
 def add_seen(desk, win: screen.Window, items: list[screen.Item], always: bool = False) -> list[screen.Item]:
-    """Games, drawing apps and the like don't say what is in their window. Read the words in it instead, with their places."""
+    """Games, drawing apps and the like don't say what is in their window. Read the words in it instead, with their places.
+    And buttons with only a picture on them get the name of that picture."""
+    items = icons.add(desk, win, items)
     if not always and sum(i.kind not in ("text", "image") for i in items) >= FEW:
         return items
     try:
@@ -176,7 +178,7 @@ def point_at(what: str) -> str:
                 allowed_window(win)
             except CantDo:
                 continue
-            items = desk.items(win)
+            items = icons.add(desk, win, desk.items(win))
             hits = screen.pinpoint(items, what, desk.pointer())
             if not hits and not n:
                 hits = screen.pinpoint(add_seen(desk, win, items, always=True), what)

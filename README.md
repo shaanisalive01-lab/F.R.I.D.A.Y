@@ -76,6 +76,7 @@ Say "Ultron", ask, and it answers. It takes after JARVIS and FRIDAY: it briefs y
 - **Windows.** "Move Chrome to the left", "split screen with Zen and Claude", "minimize everything". An app that isn't open is opened first.
 - **Pointing and clicking.** "Click Export" and "where is the export button on my screen?" need no AI when the name is clear. "This" means what your mouse is on,
   so "what does this button do?" works too.
+- **Icons without words.** "Click the search icon", "where is the settings icon?" also work when a button is only a picture. Icons that could send, delete, buy or close something wait for your yes.
 - **Whole tasks.** "Drag the invoice into the Work folder." It does one step at a time, shows the step and the time, and looks again before going on.
   **Press Esc twice, say "stop", or grab the mouse to take over.**
 - **Full control.** "You have full control", or the tray: tasks go on for up to 60 steps instead of 12, and buttons like Accept, Agree and Run no longer ask. Sending, paying,
@@ -402,7 +403,7 @@ uv run --no-sync ultron --screen-test
 ```
 
 A short or empty list means the app doesn't describe its controls (many games and drawing apps don't). Ultron then reads the words
-in a picture of the window, which stays on your computer, and can click those. Buttons with only a picture on them stay hidden to it.
+in a picture of the window, which stays on your computer, and can click those. In such an app, buttons with only a picture on them stay hidden to it.
 Apps running as administrator can't be controlled at all. Using apps takes a capable AI model;
 set `ULTRON_PILOT_MODEL` to use a stronger one just for this.
 
@@ -432,6 +433,7 @@ set `ULTRON_PILOT_MODEL` to use a stronger one just for this.
 | `ultron/habits.py` | What you usually do, and when |
 | `ultron/fitness.py` | Food and training |
 | `ultron/house.py` | The smart home |
+| `ultron/icons.py` | What a picture on a button means |
 | `ultron/look.py` | Questions about the screen, and the clipboard |
 | `ultron/routines.py` | Modes: one phrase, several steps |
 | `ultron/memory.py` | What it knows about you, and what it may pick up |

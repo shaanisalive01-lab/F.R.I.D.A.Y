@@ -264,12 +264,15 @@ class Mac:
         return Item(0, kind, re.sub(r"\s+", " ", name).strip()[:long], box, d["AXSubrole"] == "AXSecureTextField", bool(d["AXFocused"]), d["AXEnabled"] is not False, d["ref"])
 
     def items(self, win: Any, texts: int = 40) -> list[Any]:
-        from ultron.screen import MOST, TEXT_KINDS, tidy
+        from ultron.screen import DIRECT, MOST, TEXT_KINDS, tidy
 
         l, t, r, b = self.rect(win.hwnd)
         found = []
+        self.unnamed: list[Any] = []  # buttons with only a picture on them: see icons.py
         for attempt in range(2):
-            found = [i for d in self._walk(win) if (i := self._item(d, 90 if texts <= 40 else 500)) and (i.name or i.kind in TEXT_KINDS)
+            every = [i for d in self._walk(win) if (i := self._item(d, 90 if texts <= 40 else 500))]
+            self.unnamed = [i for i in every if i.kind in DIRECT and not i.name and i.rect[2] > i.rect[0]]
+            found = [i for i in every if (i.name or i.kind in TEXT_KINDS)
                      and i.rect[2] > i.rect[0] and l <= i.middle[0] <= r and t <= i.middle[1] <= b]
             if len(found) > 6 or attempt:
                 break

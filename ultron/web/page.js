@@ -16,6 +16,14 @@
     if (tag === 'a' && e.href) return ROLES[e.getAttribute('role')] || 'link';
     return ROLES[e.getAttribute('role')] || (e.hasAttribute('onclick') ? 'button' : '');
   }
+  // Only a picture: its class or file often says what it shows. Such a guess always asks before it is pressed.
+  const DRAWN = { delete: /trash|delete|\bbin\b/, close: /\bclose|xmark|times|dismiss/, search: /search|magnif/, menu: /menu|hamburger|\bbars\b/, settings: /setting|gear|\bcog/, send: /\bsend|paper-?plane/, download: /download/, upload: /upload/,
+    share: /share/, edit: /pencil|\bedit/, cart: /cart|basket/, like: /heart|\blike/, play: /\bplay/, next: /next|chevron-right|arrow-right/, back: /\bback|\bprev|chevron-left|arrow-left/, add: /\bplus\b|\badd\b/, more: /ellipsis|\bmore|dots/, user: /\buser|person|profile/ };
+  function drawn(e) {
+    const said = [e, ...e.querySelectorAll('svg, use, i, img, span')].slice(0, 8).map((x) => [x.getAttribute('class'), x.getAttribute('href'), x.getAttribute('src')?.slice(0, 200), x.dataset?.icon].join(' ')).join(' ').toLowerCase();
+    const hit = Object.entries(DRAWN).find(([, words]) => words.test(said));
+    return hit ? `unlabelled, looks like ${hit[0]}` : '';
+  }
   // Every name it goes by: a button that shows "Pay" but calls itself "Next" must not pass for "Next".
   function name(e, k) {
     const by = (e.getAttribute('aria-labelledby') || '').split(/\s+/).map((id) => id && e.getRootNode().getElementById?.(id)?.innerText).join(' ');
@@ -24,7 +32,7 @@
     const out = [], words = said.some((s) => /[\p{L}\p{N}]/u.test(s));
     for (const s of said) if (words && !/[\p{L}\p{N}]/u.test(s)) continue; // "▶" says less than "Play video"
     else if (!out.some((o) => o.toLowerCase().includes(s.toLowerCase()))) out.push(s);
-    return out.map((s) => s.slice(0, 90)).slice(0, 3).join(' / ');
+    return out.map((s) => s.slice(0, 90)).slice(0, 3).join(' / ') || drawn(e);
   }
   const U = globalThis.ultron = {
     els: [],

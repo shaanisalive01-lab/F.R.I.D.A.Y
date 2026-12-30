@@ -1,6 +1,7 @@
 """A small window to try Ultron's hands on. Run with the system's Python:  linux_app.py 3.0|4.0 <file to write what happened to>"""
 
 import sys
+from pathlib import Path
 
 import gi
 
@@ -25,6 +26,13 @@ def build(win):
     for name in ("Export", "Delete everything"):
         b = Gtk.Button(label=name)
         b.connect("clicked", lambda _w, n=name: out.write(f"clicked {n}\n"))
+        add(b)
+    for name in ("search", "trash"):  # a button with only a picture on it
+        b = Gtk.Button()
+        picture = Gtk.Image.new_from_file(str(Path(__file__).with_name(f"{name}.png")))
+        b.set_child(picture) if V == "4.0" else b.add(picture)
+        b.set_halign(Gtk.Align.START)
+        b.connect("clicked", lambda _w, n=name: out.write(f"clicked the {n} picture\n"))
         add(b)
     (win.set_child if V == "4.0" else win.add)(box)
     win.set_default_size(560, 320)

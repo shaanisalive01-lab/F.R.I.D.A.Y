@@ -454,3 +454,8 @@ learn_person | this is my friend asha get to know how she sounds
 - | i love that singers voice
 - | who is talking in that podcast clip
 - | i lost my voice yesterday
+# icons
+!control_screen task~search | click the search icon
+!control_screen task~heart | click on the heart icon bro
+!point_at what~settings | where is the settings icon
+- | that icon is ugly
