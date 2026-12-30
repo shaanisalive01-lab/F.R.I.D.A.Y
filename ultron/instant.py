@@ -158,6 +158,8 @@ _PLANNED = r"(?:schedules?|scheduled (?:task|job|thing)s?|task|automation)"
 
 _WHOSE = r"((?!my voice|the voice|your voice)(?:my )?[^\W\d_][\w-]*(?: [\w-]+)?)['’]?s"
 RULES: list[tuple[str, Any]] = [
+    (r"(?:from now on )?(?:you|i) (?:don'?t|do not) (?:always )?(?:need|have) (?:to (?:hear|say) )?your name(?: any ?more| every time)?|(?:listen|work|react)(?: to me)? without your name|(?:i want to )?(?:talk to you|give you commands) without (?:saying )?your name", _voice("alone")),
+    (r"(?:only|just) (?:listen|react|answer|work)(?: to me)? (?:when i say|to|with) your name(?: again)?|(?:wait for|i(?:'ll| will) say) your name(?: again| every time)*", _voice("named")),
     (rf"{_LEAD}(?:learn|listen (?:for|to)|recogni[sz]e|remember) (?:my |the |our )?door ?bell|(?:tell me|let me know|say so) when (?:the |my )?door ?bell rings|(?:tell me|let me know) when (?:somebody|someone) (?:is at the door|rings(?: the (?:door)?bell)?)", lambda m: ("doorbell", {"action": "learn"})),
     (rf"{_LEAD}(?:forget|stop listening (?:for|to)|ignore) (?:my |the |our )?door ?bell", lambda m: ("doorbell", {"action": "forget"})),
     (rf"{_LEAD}(?:learn|remember|save|train on|get to know) {_WHOSE} voice|{_LEAD}(?:learn|remember|save) the voice of (.{{2,30}})", lambda m: ("learn_person", {"name": m[1] or m[2]})),
@@ -221,7 +223,8 @@ RULES: list[tuple[str, Any]] = [
      lambda m: ("point_at", {"what": m[1]})),
     (r"(?:where(?:'s| is)|show me|show me where|find|point (?:to|at)|locate) (?:the |this )(.{1,40}? (?:button|link|icon|tab|checkbox|menu))(?: is)?",
      lambda m: ("point_at", {"what": m[1]})),
-    (rf"(?:switch to|bring up|go to the|show me the) (?!(?:the )?(?:dark|light) mode){_ANY}(?: window)?", _window("front")),
+    (rf"(?:switch to|bring up|show me the) (?!(?:the )?(?:dark|light) mode){_ANY}(?: window)?", _window("front")),
+    (r"go to the ((?!next\b|last\b|first\b|previous\b|store\b|shop\b|gym\b|door\b)[\w.+-]+(?: [\w.+-]+)?)(?: (?:window|app))", _window("front")),
     (r"(?:learn|train|remember|set ?up|teach you) my voice|learn (?:how )?i sound", _voice("learn")),
     (r"(?:forget|delete|remove) my voice", _voice("forget")),
     (r"(?:forget|delete|clear) (?:our|this|the|my) (?:chat|chats|conversations?|chat history|history)", _voice("forget_chat")),

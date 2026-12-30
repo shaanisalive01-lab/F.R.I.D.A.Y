@@ -21,7 +21,7 @@ from typing import Any
 
 import numpy as np
 
-from ultron import config, doorbell, instant, languages, models, settings, stopwatch
+from ultron import config, doorbell, instant, languages, models, settings, stopwatch, system
 from ultron.voiceid import LINES, SAME, SURE_SECONDS, Guests, Owner
 
 log = logging.getLogger("ultron.voice")
@@ -67,6 +67,27 @@ def patience(request: str, heard: str = "") -> float:
         more = isinstance(quick, tuple) and (quick[0] in _MORE_FITS or quick[1].get("action") == "play_pause")  # "play ... some jazz"
         return PERHAPS if more else COMPLETE
     return HANGING if heard and not re.search(r"[.!?][\"')]*$", heard.rstrip()) else SENTENCE
+
+
+# Commands that work without the name when you switched that on and it is your voice. In 47,000 lines of real and written talk
+# not one of these came up by accident (docs/research.md); guessing from the meaning was wrong far too often.
+ALONE = {"set_timer", "set_volume", "set_theme", "open_website", "open_app", "media"}
+
+
+def alone(text: str) -> bool:
+    """Whether this is so clearly a command that it needs no name."""
+    text = text.strip(" ,.!?")
+    found = instant.match(text)
+    if not isinstance(found, tuple) or found[0] not in ALONE or len(text.split()) < 2:
+        return False
+    name, args = found
+    if name == "media":
+        return args["action"].startswith("volume") or bool(re.search(r"\b(?:music|song|video|track)\b", text, re.I))
+    if name in ("open_app", "open_website"):
+        if not re.match(r"(?:(?:please|can you|could you|hey|okay|ok|bro) )*(?:open|launch)\b", text, re.I):
+            return False
+        return name == "open_website" or bool(system.pick(args["name"], [*system.built_in(), *system.installed()])[0])
+    return True
 
 
 # Ways the small wake model may hear "Ultron", as its word pieces. It is tuned to be
@@ -163,7 +184,8 @@ def split_wake(text: str, need: float = 0.72) -> tuple[bool, str]:
                     best, end = score, part[-1][1]
     rest = text[end:].strip(" ,.!?।")
     # A poor match still counts when a plain command follows: "Aldrin, set a timer for 10 minutes".
-    if best >= need or (best >= 0.5 and rest and (instant.match(rest) or instant.lookup(rest))):
+    # But "turn the volume up" is a command from its first word on, and "turn" is not the name.
+    if best >= need or (best >= 0.5 and rest and (instant.match(rest) or instant.lookup(rest)) and not instant.match(text.strip(" ,.!?"))):
         return True, rest
     return False, text.strip()
 
@@ -605,6 +627,15 @@ class Ears:
         # The usual model garbles a language it doesn't know, so there it only sorts out what
         # is surely not for us, and the larger one decides.
         if not shown and not split_wake(text, 0.45 if self.e.big else 0.72)[0]:
+            if self.owner.known and not self.asleep and not self.e.big and voiced >= SURE_SECONDS / 2 and settings.load()["alone"] and alone(text):
+                mine = self.e.voiceprint(audio)
+                if self.guests.who(mine, self.owner, voiced)[1] and self.owner.is_me(self.owner.match(mine), voiced):
+                    log.info("A command without the name: %r", text)
+                    self.nameless = 0
+                    self.emit(type="state", state="listening")
+                    self.who = ""
+                    stopwatch.begin(self.ended)
+                    self.say(text.strip(" ,.!?"), True)
             return  # people talking to each other: not logged, not shown, forgotten
         read = ""
         if self.e.big and not shown:

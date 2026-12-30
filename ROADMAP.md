@@ -46,7 +46,7 @@ Every new model is checked for size, speed and licence first, and left out when 
 
 ## Part 6: Harder or optional
 
-- [ ] "Is he talking to me?", off until it does well in the exam
+- [x] "Is he talking to me?": plain commands work without the name, in your voice only. Off until you switch it on. Guessing from the meaning did badly and was left out ([what was measured](docs/research.md))
 - [x] Seeing icons without text ([what was measured](docs/research.md))
 - [x] A wake word tuned to your voice ([what was measured](docs/research.md))
 - [x] Knowing who's speaking: family and friends by name ([what was measured](docs/research.md))

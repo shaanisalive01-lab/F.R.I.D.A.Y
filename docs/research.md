@@ -83,6 +83,11 @@ That is why only harmless icons, such as search or play, are pressed without ask
 Knowing *your* bell works better and needs no model: you ring it once, and Ultron keeps which notes stand out, and when. 69 of 90 bells had notes enough to learn; the others are buzzers, or were recorded from far away. Those 69, played back in a computed room with echo, were heard 100% of the time when quiet,
 88 to 90% with noise, and 86 to 90% with talk or music over them. Another sound was taken for the bell 0.07% of the time, another doorbell 3%. The echo was computed, so a real hallway may be harder.
 
+**"Is he talking to me?" Built in a small, safe form.** Tried on 16,656 lines of real meetings ([AMI](https://groups.inf.ed.ac.uk/ami/corpus/), CC BY 4.0) and 30,684 lines of written conversations ([SODA](https://huggingface.co/datasets/allenai/soda), CC BY 4.0):
+
+- **Guessing from the meaning** was left out. Trained on what people ask Ultron and on ordinary talk, and tried on other meetings and on the exam: if it may be wrong once in 100 lines, it catches only 40% of the requests.
+- **Exact plain commands** almost never come up in talk. Volume, timers, music, dark mode and opening an app or site: once in all 47,340 lines ("start over", which no longer counts). Together with your voice that is safe enough to work without the name.
+
 **Not worth it now:** training or fine-tuning a language model on the laptop, and training wake words from nothing.
 
 ## 2. Features others have

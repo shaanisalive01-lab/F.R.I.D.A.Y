@@ -36,6 +36,7 @@ Say "Ultron", ask, and it answers. It takes after JARVIS and FRIDAY: it briefs y
   "remind me to…" gets time. It also hears from your tone whether a sentence is over (not in light mode).
 - **Family and friends.** "Learn Rahul's voice", and Rahul reads five sentences. From then on Ultron knows them by name, for up to 5 people. Guests can ask for the weather, look things up, set timers, and do music and lights.
   Your messages, calendar, files, memory and screen stay yours, and guests can't answer a question that is meant for you. "Who am I?", "whose voices do you know?", "forget Rahul's voice". Learn your own voice first.
+- **Without its name.** Say "you don't need your name", or tick it in the tray: volume, music, timers, dark mode and opening apps then work without "Ultron", in your voice only. Everything else still needs the name. Off by default.
 - **The doorbell.** "Learn my doorbell", then ring it once. From then on Ultron says when somebody is at the door, on your phone too: handy with headphones on. It has to hear the bell through your microphone, so it works while the microphone is on.
 - **Interrupt it** with "Ultron", "stop", or by just talking.
 - **In writing.** "Don't speak, just give it to me in writing" shows that answer on the island without a word. "Text only" keeps it that way until "speak again".

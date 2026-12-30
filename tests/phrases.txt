@@ -466,3 +466,11 @@ learn_person | this is my friend asha get to know how she sounds
 !doorbell action~forget | stop listening for the doorbell
 - | the doorbell scared my dog
 - | who invented the doorbell
+# without the name
+!voice action~alone | you dont need your name anymore
+!voice action~alone | listen to me without your name
+!voice action~named | only listen when i say your name
+!arrange_window app~spotify | go to the spotify window
+- | i need you to go to the store and buy me a chocolate bar
+- | can you go to the next slide please
+- | i dont like your name

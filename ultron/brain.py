@@ -759,6 +759,12 @@ class Brain:
             return "That only works when you're at the computer."
         if action == "hush":
             await jobs.step_aside(end=True)
+        if action in ("alone", "named"):
+            if action == "alone" and not (config.HOME / "voice.npz").exists():
+                return "For that I have to know your voice, or the TV could give me orders. Say: learn my voice."
+            settings.save({"alone": action == "alone"})
+            return ("Okay. Volume, music, timers, opening apps and dark mode now work without my name, in your voice only. For everything else, say Ultron."
+                    if action == "alone" else "Okay. I'll wait for my name again.")
         if action in ("write", "speak"):
             settings.save({"aloud": action == "speak"})
             self._silent = action == "write"
