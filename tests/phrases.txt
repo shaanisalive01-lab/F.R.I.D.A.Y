@@ -459,3 +459,10 @@ learn_person | this is my friend asha get to know how she sounds
 !control_screen task~heart | click on the heart icon bro
 !point_at what~settings | where is the settings icon
 - | that icon is ugly
+# the doorbell
+!doorbell action~learn | learn my doorbell
+!doorbell action~learn | bro tell me when the doorbell rings
+!doorbell action~learn | let me know when someone is at the door
+!doorbell action~forget | stop listening for the doorbell
+- | the doorbell scared my dog
+- | who invented the doorbell

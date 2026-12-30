@@ -21,7 +21,7 @@ from typing import Any
 
 import numpy as np
 
-from ultron import config, instant, languages, models, settings, stopwatch
+from ultron import config, doorbell, instant, languages, models, settings, stopwatch
 from ultron.voiceid import LINES, SAME, SURE_SECONDS, Guests, Owner
 
 log = logging.getLogger("ultron.voice")
@@ -342,6 +342,7 @@ class Ears:
         self.echo = getattr(mouth, "echo", None)
         self.lessons: list[np.ndarray] | None = None  # voiceprints while learning a voice
         self.guests, self.who, self.pupil = Guests(), "", ""  # who else it knows, who just spoke, and who it is learning now
+        self.bell = doorbell.Bell(emit)
         self.dictation: Any = None  # you are holding the key: all of this goes on the page
 
     def feed(self, raw: np.ndarray, when: float | None = None) -> None:
@@ -351,6 +352,7 @@ class Ears:
         block = self.gain(raw)
         self.recent_levels.append(float(np.sqrt(np.mean(raw * raw))))
         talking = self.e.is_speech(block)
+        self.bell.feed(raw, self.mouth.speaking, talking)
         if self.dictation:
             self.dictation.add(block, talking)
             self.emit(type="level", value=round(min(1.0, float(np.sqrt(np.mean(block * block))) * 6), 2))

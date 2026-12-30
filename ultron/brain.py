@@ -25,6 +25,10 @@ from weakref import WeakSet
 from ultron import (  # noqa: F401  (importing them registers their tools)
     abilities, apps, booking, browser, calls, config, day, errands, files, fitness, habits, house, ideas, instant, jobs, languages, learning, lessons, llm, look, lookout, memory, panels, people, pilot, playing, quick, recall, routines, schedule,
     settings, spoken, status, store, tabs, undo, voices)
+try:
+    from ultron import doorbell  # noqa: F401
+except ImportError:  # without the voice part there is nothing to hear it with
+    pass
 from ultron.safety import redact
 from ultron.tools import PROBLEMS, TOOLS, ToolError
 
@@ -372,6 +376,8 @@ class Brain:
             store.run("INSERT INTO actions VALUES (?,?,?,?)", time.time(), name, redact(json.dumps(args)), redact(result))
         if self._worked and name in ("learn_person", "forget_person") and not self.blocked:
             await self.emit({"type": "voice", "action": f"{name.partition('_')[0]}:{voices.resolve(args['name'])}"})
+        if self._worked and name == "doorbell" and not self.blocked:
+            await self.emit({"type": "voice", "action": f"bell:{args.get('action', 'learn').strip().lower()}"})
         if self._worked:
             self._did.append((name, args))
             if TOOLS[name].effect and name != "undo_last" and undo.last() is newest:

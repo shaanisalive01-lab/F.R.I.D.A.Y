@@ -158,6 +158,8 @@ _PLANNED = r"(?:schedules?|scheduled (?:task|job|thing)s?|task|automation)"
 
 _WHOSE = r"((?!my voice|the voice|your voice)(?:my )?[^\W\d_][\w-]*(?: [\w-]+)?)['’]?s"
 RULES: list[tuple[str, Any]] = [
+    (rf"{_LEAD}(?:learn|listen (?:for|to)|recogni[sz]e|remember) (?:my |the |our )?door ?bell|(?:tell me|let me know|say so) when (?:the |my )?door ?bell rings|(?:tell me|let me know) when (?:somebody|someone) (?:is at the door|rings(?: the (?:door)?bell)?)", lambda m: ("doorbell", {"action": "learn"})),
+    (rf"{_LEAD}(?:forget|stop listening (?:for|to)|ignore) (?:my |the |our )?door ?bell", lambda m: ("doorbell", {"action": "forget"})),
     (rf"{_LEAD}(?:learn|remember|save|train on|get to know) {_WHOSE} voice|{_LEAD}(?:learn|remember|save) the voice of (.{{2,30}})", lambda m: ("learn_person", {"name": m[1] or m[2]})),
     (rf"{_LEAD}(?:forget|delete|remove) {_WHOSE} voice|{_LEAD}(?:forget|delete|remove) the voice of (.{{2,30}})", lambda m: ("forget_person", {"name": m[1] or m[2]})),
     (r"(?:whose|which|what) voices? do you (?:know|recogni[sz]e)|who(?:se voices?)? do you (?:know|recogni[sz]e) by voice", lambda m: ("known_voices", {})),

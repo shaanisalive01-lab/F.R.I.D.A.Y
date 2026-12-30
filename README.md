@@ -36,6 +36,7 @@ Say "Ultron", ask, and it answers. It takes after JARVIS and FRIDAY: it briefs y
   "remind me to…" gets time. It also hears from your tone whether a sentence is over (not in light mode).
 - **Family and friends.** "Learn Rahul's voice", and Rahul reads five sentences. From then on Ultron knows them by name, for up to 5 people. Guests can ask for the weather, look things up, set timers, and do music and lights.
   Your messages, calendar, files, memory and screen stay yours, and guests can't answer a question that is meant for you. "Who am I?", "whose voices do you know?", "forget Rahul's voice". Learn your own voice first.
+- **The doorbell.** "Learn my doorbell", then ring it once. From then on Ultron says when somebody is at the door, on your phone too: handy with headphones on. It has to hear the bell through your microphone, so it works while the microphone is on.
 - **Interrupt it** with "Ultron", "stop", or by just talking.
 - **In writing.** "Don't speak, just give it to me in writing" shows that answer on the island without a word. "Text only" keeps it that way until "speak again".
 - **Writing for you.** "Draft a leave application" writes it, saves it in Documents, Ultron, and opens it. "In Google Docs" puts it in a new Google Doc.
@@ -420,6 +421,7 @@ set `ULTRON_PILOT_MODEL` to use a stronger one just for this.
 | `ultron/stopwatch.py` | How long you wait, and for what |
 | `ultron/spoken.py` | Where sentences end, and how numbers and signs are said |
 | `ultron/dictate.py` | Holding a key to dictate |
+| `ultron/doorbell.py` | Hearing your doorbell |
 | `ultron/voiceid.py`, `ultron/voices.py` | Knowing your voice, and those of your family and friends |
 | `ultron/echo.py` | Taking its own voice out of the microphone, so you can talk over it |
 | `ultron/models.py` | Downloads the speech models once and checks them |

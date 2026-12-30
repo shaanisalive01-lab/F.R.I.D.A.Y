@@ -79,6 +79,10 @@ Who isn't named is mostly turned away, not mixed up. With 5 others, a stranger p
 and tried on four it never saw (Microsoft's Fluent, Google's Material Symbols, Font Awesome and GitHub's Octicons), at 16 to 32 pixels, light and dark: 47 kinds of icon are named right 75% of the time and wrong 0.8%, the rest stays unnamed. 5% of other pictures get a name they shouldn't.
 That is why only harmless icons, such as search or play, are pressed without asking.
 
+**The doorbell. Built.** Tried on [FSD50K](https://huggingface.co/datasets/Fhrozen/FSD50k) (CC BY 4.0): 144 real doorbells and 850 other sounds. A general model ([CED](https://github.com/RicherMans/CED), 6 MB) finds only 35% of them if it may never take something else for a bell.
+Knowing *your* bell works better and needs no model: you ring it once, and Ultron keeps which notes stand out, and when. 69 of 90 bells had notes enough to learn; the others are buzzers, or were recorded from far away. Those 69, played back in a computed room with echo, were heard 100% of the time when quiet,
+88 to 90% with noise, and 86 to 90% with talk or music over them. Another sound was taken for the bell 0.07% of the time, another doorbell 3%. The echo was computed, so a real hallway may be harder.
+
 **Not worth it now:** training or fine-tuning a language model on the laptop, and training wake words from nothing.
 
 ## 2. Features others have
@@ -116,10 +120,6 @@ Websites can also see that the browser is controlled, and some will say no. Ultr
 2 seconds for 7 tabs instead of 14 (6.5 on GitHub's Windows machine). Pages that other programs open in Zen come in separate "Little Zen" windows, not tabs. Home Assistant 2026.12.4 with its demo devices: lights, heating, blinds, fans, music, locks and doors, and a wrong token.
 
 **The island's sounds.** Mixed under 8 spoken requests, they changed no word that matters (14 of 16 exactly the same, the others "five" against "5"), and were never taken for speech.
-
-## What to do next
-
-Hearing the doorbell.
 
 ## Gaps
 

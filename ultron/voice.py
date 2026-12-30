@@ -251,6 +251,10 @@ class Voice:
                 self._emit(type="state", state="idle")
         elif action == "listen":
             ears.listen()
+        elif action == "bell:learn":
+            ears.bell.start()
+        elif action == "bell:forget":
+            ears.bell.forget()
         elif action.startswith("learn"):
             ears.learn(action.partition(":")[2])
         elif action.startswith("forget:"):

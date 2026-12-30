@@ -86,3 +86,4 @@ command_centre: open the command centre; show me everything at once on one big s
 learn_person: get to know my sister's voice; teach yourself how Tara sounds; my friend is here, learn how he talks
 forget_person: you needn't recognise Tara any more; delete my friend's voice
 known_voices: which people can you tell apart; whose voices are saved
+doorbell: learn what my doorbell sounds like; I have headphones on, warn me about visitors at the door; stop listening for the bell

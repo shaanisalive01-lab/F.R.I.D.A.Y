@@ -21,7 +21,7 @@ from ultron.tools import ToolError, tool
 log = logging.getLogger(__name__)
 API = "https://api.telegram.org"
 # Things you must be at the computer for: to watch, stop or speak into.
-AT_THE_COMPUTER = {"control_screen", "point_at", "call_contact", "book_table", "send_message", "copy_text", "connect_phone", "connect_app", "play_tabs", "full_control", "type_here", "close_tabs", "shortcut", "google_translate", "search_site", "write_document", "open_here", "own_browser", "command_centre", "island_look", "learn_person"}
+AT_THE_COMPUTER = {"control_screen", "point_at", "call_contact", "book_table", "send_message", "copy_text", "connect_phone", "connect_app", "play_tabs", "full_control", "type_here", "close_tabs", "shortcut", "google_translate", "search_site", "write_document", "open_here", "own_browser", "command_centre", "island_look", "learn_person", "doorbell"}
 link: Link | None = None
 
 
@@ -85,7 +85,7 @@ class Link:
 
     def heard(self, event: dict[str, Any]) -> None:
         """Reminders and finished calls also go to the phone."""
-        if event.get("type") == "alert" and event.get("title") in ("Reminder", "Time's up", "Call finished", "Keeping watch") and self.chat:
+        if event.get("type") == "alert" and event.get("title") in ("Reminder", "Time's up", "Call finished", "Keeping watch", "Doorbell") and self.chat:
             self._later(self.send(self.chat, f"{event['title']}: {event['text']}"))
 
     def _later(self, coro: Any) -> None:
