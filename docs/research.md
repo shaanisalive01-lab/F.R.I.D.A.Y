@@ -48,7 +48,21 @@ The one-layer network was chosen because the bigger one was no better overall. A
 Of 32 everyday requests in Ultron's own voice, one waits longer, and plain commands never do. The small model of light mode writes no full stops, so there the old rules stay. Smart Turn did better on these recordings (1 to 12% cut off), but its makers publish them as training
 data, so that says little; on recordings it didn't know it failed, see above.
 
-**A wake word tuned to your voice. Later.** [openWakeWord](https://github.com/dscripka/openWakeWord/blob/main/docs/custom_verifier_models.md) (read in full) adds a small logistic regression trained on three recordings of you and ten seconds of other speech. It publishes no figure for how much that helps, and it has to be redone in a room that sounds different.
+**A wake word tuned to your voice. Built, in another way than planned.** Tried on [Speech Commands](https://arxiv.org/abs/1804.03209) (CC BY 4.0), real people saying a word several times:
+
+- **A pattern of your voice** (how three recordings sound, compared with what is heard) was left out. 140 people: at 1 false alarm in 200 words it found 62% of the words in a quiet room and only 15% in a noisy one. The model Ultron has finds 70% and 65% without any false alarm.
+- **Your own misspellings** are what helps. In noise the name is mostly heard, but written down as something else ("Old Tron"). "Learn my voice" now plays your five sentences back to itself with six kinds of noise and remembers how the name comes out.
+  The recordings are thrown away. 43 people calling "Marvin" or "Sheila", with real noise that wasn't used for learning:
+
+| | Before | Now |
+|---|---|---|
+| Quiet room (20 dB) | 95% | 95% |
+| Some noise (10 dB) | 93% | 93% |
+| Noisy (5 dB) | 76% | 82% |
+| Very noisy (0 dB) | 51% | 60% |
+| Taken for the name in 2,121 pieces of ordinary talk | 0.06% | 0.08% |
+
+With "Ultron" itself it could only be tried on 12 computer voices, some with an accent: 117 of 180 heard instead of 111, and no false alarm in 60 other sentences.
 
 **Not worth it now:** training or fine-tuning a language model on the laptop, and training wake words from nothing.
 
@@ -88,10 +102,10 @@ Websites can also see that the browser is controlled, and some will say no. Ultr
 
 **The island's sounds.** Mixed under 8 spoken requests, they changed no word that matters (14 of 16 exactly the same, the others "five" against "5"), and were never taken for speech.
 
-## What to do next, in this order
+## What to do next
 
-1. The wake word tuned to your voice.
+Knowing who is speaking, and hearing the doorbell.
 
 ## Gaps
 
-No good source was found on screen-controlling assistants and hidden instructions, on how much the wake word tuning helps, or comparing trees with counting for the next app.
+No good source was found on screen-controlling assistants and hidden instructions, or comparing trees with counting for the next app.

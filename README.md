@@ -368,7 +368,7 @@ You still call it "Ultron". Buttons, and commands that skip the AI, stay in Engl
 ## If it doesn't hear you
 
 Press **Ctrl+Shift+U** and talk: that skips the wake word. If it misses its name often, type
-"learn my voice"; it also learns how you say "Ultron". The top line of the tray menu shows the state of the voice.
+"learn my voice"; it also learns how you say "Ultron", also in a noisy room. The top line of the tray menu shows the state of the voice.
 
 This checks every part of voice, says which one fails, and saves the result to `~/.ultron/voice-check.txt`:
 

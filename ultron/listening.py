@@ -5,6 +5,7 @@ from __future__ import annotations
 import base64
 import collections
 import difflib
+import functools
 import json
 import logging
 import os
@@ -84,6 +85,52 @@ def own_names() -> set[str]:
         return set()
 
 
+def _alike(a: str, b: str) -> float:
+    return difflib.SequenceMatcher(None, a, b, autojunk=False).ratio()
+
+
+def in_noise(audio: np.ndarray, seed: int = 0) -> list[np.ndarray]:
+    """The same recording in a noisy room: hissing and rumbling, from light to heavy."""
+    rng, out = np.random.default_rng(seed), []
+    for db in (10, 5, 0):
+        for deep in (0, 1):
+            f = np.fft.rfft(rng.standard_normal(len(audio)))
+            noise = np.fft.irfft(f / np.maximum(np.arange(len(f)), 1.0) ** (deep / 2), len(audio))
+            loud = np.sqrt((audio * audio).mean() / max(float((noise * noise).mean()), 1e-12) / 10 ** (db / 10))
+            out.append(np.clip(audio + noise * loud, -1, 1).astype(np.float32))
+    return out
+
+
+def spelled(text: str) -> str:
+    """What stands where the name was said, when it is anything like it: "Old Tron, open maps" -> "oldtron"."""
+    words = [languages.sound(w) for w in text.split()[:2]]
+    # Two words need to be closer to it: "hold on" must never call it.
+    fit = {w: _alike(w, "ultron") for w, least in (("".join(words[:1]), 0.5), ("".join(words[:2]), 0.65)) if 4 <= len(w) <= 11 and _alike(w, "ultron") >= least and w not in _everyday()}
+    return max(fit, key=lambda w: fit[w], default="")
+
+
+@functools.lru_cache(1)
+def _everyday() -> set[str]:
+    """Words people use in requests: none of these can become its name."""
+    from ultron.exam import DATA
+
+    text = "".join((DATA / f).read_text(encoding="utf-8") for f in ("abilities.txt", "exam.txt"))
+    return {languages.sound(w) for w in re.findall(r"\w+", text)} - {"ultron"} | {"ultra", "control", "patrol", "electron", "neutron"}
+
+
+def learn_names(engine: Any, takes: list[np.ndarray]) -> None:
+    """How the speech model misspells the name when you say it and the room is noisy, from what you have just read out loud.
+    On recordings of 43 people calling a name, this caught it 82 times in 100 in a noisy room instead of 76: docs/research.md."""
+    file = config.HOME / "names.json"
+    try:
+        found = {s for n, take in enumerate(takes) for noisy in in_noise(take, n) if (s := spelled(engine.text(noisy)))}
+        known = set(json.loads(file.read_text(encoding="utf-8")))
+        file.write_text(json.dumps(sorted(known | found)), encoding="utf-8")
+        log.info("Your name for it is also written: %s", ", ".join(sorted(found - known)) or "nothing new")
+    except Exception:  # it only makes hearing better
+        log.exception("Learning the name in noise failed")
+
+
 def after_name(full: str, tail: str) -> str:
     """The wake model heard the name, but the text spells it as something else. `tail` is what
     was said from about then on: keep the part of the full text that it confirms."""
@@ -110,6 +157,8 @@ def split_wake(text: str, need: float = 0.72) -> tuple[bool, str]:
             name = "".join(w[2] for w in part)
             if len(part) == n and len(name) <= 9 and not (name == "ultra" and (i > 0 or words[1:] and words[1][2] in ULTRA_WORDS)):
                 score = 1.0 if i in starts and name in mine else difflib.SequenceMatcher(None, name, "ultron").ratio()
+                if i == 0 and score < need and len(name) > 3 and name not in _everyday() and any(_alike(name, m) >= 0.8 for m in mine):
+                    score = need  # nearly the way it is spelled when you say it
                 if score > best:
                     best, end = score, part[-1][1]
     rest = text[end:].strip(" ,.!?।")
@@ -620,7 +669,7 @@ class Ears:
     # -- learning a voice -----------------------------------------------------
 
     def learn(self) -> None:
-        self.lessons, self.take, self.names = [], None, set()
+        self.lessons, self.take, self.names, self.takes = [], None, set(), []
         self._next_line("Read this out loud so I know your voice.")
 
     def cancel_learning(self) -> None:
@@ -641,6 +690,7 @@ class Ears:
             self._next_line("That sounded different. Once more, just you?")
         else:
             self.lessons.append(new)
+            self.takes.append(audio)
             text, verb = self.e.text(audio), LINES[len(self.lessons) - 1].split()[1].lower()
             before = re.split(rf"\b{re.escape(verb)}", text.lower().replace("\u2019", "'"), maxsplit=1)
             name = re.sub(r"\W", "", before[0])
@@ -652,6 +702,8 @@ class Ears:
             self.owner.learn(self.lessons)
             (config.HOME / "names.json").write_text(json.dumps(sorted(self.names)), encoding="utf-8")
             self.lessons = None
+            threading.Thread(target=learn_names, args=(self.e, self.takes), daemon=True, name="names").start()
+            self.takes = []  # the recordings themselves are never kept
             self.emit(type="enroll", step=0)
             self.emit(type="alert", title="Voice ID", text="Got it. I'll only answer you now.",
                       speech="Got it. I'll only answer you now.")

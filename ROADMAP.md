@@ -48,6 +48,7 @@ Every new model is checked for size, speed and licence first, and left out when 
 
 - [ ] "Is he talking to me?", off until it does well in the exam
 - [ ] Seeing icons without text
-- [ ] A wake word tuned to your voice, knowing who's speaking, and hearing the doorbell
+- [x] A wake word tuned to your voice ([what was measured](docs/research.md))
+- [ ] Knowing who's speaking, and hearing the doorbell
 - [ ] The 2027 vision board
 - [ ] Free signing for Windows, if Ultron qualifies
