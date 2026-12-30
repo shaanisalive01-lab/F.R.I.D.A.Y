@@ -51,5 +51,5 @@ Every new model is checked for size, speed and licence first, and left out when 
 - [x] A wake word tuned to your voice ([what was measured](docs/research.md))
 - [x] Knowing who's speaking: family and friends by name ([what was measured](docs/research.md))
 - [x] Hearing the doorbell ([what was measured](docs/research.md))
-- [ ] The 2027 vision board
+- [x] The 2027 vision board: empty, for you to fill by hand or by voice
 - [ ] Free signing for Windows, if Ultron qualifies

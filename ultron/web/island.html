@@ -199,10 +199,24 @@ const DOING = {
   web_search: 'Searching the web', get_weather: 'Checking the weather', send_message: 'Opening the chat', send_email: 'Sending email',
   calendar_events: 'Checking your calendar', check_email: 'Checking your mail', book_table: 'Finding a table', list_calls: 'Checking your calls', arrange_window: 'Moving windows',
   set_reminder: 'Setting a reminder', set_timer: 'Starting a timer', open_app: 'Opening', open_website: 'Opening',
-  look_at_screen: 'Reading your screen', look_at_picture: 'Looking at the picture', point_at: 'Finding it', search_files: 'Searching your files', run_routine: 'Getting it ready', play_tabs: 'Finding your tabs', use_browser: 'Opening my browser', play_course: 'Opening my browser', open_here: 'Opening my browser', own_browser: 'My browser', look_into: 'Starting on it', log_food: 'Writing it down', log_workout: 'Writing it down', smart_home: 'Telling your home', copy_text: 'Copying',
+  look_at_screen: 'Reading your screen', look_at_picture: 'Looking at the picture', look_at_camera: 'Looking through your camera', vision_board: 'Your vision board', off_the_board: 'Your vision board', point_at: 'Finding it', search_files: 'Searching your files', run_routine: 'Getting it ready', play_tabs: 'Finding your tabs', use_browser: 'Opening my browser', play_course: 'Opening my browser', open_here: 'Opening my browser', own_browser: 'My browser', look_into: 'Starting on it', log_food: 'Writing it down', log_workout: 'Writing it down', smart_home: 'Telling your home', copy_text: 'Copying',
 };
 let s = { state: 'idle', label: '', text: '', card: null, typing: false, editing: false, timers: [], offline: false, enroll: null, voice: null, driving: '', call: null, song: null, peek: false, problem: false, asleep: false, first: 'song', flash: null, job: null, panel: null, doing: '', alert: false, asked: '' };
-const SCANS = new Set(['look_at_screen', 'look_at_picture', 'search_files', 'search_chats', 'web_search', 'diagnose', 'check_email', 'look_into']);
+async function snap(ticket) { // one picture; the camera goes off whatever happens
+  let stream = null, problem = '', picture = '';
+  try {
+    stream = await navigator.mediaDevices.getUserMedia({ video: { width: { ideal: 1280 }, height: { ideal: 720 } } });
+    const v = Object.assign(document.createElement('video'), { srcObject: stream, muted: true, playsInline: true });
+    await v.play();
+    await new Promise((r) => setTimeout(r, 900)); // it needs a moment to get used to the light
+    const c = Object.assign(document.createElement('canvas'), { width: v.videoWidth, height: v.videoHeight });
+    c.getContext('2d').drawImage(v, 0, 0);
+    picture = await new Promise((r) => c.toBlob(r, 'image/jpeg', .88)) || '';
+  } catch (e) { problem = e.name || 'Error'; }
+  stream?.getTracks().forEach((t) => t.stop());
+  fetch(`/camera?ticket=${encodeURIComponent(ticket)}&problem=${encodeURIComponent(problem)}`, { method: 'POST', body: picture, headers: { 'X-Ultron-Token': location.hash.slice(1) } }).catch(() => {});
+}
+const SCANS = new Set(['look_at_screen', 'look_at_picture', 'look_at_camera', 'search_files', 'search_chats', 'web_search', 'diagnose', 'check_email', 'look_into']);
 const ROWS = new Set(['briefing', 'rows']); // panels that are a title and lines
 const demo = new URLSearchParams(location.search).has('demo'); // shown in the page where you pick a look
 let drivingSince = 0, drivingStep = 1, aside = '';
@@ -412,6 +426,8 @@ const on = {
   job: ({ job }) => set({ job, ...(job && !s.job ? { first: 'job' } : {}) }),
   panel: (p) => { drawPanel(p); if (p.panel === 'briefing') sound('briefing'); set({ panel: p, alert: false }); },
   centre: ({ open }) => window.shell?.centre?.(open),
+  board: ({ open }) => { if (open != null) window.shell?.board?.(open); },
+  camera: ({ ticket }) => { if (!demo) snap(ticket); },
   pointer: ({ x, y }) => {
     window.shell?.point?.(x, y);
     if (!s.driving) return;

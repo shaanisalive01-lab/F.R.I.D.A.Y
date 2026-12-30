@@ -1,6 +1,6 @@
 {
   "name": "ultron",
-  "version": "1.6.1",
+  "version": "1.7.0",
   "private": true,
   "description": "A personal voice assistant in a dynamic island",
   "main": "main.js",
@@ -65,6 +65,7 @@
       "extendInfo": {
         "LSUIElement": true,
         "NSMicrophoneUsageDescription": "Ultron listens for its name and for what you ask it. The sound stays on this Mac.",
+        "NSCameraUsageDescription": "Ultron takes one picture when you ask what it sees and click yes.",
         "NSAppleEventsUsageDescription": "Ultron controls music, dark mode and closing apps when you ask it to."
       }
     },

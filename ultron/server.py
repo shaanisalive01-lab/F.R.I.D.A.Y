@@ -15,9 +15,9 @@ from pathlib import Path
 from typing import Any
 
 from fastapi import FastAPI, HTTPException, Request, WebSocket, WebSocketDisconnect
-from fastapi.responses import FileResponse
+from fastapi.responses import FileResponse, Response
 
-from ultron import apps, browser, calls, checks, config, day, dictate, discord, exam, files, ideas, jobs as background, languages, learning, lessons, llm, lookout, meaning, memory, models, notice, panels, playing, recall, report, routines, schedule, screen, settings, store, system, telegram, voices
+from ultron import apps, board, browser, calls, camera, checks, config, day, dictate, discord, exam, files, ideas, jobs as background, languages, learning, lessons, llm, lookout, meaning, memory, models, notice, panels, playing, recall, report, routines, schedule, screen, settings, store, system, telegram, voices
 from ultron.brain import Brain, timers
 from ultron.tools import PROBLEMS, ToolError
 
@@ -95,6 +95,7 @@ def create_app(voice: bool = False, voice_problem: str = "") -> FastAPI:
         jobs = [asyncio.create_task(_watch_reminders(hub))]
         helping = lambda: settings.load()["calls"]  # noqa: E731
         background.brain, background.loop = brain, asyncio.get_running_loop()
+        camera.emit, camera.loop = hub.emit, asyncio.get_running_loop()
         apps.apps = apps.Apps()
         jobs.append(asyncio.create_task(apps.apps.run()))
         jobs.append(asyncio.create_task(notice.watch(
@@ -137,6 +138,7 @@ def create_app(voice: bool = False, voice_problem: str = "") -> FastAPI:
             if b.task:
                 b.task.cancel()
         background.brain = background.loop = None
+        camera.emit = camera.loop = None
         for job in jobs:
             job.cancel()
             with contextlib.suppress(asyncio.CancelledError):
@@ -313,6 +315,66 @@ def create_app(voice: bool = False, voice_problem: str = "") -> FastAPI:
         except (*PROBLEMS, ValueError) as exc:
             return {**await asyncio.to_thread(home_data), "error": str(exc)}
         return {**await asyncio.to_thread(home_data), "error": note, "note": "".join(said)}
+
+    async def body(request: Request, most: int) -> bytes:
+        """A picture, without ever holding more of it than allowed."""
+        data = bytearray()
+        async for part in request.stream():
+            data += part
+            if len(data) > most:
+                raise HTTPException(413)
+        return bytes(data)
+
+    @app.post("/camera")
+    async def from_camera(request: Request, ticket: str = "", problem: str = "") -> dict[str, Any]:
+        check(request)
+        return {"used": camera.got(ticket, await body(request, camera.LARGEST), problem)}
+
+    @app.get("/board")
+    def vision_board() -> FileResponse:
+        return FileResponse(WEB / "board.html", headers=FRESH)
+
+    @app.get("/board-data")
+    def get_board(request: Request) -> dict[str, Any]:
+        check(request)
+        return board.show()
+
+    @app.post("/board-data")
+    async def change_board(request: Request) -> dict[str, Any]:
+        check(request)
+        ask = await request.json()
+        try:
+            at = int(ask["id"])
+            if ask.get("do") == "remove":
+                await asyncio.to_thread(board.remove, at)
+            elif ask.get("do") == "done":
+                await asyncio.to_thread(board.change, at, done=bool(ask.get("done")))
+            elif ask.get("do") == "move":
+                await asyncio.to_thread(board.change, at, by=1 if ask.get("by", 1) > 0 else -1)
+            else:
+                raise HTTPException(400)
+        except (KeyError, TypeError, ValueError):
+            raise HTTPException(400) from None
+        return board.show()
+
+    @app.post("/board-new")
+    async def new_on_board(request: Request, text: str = "") -> dict[str, Any]:
+        check(request)
+        try:
+            await asyncio.to_thread(board.add, text, await body(request, board.LARGEST + 1))
+        except ToolError as exc:
+            return {**board.show(), "error": str(exc)}
+        except HTTPException:
+            return {**board.show(), "error": "That picture is too big. 12 MB is the most."}
+        return board.show()
+
+    @app.get("/board-picture/{at}")
+    def board_picture(request: Request, at: int) -> Response:
+        check(request)
+        data, kind = board.picture(at)
+        if not kind:
+            raise HTTPException(404)
+        return Response(data, media_type=kind, headers={"X-Content-Type-Options": "nosniff"})
 
     @app.get("/centre")
     def centre() -> FileResponse:

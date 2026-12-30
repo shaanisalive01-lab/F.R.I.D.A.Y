@@ -474,3 +474,22 @@ learn_person | this is my friend asha get to know how she sounds
 - | i need you to go to the store and buy me a chocolate bar
 - | can you go to the next slide please
 - | i dont like your name
+# the vision board
+!vision_board action~open | open my vision board
+!vision_board action~open | bro show me the 2027 vision board
+!vision_board action~add text~internship | add get an internship at google to my vision board
+!vision_board action~add text~marathon | put on my vision board: run a marathon
+!vision_board action~list | whats on my vision board
+!vision_board action~close | close the vision board
+!vision_board action~done text~marathon | mark the marathon as done on my vision board
+!off_the_board text~marathon | take the marathon off my vision board
+- | vision boards are kinda cringe
+- | my sister made a vision board yesterday
+# the camera
+!look_at_camera | what am i holding
+!look_at_camera | yo whats in my hand
+!look_at_camera | how do i look
+!look_at_camera | look through my webcam and tell me if my hair is messy
+- | how do i look up a word
+- | my camera is broken
+- | what am i holding on to in life

@@ -157,7 +157,16 @@ _ISLAND = r"(?:island|orb|look|theme|colou?rs?|style)"
 _PLANNED = r"(?:schedules?|scheduled (?:task|job|thing)s?|task|automation)"
 
 _WHOSE = r"((?!my voice|the voice|your voice)(?:my )?[^\W\d_][\w-]*(?: [\w-]+)?)['’]?s"
+_BOARD = r"(?:the |my |our )?(?:2027 )?(?:vision|dream|goals?) ?board(?: for 2027)?"
 RULES: list[tuple[str, Any]] = [
+    (rf"{_LEAD}(?:(?:open|show|bring up|look at|see|go to)(?: me)? )?{_BOARD}(?: up)?", lambda m: ("vision_board", {"action": "open"})),
+    (rf"{_LEAD}(?:close|hide|leave|exit) {_BOARD}", lambda m: ("vision_board", {"action": "close"})),
+    (rf"{_LEAD}(?:what(?:'s| is|s) on|read(?: me)?) {_BOARD}", lambda m: ("vision_board", {"action": "list"})),
+    (rf"{_LEAD}(?:add|put|stick|write) (?:this )?(?:on|to|onto) {_BOARD}[:,]? (?!and\b)(?:that )?(.+)", lambda m: ("vision_board", {"action": "add", "text": m[1]})),
+    (rf"{_LEAD}(?:add|put|stick|write) (?!(?:it|this|that|them|these)\b)(.+?) (?:on|to|onto) {_BOARD}", lambda m: ("vision_board", {"action": "add", "text": m[1]})),
+    (rf"{_LEAD}(?:tick|check|mark|cross) (?:off )?(.+?)(?: off| as (?:done|reached))? on {_BOARD}(?: as (?:done|reached))?", lambda m: ("vision_board", {"action": "done", "text": m[1]})),
+    (rf"{_LEAD}(?:take|remove|delete|get) (?!(?:it|this|that|them)\b)(.+?) (?:off|from|out of)(?: of)? {_BOARD}", lambda m: ("off_the_board", {"text": m[1]})),
+    (rf"({_LEAD}(?:what am i holding(?: up)?|what(?:'s| is|s) (?:this |that )?in my hands?|what do i have in my hands?|how do i look(?: today| in this)?|(?:look|see) (?:at (?:me|this) )?(?:through|with|using|on) (?:my |the |your )?(?:web ?cam|camera).*|(?:use|check) (?:my |the |your )?(?:web ?cam|camera) (?:to|and) .+))", lambda m: ("look_at_camera", {"question": m[1]})),
     (r"(?:from now on )?(?:you|i) (?:don'?t|do not) (?:always )?(?:need|have) (?:to (?:hear|say) )?your name(?: any ?more| every time)?|(?:listen|work|react)(?: to me)? without your name|(?:i want to )?(?:talk to you|give you commands) without (?:saying )?your name", _voice("alone")),
     (r"(?:only|just) (?:listen|react|answer|work)(?: to me)? (?:when i say|to|with) your name(?: again)?|(?:wait for|i(?:'ll| will) say) your name(?: again| every time)*", _voice("named")),
     (rf"{_LEAD}(?:learn|listen (?:for|to)|recogni[sz]e|remember) (?:my |the |our )?door ?bell|(?:tell me|let me know|say so) when (?:the |my )?door ?bell rings|(?:tell me|let me know) when (?:somebody|someone) (?:is at the door|rings(?: the (?:door)?bell)?)", lambda m: ("doorbell", {"action": "learn"})),

@@ -52,6 +52,8 @@ Say "Ultron", ask, and it answers. It takes after JARVIS and FRIDAY: it briefs y
 ### Your day
 
 - **Briefing.** "Good morning", "status report" or "what did I miss?". In the evening it tells you about tomorrow. Say "my city is Pune" once for the weather.
+- **The 2027 vision board.** "Open my vision board", or the tray. Write what you want from the year or drop pictures on it, or say "add run a marathon to my vision board". Tick off what you reached. It stays on your computer.
+- **Your webcam.** "What am I holding?" takes one picture after you click yes, shows which AI it goes to, and switches the camera off. The picture isn't saved. Needs an AI that can see, such as a free Gemini key.
 - **The command centre.** "Open the command centre", or the tray: one full screen with your day, reminders, what Ultron is working on and watching, the music, and how your computer is doing. Esc closes it.
   Asked for one of these, it also shows it on the island: "what reminders do I have?", "how is my laptop doing?".
 <img src="docs/centre.png" alt="The command centre: the time in the middle with the computer's health around it, your day on the left, jobs and schedules on the right" width="620">
@@ -473,6 +475,8 @@ set `ULTRON_PILOT_MODEL` to use a stronger one just for this.
 | `ultron/report.py` | The problem report |
 | `ultron/server.py` | Local server and WebSocket |
 | `ultron/web/island.html` | The island |
+| `ultron/board.py`, `ultron/web/board.html` | The vision board |
+| `ultron/camera.py` | One look through the webcam |
 | `ultron/web/centre.html` | The command centre |
 | `ultron/web/home.html` | The window for modes, memory and your AI key |
 | `ultron/settings.py` | Tray menu choices |

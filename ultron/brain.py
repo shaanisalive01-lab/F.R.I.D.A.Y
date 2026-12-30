@@ -23,7 +23,7 @@ from uuid import uuid4
 from weakref import WeakSet
 
 from ultron import (  # noqa: F401  (importing them registers their tools)
-    abilities, apps, booking, browser, calls, config, day, errands, files, fitness, habits, house, ideas, instant, jobs, languages, learning, lessons, llm, look, lookout, memory, panels, people, pilot, playing, quick, recall, routines, schedule,
+    abilities, apps, board, booking, browser, calls, camera, config, day, errands, files, fitness, habits, house, ideas, instant, jobs, languages, learning, lessons, llm, look, lookout, memory, panels, people, pilot, playing, quick, recall, routines, schedule,
     settings, spoken, status, store, tabs, undo, voices)
 try:
     from ultron import doorbell  # noqa: F401
@@ -386,6 +386,8 @@ class Brain:
             await self.emit(await asyncio.to_thread(panels.PANELS[name]))
         if name == "command_centre" and not self.blocked:
             await self.emit({"type": "centre", "open": args.get("action", "open") != "close"})
+        if name in ("vision_board", "off_the_board", "undo_last") and not self.blocked:
+            await self.emit({"type": "board", "open": {"open": True, "close": False}.get(str(args.get("action", "open")).strip().lower()) if name == "vision_board" else None})
         if name in ("undo_last", "island_look"):
             await self.emit(panels.look())
         if name in ("undo_last", "set_timer", "set_reminder", "cancel_reminder", "run_routine"):

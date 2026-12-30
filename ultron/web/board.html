@@ -1,0 +1,112 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width">
+<title>Vision board</title>
+<style>
+  :root { --core: #ff4b33; --bg: #0b0a0a; --ink: #f5f3f1; --dim: #a39b95; --line: #2a2523; --lift: #1d1918; color-scheme: dark; }
+  :root[data-look=blue] { --core: #4aa3ff; --bg: #080b10; --ink: #f1f5fa; --dim: #93a0b0; --line: #212a36; --lift: #151c26; }
+  :root[data-look=clean] { --core: #f2f2f4; --bg: #0a0a0b; --ink: #fff; --dim: #98989d; --line: #29292b; --lift: #1c1c1e; }
+  * { box-sizing: border-box; margin: 0; }
+  [hidden] { display: none !important; }
+  body { min-height: 100vh; background: var(--bg); color: var(--ink); font: 16px/1.45 "Segoe UI Variable Text", "SF Pro Text", "Segoe UI", system-ui, sans-serif; padding: 36px clamp(16px, 4vw, 60px) 120px; }
+  header { display: flex; align-items: end; gap: 24px; margin-bottom: 28px; }
+  h1 { font-size: clamp(56px, 9vw, 132px); line-height: .85; letter-spacing: -.05em; font-weight: 700; color: var(--core); font-variant-numeric: tabular-nums; }
+  #count { color: var(--dim); padding-bottom: 4px; } #close { margin-left: auto; align-self: start; }
+  #things { list-style: none; padding: 0; columns: 300px; column-gap: 16px; }
+  .thing { break-inside: avoid; margin-bottom: 16px; border-radius: 18px; background: var(--lift); overflow: hidden; position: relative; }
+  .thing img { display: block; width: 100%; max-height: 70vh; object-fit: cover; }
+  .thing p { padding: 18px 20px; font-size: 24px; line-height: 1.22; letter-spacing: -.015em; font-weight: 600; overflow-wrap: anywhere; }
+  .thing.pictured p { font-size: 17px; letter-spacing: 0; padding: 12px 18px; }
+  .done p { color: var(--dim); text-decoration: line-through; text-decoration-color: var(--core); text-decoration-thickness: 2px; } .done img { opacity: .45; }
+  .tools { display: flex; flex-wrap: wrap; gap: 6px; padding: 0 14px 14px; }
+  .thing > img:first-child + .tools { padding-top: 14px; }
+  button, .file { font: inherit; font-weight: 600; min-height: 40px; padding: 0 16px; border: 0; border-radius: 20px; background: var(--line); color: var(--ink); cursor: pointer; display: inline-flex; align-items: center; }
+  .tools button { min-height: 32px; padding: 0 12px; font-size: 14px; background: var(--bg); color: var(--dim); } .tools button:hover { color: var(--ink); } .tools button:disabled { opacity: .35; cursor: default; }
+  @media (hover: hover) { .thing .tools { opacity: 0; } .thing:hover .tools, .thing:focus-within .tools { opacity: 1; } }
+  button.main { background: var(--core); color: #0b0a0a; }
+  :focus-visible, .file:focus-within { outline: 2px solid var(--core); outline-offset: 2px; }
+  #empty { max-width: 34ch; font-size: 24px; line-height: 1.35; } #empty small { display: block; color: var(--dim); font-size: 16px; margin-top: 12px; }
+  form { position: fixed; inset: auto 0 0; display: flex; flex-wrap: wrap; gap: 10px; padding: 14px clamp(16px, 4vw, 60px); background: var(--bg); border-top: 1px solid var(--line); }
+  #text { flex: 1 1 260px; font: inherit; min-height: 40px; padding: 0 16px; border-radius: 20px; border: 1px solid var(--line); background: var(--lift); color: var(--ink); min-width: 0; }
+  .file input { position: absolute; width: 1px; height: 1px; opacity: 0; }
+  #said { flex-basis: 100%; color: var(--dim); } #said:empty { display: none; }
+  body.over { outline: 3px dashed var(--core); outline-offset: -10px; }
+</style>
+</head>
+<body>
+<header><h1 id="year"></h1><p id="count"></p><button id="close">Close</button></header>
+<p id="empty" hidden>What do you want from this year?<small>Write it below, add a picture, or say "add to my vision board" and what it is. It stays on this computer.</small></p>
+<ul id="things"></ul>
+<form id="new">
+  <input id="text" maxlength="200" placeholder="Something you want" aria-label="Something you want" autocomplete="off">
+  <label class="file"><input type="file" id="file" accept="image/jpeg,image/png,image/webp,image/gif"><span id="fileName">Add a picture</span></label>
+  <button class="main">Put it on</button>
+  <p id="said" role="status"></p>
+</form>
+<script>
+const $ = (id) => document.getElementById(id), token = location.hash.slice(1), pictures = new Map();
+const el = (tag, props = {}, ...inside) => { const e = Object.assign(document.createElement(tag), props); e.append(...inside); return e; };
+let sure = 0;
+async function talk(path, options = {}) {
+  try {
+    const r = await fetch(path, { ...options, headers: { 'X-Ultron-Token': token } });
+    const out = await r.json();
+    $('said').textContent = out.error || '';
+    if (out.things) draw(out);
+    return !out.error && r.ok;
+  } catch { $('said').textContent = "Ultron isn't answering. Restart it and try again."; return false; }
+}
+const change = (body) => talk('/board-data', { method: 'POST', body: JSON.stringify(body) });
+async function picture(img, id) {
+  if (!pictures.has(id)) pictures.set(id, fetch(`/board-picture/${id}`, { headers: { 'X-Ultron-Token': token } }).then((r) => (r.ok ? r.blob() : Promise.reject(r.status))).then((b) => URL.createObjectURL(b)));
+  try { img.src = await pictures.get(id); } catch { pictures.delete(id); img.remove(); }
+}
+function draw(d) {
+  document.documentElement.dataset.look = d.look;
+  $('year').textContent = d.year;
+  const done = d.things.filter((t) => t.done).length;
+  $('count').textContent = d.things.length ? `${done} of ${d.things.length} reached` : '';
+  $('empty').hidden = d.things.length > 0;
+  $('things').replaceChildren(...d.things.map((t, i) => {
+    const img = t.picture ? el('img', { alt: t.text || 'Your picture' }) : null, name = t.text || 'this picture';
+    if (img) picture(img, t.id);
+    return el('li', { className: `thing${t.picture ? ' pictured' : ''}${t.done ? ' done' : ''}` }, ...(img ? [img] : []), ...(t.text ? [el('p', { textContent: t.text })] : []),
+      el('div', { className: 'tools' },
+        el('button', { textContent: t.done ? 'Not yet' : 'Reached', ariaLabel: `${t.done ? 'Not reached yet' : 'Reached'}: ${name}`, onclick: () => change({ do: 'done', id: t.id, done: !t.done }) }),
+        el('button', { textContent: '←', ariaLabel: `Move ${name} earlier`, disabled: !i, onclick: () => change({ do: 'move', id: t.id, by: -1 }) }),
+        el('button', { textContent: '→', ariaLabel: `Move ${name} later`, disabled: i === d.things.length - 1, onclick: () => change({ do: 'move', id: t.id, by: 1 }) }),
+        el('button', { textContent: sure === t.id ? 'Sure? Take off' : 'Take off', ariaLabel: `Take off: ${name}`, onclick: (e) => {
+          if (sure === t.id) { sure = 0; change({ do: 'remove', id: t.id }); return; }
+          sure = t.id; e.target.textContent = 'Sure? Take off';
+          setTimeout(() => { if (sure === t.id) { sure = 0; e.target.textContent = 'Take off'; } }, 4000);
+        } })));
+  }));
+}
+const chosen = () => { $('fileName').textContent = $('file').files[0]?.name.slice(0, 24) || 'Add a picture'; };
+$('file').onchange = chosen;
+$('new').onsubmit = async (e) => {
+  e.preventDefault();
+  const file = $('file').files[0];
+  if (await talk(`/board-new?text=${encodeURIComponent($('text').value)}`, { method: 'POST', body: file || '' })) { $('new').reset(); chosen(); scrollTo(0, document.body.scrollHeight); }
+};
+addEventListener('dragover', (e) => { e.preventDefault(); document.body.classList.add('over'); });
+addEventListener('dragleave', (e) => { if (!e.relatedTarget) document.body.classList.remove('over'); });
+addEventListener('drop', async (e) => {
+  e.preventDefault();
+  document.body.classList.remove('over');
+  for (const f of [...e.dataTransfer.files].slice(0, 10)) if (!await talk('/board-new?text=', { method: 'POST', body: f })) break;
+});
+$('close').onclick = () => close();
+addEventListener('keydown', (e) => { if (e.key === 'Escape') { if (document.activeElement === $('text') && $('text').value) $('text').value = ''; else close(); } });
+function connect() {
+  const ws = new WebSocket(`ws://${location.host}/ws?token=${encodeURIComponent(token)}`);
+  ws.onmessage = (e) => { if (['board', 'look'].includes(JSON.parse(e.data).type)) talk('/board-data'); };
+  ws.onclose = () => setTimeout(connect, 2000);
+}
+talk('/board-data');
+connect();
+</script>
+</body>
+</html>

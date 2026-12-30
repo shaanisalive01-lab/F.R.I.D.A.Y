@@ -179,6 +179,8 @@ command_centre | put the whole overview up across my display, day and jobs and a
 learn_person name~neha | Neha is sitting next to me, pick up what she sounds like so you know her next time
 forget_person name~neha | stop recognising Neha when she speaks
 doorbell action~learn | I never hear the bell with my headset on, pick up its sound and warn me
+vision_board action~add | for next year I dream of learning to surf, pin that up with my other 2027 wishes
+look_at_camera | I'm showing you a pill box in front of the laptop, what does it say
 own_browser action~hide | get that browser of yours out of sight
 look_into what~headphones/earbuds | do some digging on good headphones under 5000 rupees while I finish this essay
 list_jobs | how's that background thing coming along

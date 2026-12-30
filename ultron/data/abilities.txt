@@ -87,3 +87,6 @@ learn_person: get to know my sister's voice; teach yourself how Tara sounds; my 
 forget_person: you needn't recognise Tara any more; delete my friend's voice
 known_voices: which people can you tell apart; whose voices are saved
 doorbell: learn what my doorbell sounds like; I have headphones on, warn me about visitors at the door; stop listening for the bell
+vision_board: open my vision board; put running a marathon on my vision board; what do I want from 2027; I reached one of my goals for the year
+off_the_board: take that goal off my vision board; remove the car from my dreams for 2027
+look_at_camera: look at me through the webcam; what is this thing in my hand; can you read the label I'm showing you; does this shirt suit me
