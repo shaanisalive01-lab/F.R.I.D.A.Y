@@ -741,10 +741,25 @@ def test_taking_the_mouse_or_esc_twice_stops_it():
         with pytest.raises(screen.Stopped):
             w.act(d.click, (5, 5))
     assert len(d.did) == 2
+    looked = []
+    d.esc_down = lambda: looked.append(d.esc) or d.esc
+
+    def key(down):
+        """Held until it has been looked at: a busy computer may take a while to."""
+        d.esc = down
+        looked.clear()
+        end = time.monotonic() + 5
+        while looked[-2:] != [down, down] and not w.why and time.monotonic() < end:
+            time.sleep(0.005)
+
     with screen.Watch(d) as w:
-        for down in (True, False, True):
-            d.esc = down
-            time.sleep(0.07)
+        key(True)
+        key(False)
+        w.act(d.click, (5, 5))  # once does nothing
+        key(True)
+        end = time.monotonic() + 5
+        while not w.why and time.monotonic() < end:
+            time.sleep(0.005)
         with pytest.raises(screen.Stopped):
             w.act(d.click, (5, 5))
 
