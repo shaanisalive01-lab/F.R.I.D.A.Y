@@ -1,7 +1,7 @@
 ; One page before Ultron is installed: what leaves your computer, and whether it may start with Windows. An update doesn't show it.
 ; It takes the place of the licence page of electron-builder (templates/nsis/oneClick.nsh).
 
-!define PRIVACY_TEXT "${__FILEDIR__}/build/privacy.txt" ; here, because inside a macro this would be another folder
+!define PRIVACY_TEXT "${__FILEDIR__}\build\privacy.txt" ; here, because inside a macro this would be another folder
 
 !macro licensePage
   !undef MUI_PAGE_CUSTOMFUNCTION_PRE ; made for that page; left here, it would skip the installing itself on an update
