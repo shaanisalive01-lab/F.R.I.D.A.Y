@@ -42,10 +42,14 @@ profile.mkdir()
 app = subprocess.Popen([sys.argv[1], "--no-remote", "--profile", str(profile)], env={**os.environ, "GNOME_ACCESSIBILITY": "1", "MOZ_ENABLE_WAYLAND": "0"}, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
 try:
     desk = run(screen.desktop)
-    end = time.monotonic() + 60
-    while time.monotonic() < end and not any(w.app in tabs.BROWSERS for w in run(desk.windows)):
+    end, there = time.monotonic() + 100, 0.0
+    while time.monotonic() < end and not (there and time.monotonic() - there > 4):  # its window has to stay: on the first start it may close and open again
+        if not any(w.app in tabs.BROWSERS for w in run(desk.windows)):
+            there = 0.0
+        elif not there:
+            there = time.monotonic()
         time.sleep(0.5)
-    time.sleep(4)
+    print("Zen is there" if there else f"Zen didn't open: it {'is running' if app.poll() is None else f'ended with {app.returncode}'}, windows {[(w.app, w.title) for w in run(desk.windows)]}", flush=True)
     run(desk.focus, run(tabs.browser, desk, ""))
     for address in pages:
         for _ in range(3):  # a slow computer may miss the first letters

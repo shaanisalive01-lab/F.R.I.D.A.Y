@@ -65,8 +65,20 @@ def page(desk):
     return until(lambda: next((w for w in run(desk.windows) if w.title.startswith("Ultron Setup")), None), 60)
 
 
+def ended(setup, after: str) -> None:
+    """The installer itself has to end: while one runs, Windows doesn't open another, and no update either."""
+    began = time.monotonic()
+    try:
+        code = setup.wait(90)
+    except subprocess.TimeoutExpired:
+        show = "Get-CimInstance Win32_Process | ? { $_.Name -match 'ultron|setup|Au_' } | Select ProcessId, ParentProcessId, Name, CommandLine | Format-List"
+        print(subprocess.run(["powershell", "-NoProfile", "-Command", show], capture_output=True, text=True).stdout)
+        raise AssertionError(f"the installer still runs {after}") from None
+    print(f"  the installer ended with {code}, {time.monotonic() - began:.1f} s after Ultron answered")
+
+
 def install(desk, tick: bool) -> None:
-    subprocess.Popen([str(SETUP)])
+    setup = subprocess.Popen([str(SETUP)])
     win = page(desk)
     run(desk.focus, win)
     items = until(lambda: (got := run(desk.items, win)) and any(i.kind == "checkbox" for i in got) and got, 20)
@@ -81,6 +93,7 @@ def install(desk, tick: bool) -> None:
         time.sleep(0.5)
     run(screen.tap, desk, next(i for i in items if i.kind == "button" and "install" in i.name.lower()))
     until(answers, 240)
+    ended(setup, "after installing")
     time.sleep(4)
     assert not (HOME / "resources" / "start-with-windows").exists(), "the answer is used once"
 
@@ -99,8 +112,9 @@ assert len(starts()) == 1 and "--at-login" in next(iter(starts().values()))
 close()
 
 made = (HOME / "Ultron.exe").stat().st_ctime
-subprocess.Popen([str(SETUP), "--updated", "--force-run"])  # the way an update runs: nothing to click
+setup = subprocess.Popen([str(SETUP), "--updated", "--force-run"])  # the way an update runs: nothing to click
 until(lambda: (HOME / "Ultron.exe").stat().st_ctime != made and answers(), 240)
+ended(setup, "after an update")
 print("  updated without a question, still starting with Windows:", starts())
 assert len(starts()) == 1
 close()
