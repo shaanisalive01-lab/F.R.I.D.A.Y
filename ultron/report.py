@@ -19,7 +19,7 @@ from pathlib import Path
 from ultron import checks, config, settings, stopwatch
 
 HERE = Path(__file__).parent
-SWITCHES = ("listening", "screen", "free", "aloud", "calls", "nudges", "ideas", "learn", "whatsapp", "playing", "light", "language")
+SWITCHES = ("listening", "screen", "free", "see", "alone", "aloud", "calls", "nudges", "ideas", "learn", "whatsapp", "playing", "light", "language")
 
 
 class Errors(logging.Handler):
@@ -61,6 +61,14 @@ def _version(package: str) -> str:
         return "not installed"
 
 
+def _hearing() -> collections.Counter[str]:
+    try:
+        from ultron.listening import counts
+    except ImportError:  # without the voice part
+        return collections.Counter()
+    return counts
+
+
 def text() -> str:
     now = settings.load()
     first = config.models()[0]
@@ -82,6 +90,10 @@ def text() -> str:
         "CHECK ULTRON",
         # Only the state: the explanations are for you.
         *([f"{c['name']}: {c['state']}" for c in checks.last] or ["Not run since Ultron started."]),
+        "",
+        "HEARING (how often, since the start)",
+        *([f"{what}: {n}" for what, n in _hearing().most_common()] or ["Nothing yet."]),
+        f"Knows your voice: {'yes' if (config.HOME / 'voice.npz').exists() else 'no'}",
         "",
         "SPEED",
         *stopwatch.usual(),

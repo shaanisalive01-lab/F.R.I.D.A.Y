@@ -493,16 +493,23 @@ def type_here(text: str) -> str:
     return "Typed."
 
 
-@tool("Give Ultron full control of the screen: long tasks go on for up to 60 steps, and harmless buttons no longer ask. For 'you have full access'.",
+def _ai() -> str:
+    from ultron import config
+
+    first = config.models()[0]
+    return "nobody: your AI runs on this computer" if first.local else f"{first.host}, your AI"
+
+
+@tool("Give Ultron full access to the screen, always: it sees the window in front with every question, long tasks go on for up to 60 steps, and harmless buttons no longer ask. For 'you have full access' or 'you can always see my screen'.",
       effect=True, confirm=True, preview=lambda: {
-          "title": "Give me full control of your screen?", "action": "Give control",
-          "body": "I go on for up to 60 steps and stop asking about buttons like Accept, Agree and Run. I still ask before I send, pay, delete or install, and never touch passwords or banking."})
+          "title": "Give me full access to your screen, always?", "action": "Give access",
+          "body": f"With every question I also read the window in front, and its text goes to {_ai()}. Never banking, passwords or terminals.\nI go on for up to 60 steps and stop asking about buttons like Accept, Agree and Run. I still ask before I send, pay, delete or install, and never touch passwords or banking."})
 def full_control() -> str:
-    settings.save({"free": True})
-    return "I have full control. Press Esc twice to stop me at any time."
+    settings.save({"free": True, "see": True})
+    return "I can always see your screen now, and use it. Press Esc twice to stop me at any time."
 
 
 @tool("Take back full control of the screen, so Ultron asks more often again.", effect=True)
 def less_control() -> str:
-    settings.save({"free": False})
-    return "Full control is off."
+    settings.save({"free": False, "see": False})
+    return "Full access is off."

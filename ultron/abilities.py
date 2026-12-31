@@ -8,7 +8,7 @@ import functools
 from ultron import learning, meaning
 from ultron.exam import DATA
 
-SHOWN = 8
+SHOWN = 10
 # What people want most, however they say it
 ALWAYS = ("web_search", "open_app", "send_message", "set_reminder", "control_screen", "look_at_screen")
 MORE = {"type": "function", "function": {

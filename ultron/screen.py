@@ -432,6 +432,9 @@ class Desktop(Pointer):
         for x in self.windows():
             self.u.ShowWindow(x.hwnd, 6)
 
+    def minimized(self, win: Window) -> bool:
+        return bool(self.u.IsIconic(win.hwnd))
+
     def close(self, win: Window) -> None:
         self.u.PostMessageW(win.hwnd, 0x0010, 0, 0)  # asks politely: the app can still offer to save
 

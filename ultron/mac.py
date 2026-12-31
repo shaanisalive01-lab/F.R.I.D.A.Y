@@ -205,6 +205,9 @@ class Mac:
         for w in self.windows():
             self._set(self._window(w.hwnd)[0], "AXMinimized", True)
 
+    def minimized(self, win: Any) -> bool:
+        return bool(self._get(self._window(win.hwnd)[0], "AXMinimized"))
+
     def close(self, win: Any) -> None:
         button = self._get(self._window(win.hwnd)[0], "AXCloseButton")
         if button is None or self.A.AXUIElementPerformAction(button, "AXPress"):

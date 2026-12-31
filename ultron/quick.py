@@ -18,7 +18,7 @@ KEYS = {
     "back": "alt+left", "forward": "alt+right", "reload": "f5", "new tab": "ctrl+t", "next tab": "ctrl+pagedown", "previous tab": "ctrl+pageup", "reopen tab": "ctrl+shift+t",
     "top": "ctrl+home", "bottom": "ctrl+end", "zoom in": "ctrl+plus", "zoom out": "ctrl+minus", "normal size": "ctrl+0", "full screen": "f11",
     "copy": "ctrl+c", "paste": "ctrl+v", "cut": "ctrl+x", "select all": "ctrl+a", "save": "ctrl+s", "print": "ctrl+p", "find": "ctrl+f", "undo typing": "ctrl+z", "redo": "ctrl+y",
-    "escape": "esc", "scroll down": "", "scroll up": ""}
+    "escape": "esc", "space": "space", "tab": "tab", "up": "up", "down": "down", "left": "left", "right": "right", "new window": "ctrl+n", "scroll down": "", "scroll up": ""}
 
 
 @tool(f"Press a shortcut in the app in front, at once. action is one of: {', '.join(KEYS)}. text is only for find.", {"action": "string", "text": "string?", "times": "number?"}, effect=True)
@@ -38,6 +38,8 @@ def shortcut(action: str, text: str = "", times: float = 1) -> str:
                 l, t, r, b = desk.rect(win.hwnd)
                 desk.scroll(((l + r) // 2, (t + b) // 2), action.endswith("down"))
             else:
+                if action == "space" and (box := desk.focused()) and pilot.risky(box):  # space presses the button that is selected
+                    raise CantDo(f'That would press "{box.name}". Click it yourself.')
                 desk.press(KEYS[action])
         if action == "find" and text:
             time.sleep(0.15)

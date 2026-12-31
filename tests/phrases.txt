@@ -493,3 +493,39 @@ learn_person | this is my friend asha get to know how she sounds
 - | how do i look up a word
 - | my camera is broken
 - | what am i holding on to in life
+# plain things a computer does
+!close_tabs which~all | close all tabs in all windows
+!close_tabs which~all | bro close all my fucking tabs on both screens
+!close_tabs which~all count~3 | close 3 tabs
+!close_tabs which~all count~5 | close five tabs
+!close_windows which~all | close everything
+!close_windows which~all | close all the damn windows
+!close_windows which~others | close the other windows
+!close_windows which~other | close the other window
+!close_windows which~minimized | close the minimized windows
+!shut_down action~shut | shut down the computer
+!shut_down action~restart | restart my laptop bro
+!lock_or_sleep action~lock | lock my laptop
+!lock_or_sleep action~sleep | put the computer to sleep
+!brightness change~up | turn up the brightness
+!brightness change~down | make the screen darker
+!brightness change~50 | brightness to 50
+!screenshot | take a screenshot
+!screenshot | screenshot
+!problem_report | make a problem report
+!problem_report | give me a debug report about this
+!shortcut action~space | press space
+!full_control | you always have access to my screen
+!full_control | bro i give you constant access to my screen
+!full_control | always look at my screen
+!less_control | stop watching my screen
+!open_app name~downloads | open my downloads folder
+!look_at_screen | what am i looking at
+- | close the deal and the door
+- | everything is fine
+- | he shut down the conversation
+- | the brightness of the sun is crazy
+- | my screenshot looks weird
+- | i need space
+- | who has access to my screen
+- | restart is a funny word

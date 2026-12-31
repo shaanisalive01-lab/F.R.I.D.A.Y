@@ -25,7 +25,7 @@ LATE = 300  # seconds after which it says that it is late
 ROUNDS = 8
 FREE = {"open_app", "open_website", "search_site", "media", "set_volume", "set_theme", "set_timer", "set_reminder", "arrange_window", "run_routine", "smart_home",
         "write_document", "keep_watch", "play_course", "use_browser", "look_into", "google_translate", "own_browser"}
-NOT_ALONE = {"schedule_task", "change_schedule", "full_control", "less_control", "undo_last", "save_routine", "connect_app", "connect_phone", "disconnect_phone", "stop_job", "type_here", "shortcut", "learn_person", "forget_person", "doorbell", "look_at_camera"}
+NOT_ALONE = {"schedule_task", "change_schedule", "full_control", "less_control", "undo_last", "save_routine", "connect_app", "connect_phone", "disconnect_phone", "stop_job", "type_here", "shortcut", "learn_person", "forget_person", "doorbell", "look_at_camera", "close_windows", "shut_down", "problem_report"}
 
 DAYS = ["monday", "tuesday", "wednesday", "thursday", "friday", "saturday", "sunday"]
 _DAY = rf"(?P<day>{'|'.join(DAYS)})s?"

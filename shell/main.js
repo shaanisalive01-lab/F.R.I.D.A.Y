@@ -362,7 +362,7 @@ async function refreshMenu(changes) {
       : []),
     ...(s?.screen_available
       ? [{ label: 'Let Ultron use my screen', type: 'checkbox', checked: s.screen, click: change({ screen: !s.screen }) },
-          { label: 'Full control: longer tasks, fewer questions', type: 'checkbox', checked: s.free, enabled: s.screen, click: change({ free: !s.free }) }]
+          { label: 'Full access: always sees the window in front, longer tasks, fewer questions', type: 'checkbox', checked: s.free && s.see, enabled: s.screen, click: change({ free: !(s.free && s.see), see: !(s.free && s.see) }) }]
       : []),
     ...(s?.calls_available
       ? [{ label: 'Help with my calls', type: 'checkbox', checked: s.calls, click: change({ calls: !s.calls }) }]

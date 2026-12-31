@@ -489,6 +489,9 @@ class X11(Eyes):
         for w in self.windows():
             self.place(w, "minimize")
 
+    def minimized(self, win: Any) -> bool:
+        return bool(self._hidden(win.hwnd))
+
     def close(self, win: Any) -> None:
         self._tell(self._w(win.hwnd), "_NET_CLOSE_WINDOW", self.X.CurrentTime, 2)  # asks politely: the app can still offer to save
 

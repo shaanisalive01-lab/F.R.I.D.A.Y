@@ -44,7 +44,7 @@ def _voice(action: str):
     return lambda m: ("voice", {"action": action})
 
 
-from ultron import jobs, people, store
+from ultron import jobs, people, store, system
 
 _ANY = r"(.{1,40}?)"
 _WHERE = r"(top left|top right|bottom left|bottom right|left|right|top|bottom|cent(?:er|re)|middle)"
@@ -158,7 +158,50 @@ _PLANNED = r"(?:schedules?|scheduled (?:task|job|thing)s?|task|automation)"
 
 _WHOSE = r"((?!my voice|the voice|your voice)(?:my )?[^\W\d_][\w-]*(?: [\w-]+)?)['’]?s"
 _BOARD = r"(?:the |my |our )?(?:2027 )?(?:vision|dream|goals?) ?board(?: for 2027)?"
+_PC = r"(?:(?:the|my|this) )?(?:computer|laptop|pc|mac|machine|system)"
+_DOWN = r"(?:close|shut|quit|exit|kill)(?: down)?"
+_SEES = r"(?:my |the )?(?:whole |entire )?screen"
+
+
+def _several(m: re.Match[str]):
+    """"close spotify and discord": only when both are apps or websites, not "close the deal and the door"."""
+    names = [n.strip() for n in (m[1], m[2])]
+    return ("close_windows", {"which": ", ".join(n.lower() for n in names)}) if all(n.lower() in _APPS_SAID or system.pick(n, [*system.built_in(), *system.installed()])[0] for n in names) else None
+
+
+def _battery(_m: re.Match[str]) -> str:
+    from ultron import notice
+
+    now = notice.power()
+    return f"{now[0]} percent{', and charging' if now[1] and now[0] < 100 else ''}." if now else "This computer has no battery."
+
+
 RULES: list[tuple[str, Any]] = [
+    (rf"{_LEAD}{_DOWN} (?:every ?thing|(?:all|every)(?: (?:the|my|of the|of my))?(?: open| single)? (?:windows?|apps?|programs?))(?: (?:on (?:my |the )?(?:screen|computer|laptop|pc)|that(?:'s| is| are) open))?", lambda m: ("close_windows", {"which": "all"})),
+    (rf"{_LEAD}{_DOWN} (?:all )?(?:the |my )?(?:minimi[sz]ed|hidden) (?:windows?|apps?|ones?)", lambda m: ("close_windows", {"which": "minimized"})),
+    (rf"{_LEAD}{_DOWN} (?:all )?(?:the |my )?other (?:windows|apps|programs)|{_LEAD}{_DOWN} every ?(?:thing|window|app) (?:except|but|other than|apart from) this(?: one| window| app)?", lambda m: ("close_windows", {"which": "others"})),
+    (rf"{_LEAD}{_DOWN} the other (?:window|app|one)", lambda m: ("close_windows", {"which": "other"})),
+    (rf"{_LEAD}{_DOWN} (?:the |my )?([\w.+-]+(?: (?!and\b)[\w.+-]+)?) and (?:the |my )?([\w.+-]+(?: [\w.+-]+)?)", _several),
+    (rf"{_LEAD}{_DOWN} (?:(?:all|every)(?: (?:the|my|of the|of my))?(?: open| single)?|the|my) tabs? (?:in|on|from|across|of) (?:all|every|both|each)(?: (?:the|my|of my|of the))?(?: open)? (?:windows?|screens?|browsers?|sides?)|{_LEAD}{_DOWN} (?:all|every) (?:the |my )?tabs? everywhere", lambda m: ("close_tabs", {"which": "all"})),
+    (rf"{_LEAD}{_DOWN} (?:the |my |these |those )?(?:last |next )?(\d+|two|three|four|five|six|seven|eight|nine|ten) tabs", lambda m: ("close_tabs", {"which": "all", "count": float(_digits(m[1]))})),
+    (rf"{_LEAD}(?:shut ?down|power off|turn off|switch off) {_PC}|{_LEAD}turn {_PC} off", lambda m: ("shut_down", {"action": "shut down"})),
+    (rf"{_LEAD}(?:restart|reboot) {_PC}", lambda m: ("shut_down", {"action": "restart"})),
+    (rf"{_LEAD}lock (?:{_PC}|(?:the |my )?screen)", lambda m: ("lock_or_sleep", {"action": "lock"})),
+    (rf"{_LEAD}(?:put|send) {_PC} (?:to|in(?:to)?) sleep(?: mode)?|{_LEAD}sleep {_PC}", lambda m: ("lock_or_sleep", {"action": "sleep"})),
+    (rf"{_LEAD}(?:set |change |turn |put )?(?:the |my )?(?:screen )?brightness (?:up |down )?(?:to |at )?(\d{{1,3}})(?: ?(?:%|per ?cent))?", lambda m: ("brightness", {"change": m[1]})),
+    (rf"{_LEAD}(?:(?:turn|crank|bring) (?:up )?(?:the |my )?(?:screen )?brightness(?: up)?|(?:increase|raise) (?:the |my )?(?:screen )?brightness|brightness up|make (?:the |my )?screen brighter)", lambda m: ("brightness", {"change": "up"}) if "down" not in m[0].lower() else None),
+    (rf"{_LEAD}(?:(?:turn|bring) down (?:the |my )?(?:screen )?brightness|(?:turn|bring) (?:the |my )?(?:screen )?brightness down|(?:decrease|lower|reduce|dim) (?:the |my )?(?:screen(?: brightness)?|brightness)|brightness down|make (?:the |my )?screen (?:darker|dimmer))", lambda m: ("brightness", {"change": "down"})),
+    (rf"{_LEAD}(?:take |grab |get |make )?(?:a |another )?screen ?shot(?: of (?:this|(?:the|my) (?:screen|window)))?", lambda m: ("screenshot", {})),
+    (rf"{_LEAD}(?:make|write|create|give|generate|get|show|copy)(?: me)? (?:a |the |your )?(?:real )?(?:problem|bug|debug|error) (?:report|record|log)(?: (?:about|of|for|on) (?:this|that|it|yourself))?", lambda m: ("problem_report", {})),
+    (rf"{_LEAD}(?:press|hit|tap) (?:the )?(space|tab|up|down|left|right)(?: ?bar)?(?: (?:arrow|key))*", lambda m: ("shortcut", {"action": m[1].lower()})),
+    (rf"{_LEAD}(?:press|hit) (?:the )?(?:enter|return)(?: key)?", lambda m: ("control_screen", {"task": "press enter"})),
+    (r"what am i looking at(?: (?:here|right now))?", lambda m: ("look_at_screen", {})),
+    (rf"{_LEAD}(?:open|show)(?: me)? (?:the |my )(downloads|documents|pictures|music|videos)(?: folder)?", lambda m: ("open_app", {"name": m[1].lower()})),
+    (r"(?:how much|how's (?:my|the)|what's (?:my|the)|check (?:my|the)) (?:battery|charge)(?: (?:level|percentage|life|do i have|is left|have i got|left))*", _battery),
+    (rf"{_LEAD}(?:open |make |start )?(?:a )?new window", lambda m: ("shortcut", {"action": "new window"})),
+    (rf"{_LEAD}(?:you(?:'ll)? (?:always |now |can )*(?:have|got|get) |have |get |take |keep |i(?:'m giving| give|'ll give| want to give) you |give yourself )(?:constant |permanent |full |complete |always |all time )*access (?:to|of|over) {_SEES}(?: (?:always|all the time|at all times|constantly|forever|from now on))?|"
+     rf"{_LEAD}(?:you can |you may )?(?:always|constantly) (?:look at|watch|see|read|access) {_SEES}|{_LEAD}(?:look at|watch|see) {_SEES} (?:all the time|always|constantly|at all times|from now on)", lambda m: ("full_control", {})),
+    (rf"{_LEAD}(?:stop|quit) (?:always |constantly )?(?:looking at|watching|seeing|reading|accessing) {_SEES}|(?:no more|take away (?:your )?|remove (?:your )?)access to {_SEES}", lambda m: ("less_control", {})),
     (rf"{_LEAD}(?:(?:open|show|bring up|look at|see|go to)(?: me)? )?{_BOARD}(?: up)?", lambda m: ("vision_board", {"action": "open"})),
     (rf"{_LEAD}(?:close|hide|leave|exit) {_BOARD}", lambda m: ("vision_board", {"action": "close"})),
     (rf"{_LEAD}(?:what(?:'s| is|s) on|read(?: me)?) {_BOARD}", lambda m: ("vision_board", {"action": "list"})),
@@ -278,7 +321,7 @@ RULES: list[tuple[str, Any]] = [
     (r"(?:dictate|type (?:this|out|exactly|the words|the following))[:,]? (.{2,1000})", lambda m: ("type_here", {"text": m[1]})),
     (r"hang up|(?:end|stop) (?:the|this|that) call|hang up (?:the|this) (?:call|phone)", _voice("hangup")),
     (r"(?:call|phone|ring|dial) ([\w' .-]{2,40})", _call),
-    (r"stop|quiet|be quiet|shut up|enough|never ?mind", _voice("hush")),
+    (r"stop(?: (?:it|that|this))?|quiet|be quiet|shut up|enough|never ?mind|cancel|wait(?: wait)*(?: a (?:second|sec|minute|moment))?|hold on|leave it", _voice("hush")),
     (r"(?:what(?:'s| is) the time|what time is it)(?: now)?",
      lambda m: f"It's {datetime.now().strftime('%I:%M %p').lstrip('0')}."),
     (r"what(?:'s| is) (?:the date|today'?s date)(?: today)?|what day is it(?: today)?",

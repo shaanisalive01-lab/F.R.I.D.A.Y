@@ -82,8 +82,33 @@ try:
     check("bringing them back", lambda: undo.undo_last(), lambda got: "back" in str(got))
     time.sleep(3)
     check("half the screen", lambda: tools.arrange_window("left", "zen"), lambda got: got == "Done.")
-    check("closing everything", lambda: tabs.close_tabs("all"), lambda got: str(got).startswith("Closed "))
+    # A second window with tabs of its own, minimized: they were left open on 31 December.
+    def second():
+        run(desk.focus, run(tabs.browser, desk, ""))
+        before = {w.hwnd for w in run(desk.windows)}
+        run(desk.press, "ctrl+n")
+        for _ in range(30):
+            time.sleep(0.5)
+            if new := next((w for w in run(desk.windows) if w.hwnd not in before and w.app in tabs.BROWSERS), None):
+                break
+        else:
+            return "no second window"
+        time.sleep(2)
+        run(desk.focus, new)
+        for n in (7, 8, 9):
+            run(desk.press, "ctrl+t")
+            time.sleep(0.8)
+            run(desk.type, f"{site.url}/lesson/{n}?long")
+            run(desk.press, "enter")
+            time.sleep(2)
+        run(desk.place, new, "minimize")
+        time.sleep(1)
+        return [w.title for w in run(desk.windows) if w.app in tabs.BROWSERS]
+
+    check("a second window, minimized", second, lambda got: len(got) == 2)
+    check("closing everything", lambda: tabs.close_tabs("all"), lambda got: str(got).startswith("Closed "))  # how many differs: Zen shows the same tabs in both windows
     time.sleep(2)
+    check("nothing is left in any window", lambda: [w.title for w in run(desk.windows) if w.app in tabs.BROWSERS and not tabs.EMPTY.fullmatch(w.title)], lambda got: got == [])
     print("  left on screen:", [(w.app, w.title) for w in run(desk.windows)])
     print("All good in Zen." if not wrong else f"Not right in Zen: {', '.join(wrong)}")
 finally:

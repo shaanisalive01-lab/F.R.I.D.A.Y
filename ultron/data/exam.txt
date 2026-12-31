@@ -181,6 +181,9 @@ forget_person name~neha | stop recognising Neha when she speaks
 doorbell action~learn | I never hear the bell with my headset on, pick up its sound and warn me
 vision_board action~add | for next year I dream of learning to surf, pin that up with my other 2027 wishes
 look_at_camera | I'm showing you a pill box in front of the laptop, what does it say
+close_windows which~all | I'm done for today, get all these programs off my display
+brightness change~down | my eyes hurt, this display is way too bright
+shut_down action~shut | we're finished, power this machine off
 own_browser action~hide | get that browser of yours out of sight
 look_into what~headphones/earbuds | do some digging on good headphones under 5000 rupees while I finish this essay
 list_jobs | how's that background thing coming along

@@ -27,7 +27,7 @@ from ultron.speaking import Mouth, clauses, effect, sentences  # noqa: F401
 from ultron.voiceid import LINES, SAME, Owner  # noqa: F401
 
 log = logging.getLogger(__name__)
-PLAYS = {"open_website", "open_app", "media", "run_routine", "open_file"}  # may make the computer talk
+PLAYS = {"open_website", "media", "search_site", "play_tabs", "play_course"}  # may make the computer talk
 CHOICES = ("voice", "language", "light")  # settings that need other models
 
 
@@ -90,14 +90,18 @@ class Voice:
                 self.ears.asked = False
             elif kind == "reply" and str(event.get("text", "")).rstrip().endswith("?"):
                 self.ears.asked = True
+            if kind in ("heard", "reply"):
+                self.ears.busy = kind == "heard"
         if kind == "tool" and event["name"] in PLAYS and self.ears:
-            self.ears.nameless = IN_A_ROW  # a video may start now: the next request needs the name, or your voice
+            self.ears.nameless, self.ears.noisy = IN_A_ROW, True  # a video may start now: the next request needs the name, or your voice
         if kind in ("partial", "reply", "alert") and self.ready:
             quiet = self.quiet and kind != "alert"
             if event.get("speech") and not quiet:
                 self.mouth.say(event["speech"])
             self.mouth.beat = time.monotonic()
             self.mouth.more = kind == "partial" and not quiet
+            if kind == "reply" and event.get("text") and self.ears and (quiet or not event.get("speech")) and not self.mouth.speaking:
+                self.ears.invite = True  # nothing is said out loud, but you can go on talking all the same
         if kind == "reply":
             self.quiet = False
 

@@ -424,11 +424,60 @@ def test_closing_tabs(monkeypatch, which, left, said):
     assert tabs.close_tabs(which) == said and [sorted(w) for w in d.wins] == [sorted(w) for w in left] and d.editor == "safe"
 
 
-def test_a_tab_that_will_not_close_ends_it(monkeypatch):
+def test_a_tab_that_will_not_close_is_left_and_the_rest_is_closed(monkeypatch):
     monkeypatch.setattr(tabs, "WAIT", 0)
     d = Closing(["a", "form", "b"], stubborn=("form",))
     monkeypatch.setattr(screen, "desktop", lambda: d)
-    assert "Closed 1 tab. One won't close" in tabs.close_tabs("all")
+    assert "Closed 2 tabs. 1 won't close" in tabs.close_tabs("all") and d.wins == [["form"]] and d.editor == "safe"
+
+
+class Zen(Closing):
+    """Zen stays open with a blank page when its last tab is gone, and gives no more tabs away."""
+
+    def windows(self): return [Window(n + 1, w[0] if w else "Zen Browser", "zen") for n, w in enumerate(self.wins)] + [Window(9, "notes", "code")]
+    def press(self, keys):
+        if self.now >= len(self.wins):
+            self.editor = "closed!"
+        elif self.wins[self.now]:
+            super().press(keys)
+
+
+def test_every_window_is_done_when_the_browser_stays_open_empty(monkeypatch):
+    """What went wrong on 31 December: 5 tabs closed in the window in front, 10 left in the others."""
+    monkeypatch.setattr(tabs, "WAIT", 0)
+    d = Zen(list("abcde"), list("fghij"), list("klmno"))
+    monkeypatch.setattr(screen, "desktop", lambda: d)
+    assert tabs.close_tabs("all") == "Closed 15 tabs." and d.wins == [[], [], []] and d.editor == "safe"
+
+
+def test_a_blank_tab_in_between_does_not_end_it(monkeypatch):
+    monkeypatch.setattr(tabs, "WAIT", 0)
+    d = Closing(["a", "New Tab", "b"], ["c"])
+    d.boxes = lambda win: [(Item(0, "textbox", "Address", (0, 0, 1, 1)), "" if d.wins[d.now][0] == "New Tab" else f"https://{d.wins[d.now][0]}.example")] if d.now < 2 and d.wins[d.now] else []
+    monkeypatch.setattr(screen, "desktop", lambda: d)
+    assert tabs.close_tabs("all") == "Closed 3 tabs." and d.wins == [[], []]
+
+
+def test_one_window_that_breaks_does_not_stop_the_others(monkeypatch):
+    monkeypatch.setattr(tabs, "WAIT", 0)
+    d = Closing(["a", "b"], ["x"], ["c", "d"])
+    real = d.focus
+
+    def focus(win):
+        if win.hwnd == 2:
+            raise OSError("COMError")
+        real(win)
+
+    d.focus = focus
+    monkeypatch.setattr(screen, "desktop", lambda: d)
+    assert tabs.close_tabs("all") == "Closed 4 tabs. One window stopped answering me." and d.wins == [[], ["x"], []]
+
+
+def test_a_number_of_tabs(monkeypatch):
+    monkeypatch.setattr(tabs, "WAIT", 0)
+    d = Closing(["a", "b", "c", "d"], ["x"])
+    monkeypatch.setattr(screen, "desktop", lambda: d)
+    assert tabs.close_tabs("all", count=3) == "Closed 3 tabs." and d.wins == [["d"], ["x"]]
 
 
 def test_all_tabs_are_closed_without_a_question(monkeypatch):

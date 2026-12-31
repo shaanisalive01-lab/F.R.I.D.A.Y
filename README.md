@@ -36,6 +36,10 @@ Say "Ultron", ask, and it answers. It takes after JARVIS and FRIDAY: it briefs y
   "remind me to…" gets time. It also hears from your tone whether a sentence is over (not in light mode).
 - **Family and friends.** "Learn Rahul's voice", and Rahul reads five sentences. From then on Ultron knows them by name, for up to 5 people. Guests can ask for the weather, look things up, set timers, and do music and lights.
   Your messages, calendar, files, memory and screen stay yours, and guests can't answer a question that is meant for you. "Who am I?", "whose voices do you know?", "forget Rahul's voice". Learn your own voice first.
+- **Put it right.** While Ultron thinks, works or talks, just say "no, I meant Chrome", "wait" or "stop". No name needed.
+- **Plain things.** "Close everything", "close all tabs in all windows", "close 3 tabs", "lock my laptop", "restart my laptop" (asks first), "brightness to 50", "take a screenshot", "press space", "open Zen and Spotify". All without AI.
+- **Full access to your screen.** Say "you always have access to my screen" and click once. With every question Ultron then also reads the window in front, and its text goes to your AI; it does longer tasks and asks less. Never banking, passwords or terminals. "Stop watching my screen" ends it.
+- **A real problem report.** "Make a problem report" puts what Ultron's own code noted on your clipboard, without anything you said.
 - **Without its name.** Say "you don't need your name", or tick it in the tray: volume, music, timers, dark mode and opening apps then work without "Ultron", in your voice only. Everything else still needs the name. Off by default.
 - **The doorbell.** "Learn my doorbell", then ring it once. From then on Ultron says when somebody is at the door, on your phone too: handy with headphones on. It has to hear the bell through your microphone, so it works while the microphone is on.
 - **Interrupt it** with "Ultron", "stop", or by just talking.
@@ -439,6 +443,7 @@ set `ULTRON_PILOT_MODEL` to use a stronger one just for this.
 | `ultron/habits.py` | What you usually do, and when |
 | `ultron/fitness.py` | Food and training |
 | `ultron/house.py` | The smart home |
+| `ultron/basics.py` | Closing windows, lock, sleep, restart, brightness, screenshot, the problem report |
 | `ultron/icons.py` | What a picture on a button means |
 | `ultron/look.py` | Questions about the screen, and the clipboard |
 | `ultron/routines.py` | Modes: one phrase, several steps |

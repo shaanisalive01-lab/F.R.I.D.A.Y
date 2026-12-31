@@ -90,3 +90,9 @@ doorbell: learn what my doorbell sounds like; I have headphones on, warn me abou
 vision_board: open my vision board; put running a marathon on my vision board; what do I want from 2027; I reached one of my goals for the year
 off_the_board: take that goal off my vision board; remove the car from my dreams for 2027
 look_at_camera: look at me through the webcam; what is this thing in my hand; can you read the label I'm showing you; does this shirt suit me
+close_windows: close every window; close all open programs; close the ones I minimized; close Spotify and Discord
+lock_or_sleep: lock my computer; put the laptop to sleep; I'm leaving, lock it
+shut_down: shut down my laptop; turn the computer off; restart the pc
+brightness: make the screen brighter; it's too dark here; dim the display; brightness 40
+screenshot: take a screenshot; save a picture of this window; capture my screen
+problem_report: make a bug report; you have a problem, write it down for the developer; debug report

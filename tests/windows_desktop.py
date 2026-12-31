@@ -176,7 +176,13 @@ def browser(desk) -> None:
         assert timed("closing the others", tabs.close_tabs, "other") == "Closed 4 tabs."
         undo.undo_last()
         time.sleep(3)
-        assert timed("closing all", tabs.close_tabs, "all") == "Closed 5 tabs."
+        # A second window with tabs, minimized: those were left open on 31 December.
+        subprocess.Popen([str(edge), f"--user-data-dir={HOME / 'edge'}", "--new-window", *(f"http://127.0.0.1:{server.server_port}/{n}.html" for n in (1, 2, 3))])
+        both = until(lambda: (got := [w for w in run(desk.windows) if w.app == "msedge" and "Lesson" in w.title]) and len(got) == 2 and got, 30)
+        time.sleep(3)
+        run(desk.place, both[0], "minimize")
+        assert run(desk.minimized, both[0]) and not run(desk.minimized, both[1])
+        assert timed("closing all, in two windows", tabs.close_tabs, "all") == "Closed 8 tabs."
         until(lambda: not any(w.app == "msedge" for w in run(desk.windows)))
         assert any(w.title == "Claude" for w in run(desk.windows)), "the window behind must stay"
     finally:

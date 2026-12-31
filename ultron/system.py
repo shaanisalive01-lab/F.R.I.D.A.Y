@@ -315,7 +315,13 @@ def _known(name: str) -> tuple[str, str]:
 
 
 def open_app(name: str) -> str:
-    real, where = _known(name)
+    try:
+        real, where = _known(name)
+    except CantDo:
+        parts = [p for p in re.split(r"\s*(?:,|&|\band\b)\s*", name) if p]
+        if len(parts) < 2:
+            raise
+        return " ".join(open_app(p) for p in parts[:4])  # "open zen and spotify"
     try:
         _start(where)
     except OSError:
