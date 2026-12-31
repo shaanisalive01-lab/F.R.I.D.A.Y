@@ -127,7 +127,7 @@ def whole_plan(desk) -> None:
     until(lambda: "ticked" in log()[len(before):])
     new = log()[len(before):]
     assert out.kind == "done" and len(asked) == 1, (out, asked)
-    assert "text milk and eggs" in new and "clicked Export" in new, new
+    assert "text milk and eggs\n" in new and "clicked Export" in new, new
     assert "contains:" in asked[0] and "quick brown fox" in asked[0], "it has to see what is in the box"
 
 

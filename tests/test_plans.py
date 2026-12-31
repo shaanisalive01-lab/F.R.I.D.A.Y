@@ -1,6 +1,7 @@
 """Whole plans on the screen: all steps from one answer of the AI, each checked again when it is its turn."""
 
 import json
+import sys
 
 import pytest
 
@@ -53,6 +54,12 @@ def steps(*some, complete=True, summary="It is done."):
     return do(call("do", steps=[dict(zip(keys, s)) for s in some], complete=complete, summary=summary))
 
 
+def select(did):
+    """Everything in the box is selected just before something is typed."""
+    want = [("press", "ctrl+a")] if sys.platform == "darwin" else [("press", "home"), ("press", "shift+end")]
+    return any(did[i:i + len(want)] == want and did[i + len(want)][0] == "type" for i in range(len(did) - len(want)))
+
+
 FINISH = do(call("finish", success=True, summary="It is really done."))
 MAIN = [item(1, "menu item", "File"), item(2, "textbox", "", high=300), item(3, "button", "Send"), item(4, "button", "Next")]
 MENU = [*MAIN, item(5, "menu item", "Save As...")]
@@ -83,7 +90,7 @@ def test_a_whole_task_with_one_question_to_the_ai(app, monkeypatch):
     sent = script(monkeypatch, steps(("type", "", "Dear diary"), ("click", "File"), ("click", "Save As..."), ("type", "Name", "diary"), ("click", "Save"), summary="Saved as diary."))
     job, out = run("write dear diary and save it as diary")
     assert (out.kind, out.text) == ("done", "Saved as diary.") and len(sent) == 1
-    assert d.texts["box", 2] == "diary" and d.now == "saved" and ("press", "ctrl+a") in d.did  # a name takes the place of the old one
+    assert d.texts["box", 2] == "diary" and d.now == "saved" and select(d.did)  # a name takes the place of the old one
 
 
 def test_it_stops_in_the_middle_for_your_yes(app, monkeypatch):
@@ -181,7 +188,7 @@ def test_a_suggested_name_is_replaced_as_a_whole(app, monkeypatch):
     d = app({"main": MAIN, "box": BOX}, {("main", "press", "ctrl+shift+s"): "box"})
     script(monkeypatch, steps(("keys", "", "ctrl+shift+s"), ("type", "", "copy.txt")), FINISH)
     run("save as copy.txt")
-    assert d.did[:3] == [("press", "ctrl+shift+s"), ("press", "ctrl+a"), ("type", "copy.txt")]
+    assert d.did[0] == ("press", "ctrl+shift+s") and select(d.did[1:]) and ("type", "copy.txt") in d.did[1:]
 
 
 def test_the_same_failure_is_not_tried_for_ever(app, monkeypatch):

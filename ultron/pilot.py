@@ -15,6 +15,7 @@ import difflib
 import json
 import logging
 import re
+import sys
 import time
 from collections.abc import Awaitable, Callable
 from dataclasses import dataclass, field
@@ -643,11 +644,11 @@ class Pilot:
                 await act(desk.click, step.target.middle)
                 await asyncio.sleep(min(PAUSE, 0.08))
                 if self.plans and step.target.rect[3] - step.target.rect[1] < ONE_LINE and not CHAT.search(step.target.name):
-                    await act(desk.press, "ctrl+a")  # a name or an address takes the place of what was there; a message you were writing stays
+                    await self._select_line(act, desk)  # a name or an address takes the place of what was there; a message you were writing stays
             elif self.plans and self.opened:
                 box = await self._on(desk.focused)
                 if box and box.kind in TEXT_KINDS and not box.password and box.rect[3] - box.rect[1] < ONE_LINE and not CHAT.search(box.name):
-                    await act(desk.press, "ctrl+a")  # "Save as" suggests a name, and often only its first part is selected
+                    await self._select_line(act, desk)  # "Save as" suggests a name, and often only its first part is selected
             job.typed = step.args["text"]
             await act(desk.type, step.args["text"])
         elif step.name == "press_keys":
@@ -696,6 +697,11 @@ class Pilot:
                 job.done.pop()
                 raise CantDo("nothing opened, so this app doesn't know those keys. Use its menu instead")
         return step.name != "type_text"
+
+    async def _select_line(self, act: Any, desk: Any) -> None:
+        """All of a one-line box. Not every text box of Windows knows Ctrl+A, and then the new words land in the middle of the old ones."""
+        for keys in ("ctrl+a",) if sys.platform == "darwin" else ("home", "shift+end"):
+            await act(desk.press, keys)
 
     async def _sign(self, desk: Any) -> tuple[Any, ...]:
         """In front, and where the cursor is: what changes when a box or a menu opens. Quick to ask."""
