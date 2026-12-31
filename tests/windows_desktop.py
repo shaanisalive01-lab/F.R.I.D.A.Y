@@ -111,11 +111,19 @@ def whole_plan(desk) -> None:
 
     async def quiet(_e): pass
 
+    task = pilot.Job("write milk and eggs, export it and tick remember")
+    refused = asyncio.run(pilot.Pilot(quiet, lambda: False).run(task))
+    assert refused.kind == "failed" and "don't touch" in refused.text and not asked, "this form runs in PowerShell, and that is a terminal"
+    waits = run(lambda: getattr(desk._automation(), "TransactionTimeout", None))
+    print("  a busy app gets", waits, "ms to answer")
+    assert waits == screen.PATIENT
     llm.chat, before = chat, log()
+    pilot.OFF_LIMITS.discard("powershell")  # now it stands for any other app
     try:
         out = timed("a plan of four steps", lambda: asyncio.run(pilot.Pilot(quiet, lambda: False).run(pilot.Job("write milk and eggs, export it and tick remember"))))
     finally:
         llm.chat = real
+        pilot.OFF_LIMITS.add("powershell")
     until(lambda: "ticked" in log()[len(before):])
     new = log()[len(before):]
     assert out.kind == "done" and len(asked) == 1, (out, asked)
