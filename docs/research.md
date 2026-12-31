@@ -108,6 +108,7 @@ One request in these 60 failed with a short error at the provider. With one key 
 - **Which free AI.** The same 45 questions of the exam: Nemotron 3.5 Lightning 69%, Nemotron 3 Ultra 78% and no slower, Nemotron 3.5 Super 33%. GLM 5.3 Flash, MiniMax M3.1 Flash, Kimi K3.1 Pro and Nemotron 3.5 Bolt gave no answer within 45 s. Ultra's free limit is small (about 6 quick questions, then up to 40 s of rest),
   but it counts for each model, so Lightning steps in.
 - **A hint from Ultron's own network.** When it is at least 30% sure it is right 53 of 59 times, more often than the AI. Told about it, Ultra gets 146 of 172 questions right (85%). Before, the exam gave 131 of 189 (69%) for the questions that need an AI.
+  How much of that is the hint isn't known: on the same 45 questions it didn't help the small Lightning at all (31 right without it, 30 with it), and Ultra got 78% there without it.
 
 **Not worth it now:** training or fine-tuning a language model on the laptop, and training wake words from nothing.
 
