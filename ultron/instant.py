@@ -177,6 +177,8 @@ def _battery(_m: re.Match[str]) -> str:
 
 
 RULES: list[tuple[str, Any]] = [
+    (rf"{_LEAD}(?:use|take|switch to|change to|give me|speak with|talk with) (?:the |your |a )?(?:fast(?:er)?|quick(?:er)?|simple(?:r)?|light(?:er)?) voice|(?:speak|talk|answer) (?:faster|quicker|sooner)|{_LEAD}make your voice (?:faster|quicker)", _voice("quick")),
+    (rf"{_LEAD}(?:use|take|switch to|change to|give me|speak with|talk with) (?:the |your |a )?(?:good|better|nice(?:r)?|natural|human|normal|old|slow(?:er)?) voice(?: (?:back|again))?", _voice("good")),
     (rf"{_LEAD}{_DOWN} (?:every ?thing|(?:all|every)(?: (?:the|my|of the|of my))?(?: open| single)? (?:windows?|apps?|programs?))(?: (?:on (?:my |the )?(?:screen|computer|laptop|pc)|that(?:'s| is| are) open))?", lambda m: ("close_windows", {"which": "all"})),
     (rf"{_LEAD}{_DOWN} (?:all )?(?:the |my )?(?:minimi[sz]ed|hidden) (?:windows?|apps?|ones?)", lambda m: ("close_windows", {"which": "minimized"})),
     (rf"{_LEAD}{_DOWN} (?:all )?(?:the |my )?other (?:windows|apps|programs)|{_LEAD}{_DOWN} every ?(?:thing|window|app) (?:except|but|other than|apart from) this(?: one| window| app)?", lambda m: ("close_windows", {"which": "others"})),

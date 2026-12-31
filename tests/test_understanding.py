@@ -135,7 +135,7 @@ def test_only_what_fits_is_shown_and_the_rest_on_request(monkeypatch):
 
     monkeypatch.setattr(llm, "chat", chat)
     monkeypatch.setattr(TOOLS["set_theme"], "fn", lambda look: "Dark mode is on.")
-    assert go(b.say("get us a table at the restaurant, in the dark")) == "It's dark now."
+    assert go(b.say("get us a table at the restaurant, in the dark")) == "Dark mode is on."  # what the action itself says, at once
     assert "set_theme" not in shown[0] and "more_abilities" in shown[0] and "set_theme" in shown[1] and "more_abilities" not in shown[1]
 
 

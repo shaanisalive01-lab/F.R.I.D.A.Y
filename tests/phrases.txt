@@ -529,3 +529,10 @@ learn_person | this is my friend asha get to know how she sounds
 - | i need space
 - | who has access to my screen
 - | restart is a funny word
+# the fast voice
+!voice action~quick | use the fast voice
+!voice action~quick | bro use a faster voice
+!voice action~good | use the good voice again
+!voice action~good | switch to the natural voice
+- | i have a nice voice
+- | the voice in that movie was fast

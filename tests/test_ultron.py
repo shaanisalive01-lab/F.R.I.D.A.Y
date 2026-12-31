@@ -556,7 +556,7 @@ def test_settings_need_the_token_and_are_kept():
         out = c.post("/settings", json={"listening": False, "voice": "george", "mic": 5, "junk": 1}, headers=good).json()
         assert out["listening"] is False and out["voice"] == "george"
     assert settings.load() == {"listening": False, "mic": "", "voice": "george", "screen": True, "free": False, "aloud": True, "calls": True,
-                               "nudges": True, "ideas": False, "city": "", "call_me": "", "language": "en", "folders": [], "learn": True, "whatsapp": True, "playing": True, "dictate": "right ctrl", "light": False, "look": "red", "sounds": True, "see": False, "alone": False}
+                               "nudges": True, "ideas": False, "city": "", "call_me": "", "language": "en", "folders": [], "learn": True, "whatsapp": True, "playing": True, "dictate": "right ctrl", "light": False, "look": "red", "sounds": True, "see": False, "quick": False, "quick_told": False, "alone": False}
 
 
 def test_mute_by_voice(monkeypatch):
@@ -1133,6 +1133,7 @@ def providers(monkeypatch):
     monkeypatch.setenv("ULTRON_PROVIDER", "nvidia")
     monkeypatch.setenv("ULTRON_ORDER", "nvidia,openai,gemini")
     monkeypatch.setattr(llm, "_resting", {})
+    monkeypatch.setattr(config, "BACKUPS", {})  # these are about one provider after another; the second model of one is in test_quicker.py
     answers, asked = {}, []
 
     async def reply(request):

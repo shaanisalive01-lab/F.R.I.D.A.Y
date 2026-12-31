@@ -79,7 +79,7 @@ WOMEN_BEFORE = {"bella", "zoe", "clara", "lily", "ruth", "ljspeech", "cori", "al
 def voices() -> dict[str, tuple[str, int, str]]:
     """The voices to choose from in this language: two or three. The good ones are too much work for light mode."""
     code = languages.code()
-    if light():
+    if light() or quick():
         return {n: v for n, v in VOICES.items() if v[0].startswith(code) and n not in HUMAN}
     if code == "en":
         return {n: VOICES[n] for n in HUMAN}
@@ -88,6 +88,11 @@ def voices() -> dict[str, tuple[str, int, str]]:
 
 def light() -> bool:
     return settings.load()["light"]
+
+
+def quick() -> bool:
+    """You chose the simpler voice, which a slow laptop makes some ten times as fast. The hearing stays the good one."""
+    return settings.load()["quick"] and languages.code() == "en"
 
 
 def is_woman(name: str) -> bool:

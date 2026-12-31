@@ -39,6 +39,27 @@ def scores(said: str) -> dict[str, float]:
     return out
 
 
+SURE = 0.3  # above this the network is right 9 times in 10, more often than the AI by itself: docs/research.md
+
+
+def likely(said: str) -> str:
+    """The one ability this request most probably needs, or nothing when that isn't clear."""
+    now = learning.guess(said)
+    best = max(now, key=lambda n: now[n], default="")
+    return best if best and now[best] >= SURE else ""
+
+
+def hint(said: str) -> str:
+    """What the AI is told about it."""
+    now = learning.guess(said)
+    best = sorted(now, key=lambda n: -now[n])[:3]
+    if not best or now[best[0]] < 0.12:
+        return ""
+    if now[best[0]] >= SURE:
+        return f"For the latest request the right tool is probably {best[0]}. Use it unless that is clearly wrong or you only have to answer.\n"
+    return f"If the latest request needs a tool, it is probably one of: {', '.join(n for n in best if now[n] >= 0.05)}.\n"
+
+
 def fitting(said: str, before: str = "", lately: tuple[str, ...] = ()) -> set[str] | None:
     """The abilities to show for a request, or None for all of them. `before` is what was asked just before, for "and in Mumbai?"."""
     now = scores(said)

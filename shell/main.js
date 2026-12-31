@@ -343,6 +343,7 @@ async function refreshMenu(changes) {
       ? [
           { label: 'Teach Ultron my voice…', click: change({ learn_voice: true }) },
           { label: 'Asleep (say "Ultron, wake up")', type: 'checkbox', checked: s.asleep, click: change({ asleep: !s.asleep }) },
+          ...(s.language === 'en' && !s.light ? [{ label: 'Fast voice (simpler, answers sooner)', type: 'checkbox', checked: s.quick, click: change({ quick: !s.quick }) }] : []),
           { label: 'Plain commands without its name (your voice only)', type: 'checkbox', checked: s.alone, click: change({ alone: !s.alone }) },
           { label: 'Listen for "Ultron"', type: 'checkbox', checked: s.listening, click: change({ listening: !s.listening }) },
           {

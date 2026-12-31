@@ -64,6 +64,8 @@ what the window in front shows: its controls, numbered. Call tools for the next 
 do on this exact screen. After anything that changes the screen, stop: you then get the new screen.
 
 - Use the numbers shown now. They change every turn.
+- Do several steps in one turn when you can: type_text into each box, then click the button. type_text with an id clicks the box itself.
+- "In the text boxes" shows what they hold. When your text is there, it worked: go on with the next part.
 - Prefer typing over clicking keys one by one. Click a text box before typing, or give its id.
 - If the right app isn't in front, use open_or_switch.
 - Do only the task. Don't repeat a step that worked. If a step changed nothing, try another way.
@@ -112,6 +114,7 @@ class Job:
     booking: dict[str, Any] | None = None  # a table booking: what to do afterwards
     only: bool = False  # the one step was the whole task
     quiet: bool = False  # "don't ask me": harmless steps don't, as with full control
+    same: int = 0  # how often in a row the same step changed nothing
     fine: set[str] = field(default_factory=set)  # keys you said yes to once: not asked again for this task
 
 
@@ -304,17 +307,22 @@ class Pilot:
                 mouse = screen.under(items, await self._on(desk.pointer))
                 if out := await self._just_click(desk, watch, job, win, items):
                     return out
+            more = await self._more(desk)
+            boxes = "" if more else await self._filled(desk, win, items)
             view = "\n".join(_line(i) for i in items) or "(nothing readable: this app may not describe its controls)"
-            if before == view and job.done:
+            if before == (view, boxes, more) and job.done:
                 self.mouse = True  # an app that ignores the direct way
-                job.done[-1] += " (nothing changed on the screen)"
-            before = view
+                job.done[-1] += _unchanged(job.done[-1], boxes)
+                job.same = job.same + 1 if len(job.done) > 1 and _bare(job.done[-1]) == _bare(job.done[-2]) else 0
+                if job.same >= (15 if job.done[-1].startswith("Scroll") else 3):  # it would go on like this until the free questions are used up
+                    return Outcome("failed", f'I got stuck: "{_bare(job.done[-1])}" changes nothing here.')
+            before = (view, boxes, more)
             others = ", ".join(w.title[:40] for w in (await self._on(desk.windows))[:8])
             asked = (f"Task: {job.task}\n\nDone so far:\n" + ("\n".join(job.done[-12:]) or "(nothing yet)")
                      + f"\n\nWindow in front: {win.title} ({win.app})\nOpen windows: {others}"
-                     + (f'\nThe user\'s mouse is on: #{mouse.id} "{mouse.name}"' if mouse and job.looks == 1 else "") + f"\nControls:\n{view}" + await self._more(desk))
+                     + (f'\nThe user\'s mouse is on: #{mouse.id} "{mouse.name}"' if mouse and job.looks == 1 and (POINTS.search(job.task) or sum(i.name == mouse.name for i in items) > 1) else "") + f"\nControls:\n{view}" + boxes + more)
             messages = [{"role": "system", "content": self.prompt}, {"role": "user", "content": redact(asked)}]
-            thinking = asyncio.create_task(llm.chat(messages, self.tools, _ignore, pilot=True))
+            thinking = asyncio.create_task(self._think(messages))
             while not thinking.done():
                 await asyncio.wait({thinking}, timeout=0.1)
                 if self.cut() or watch.why:
@@ -364,6 +372,34 @@ class Pilot:
                 text = (msg.get("content") or "").strip()
                 return Outcome("failed", text[:300] or "I couldn't work out the next step, so I stopped.")
         return Outcome("failed", "That's taking many steps, so I paused. Say \"keep going\" if you want me to continue.")
+
+    async def _think(self, messages: list[dict[str, Any]]) -> dict[str, Any]:
+        """Halfway through a task, a used-up free limit is waited for instead of leaving it half done."""
+        for wait in (*BUSY, None):
+            try:
+                return await llm.chat(messages, self.tools, _ignore, pilot=True)
+            except llm.NoModel as exc:
+                if wait is None or str(exc) != "error 429":
+                    raise
+                await asyncio.sleep(wait)
+        raise llm.NoModel  # never reached
+
+    async def _filled(self, desk: Any, win: Window, items: list[Item]) -> str:
+        """What is written in the text boxes. Without it the AI can't see that its typing arrived, and types it again and again."""
+        if not hasattr(desk, "boxes") or not any(i.kind in TEXT_KINDS for i in items):
+            return ""
+        try:
+            got = await self._on(desk.boxes, win)
+        except Exception:
+            log.info("The text boxes couldn't be read", exc_info=True)
+            return "\nWhat is in the text boxes can't be read here."
+        said = []
+        for box, text in got[:15]:
+            shown = next((i for i in items if i.kind in TEXT_KINDS and not i.password and i.rect == box.rect), None)
+            if shown:
+                text = re.sub(r"\s+", " ", text).strip()
+                said.append(f'#{shown.id} contains: "{text[:150]}{"…" if len(text) > 150 else ""}"' if text else f"#{shown.id} is empty")
+        return "\nIn the text boxes:\n" + "\n".join(said) if said else ""
 
     async def _look(self, desk: Any) -> tuple[Window, list[Item]]:
         win = await self._on(desk.find, self.window)
@@ -460,6 +496,22 @@ class Pilot:
                     raise CantDo(f'"{old.name}" isn\'t on the screen any more, so I didn\'t do it.')
                 setattr(step, attr, min(same, key=lambda i: abs(i.rect[0] - old.rect[0]) + abs(i.rect[1] - old.rect[1])))
         await self._do(desk, watch, job, step)
+
+
+POINTS = re.compile(r"\b(?:this|that|these|those|here|it)\b", re.I)  # then the place of the mouse means something, and so it does when two things have the same name
+BUSY = (6, 12, 20)  # seconds
+
+
+def _bare(done: str) -> str:
+    return re.sub(r" \([^()]*\)$", "", done)
+
+
+def _unchanged(done: str, boxes: str) -> str:
+    if done.startswith("Type "):
+        return " (nothing changed: the text may not have arrived)" if "contains:" in boxes or "is empty" in boxes else " (typed. What is in the box can't be read here, so take it as done)"
+    if re.match(r'Click "(?:textbox|dropdown)"', done):
+        return " (the cursor is in it now)"
+    return " (done. Nothing visible changed, which is normal for many buttons. Once more only if it surely had to show something)"
 
 
 async def _ignore(_text: str) -> None:

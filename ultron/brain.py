@@ -54,12 +54,12 @@ _VERBS = (r"remind|set|send|text|message|email|mail|whatsapp|open|launch|play|pa
 ACTION = re.compile(rf"\W*(?:(?:hey |ok(?:ay)? )?ultron\W+)?(?:please |can you |could you |would you |i want you to |go ahead and )*"
                     rf"(?:{_VERBS})\b", re.I)
 CLAIM = re.compile(
-    r"^\W*(?:(?:okay|ok|sure|alright|great|got it)\W+)*(?:(?:all )?(?:done|set|sorted)\b|sent\b|"
+    r"^\W*(?:(?:okay|ok|sure|alright|great|got it)\W+)*(?:(?:all )?(?:done|set|sorted)\b|sent\b|(?:the )?(?:volume|brightness) (?:is )?(?:now )?(?:at|down|up)\b|"
     r"(?:opening|sending|setting|starting|playing|adding|saving|booking|calling|messaging|texting|emailing|turning|"
     r"cancelling|canceling|deleting|creating|scheduling)\b)"
     r"|\bI(?:'ve| have|'ll| will| just|'m)?(?: now| just| already)* (?:set|sent|send|open(?:ed)?|add(?:ed)?|saved?|scheduled?|"
     r"book(?:ed)?|messaged?|email(?:ed)?|text(?:ed)?|call(?:ed)?|start(?:ed)?|play(?:ed)?|turn(?:ed)?|created?|deleted?|"
-    r"cancell?(?:ed)?|remind|remember(?:ed)?|noted?|let (?:him|her|them|\w+) know)\b"
+    r"cancell?(?:ed)?|remind|remember(?:ed)?|noted?|stop(?:ped)?|paused?|switch(?:ed)?|chang(?:ed?)|lower(?:ed)?|clos(?:ed?)|mov(?:ed?)|hid(?:e|den)?|let (?:him|her|them|\w+) know)\b"
     r"|\b(?:has|have|is|are) (?:been |now )?(?:set|sent|opened|added|saved|scheduled|booked|cancell?ed|deleted|created)\b",
     re.I | re.M)
 
@@ -483,6 +483,7 @@ class Brain:
 
     async def _call(self, name: str, args: Any, tainted: bool) -> tuple[str, bool]:
         """Run a tool or hold it for a yes. Returns (result, held)."""
+        name = name if name in TOOLS else next((n for n in TOOLS if n.lower() == str(name).lower()), name)  # "doorBell"
         tool, self._worked = TOOLS.get(name), False
         if not tool:
             return f"There is no tool called {name}.", False
@@ -655,7 +656,9 @@ class Brain:
                       "their messages, plans, files and what they said are private. Don't guess about them.")
         elif name := settings.load()["call_me"]:
             facts += f"\nCall them {name} now and then, not in every answer."
-        system = instructions(facts, speak, await self._now())
+        likely = "" if self.guest else await asyncio.to_thread(abilities.likely, text)
+        likely = likely if likely in TOOLS and TOOLS[likely].effect and likely not in self.blocked else ""
+        system = instructions(facts, speak, await self._now() + ("" if self.guest else await asyncio.to_thread(abilities.hint, text)))
         if not pilot.screen.AVAILABLE:
             system += "\nOn this computer you can't see or use the screen, so ignore what is said about that above and say so when asked."
         messages = [{"role": "system", "content": redact(system)}, *self.history, {"role": "user", "content": redact(text)}]
@@ -676,17 +679,19 @@ class Brain:
             if self._worked:
                 messages += _as_called("look_at_screen", {}, _label("look_at_screen", result[:SEEN]))
                 tainted, last_tool = True, "look_at_screen"
+        told = ""  # what an action said about itself, already spoken
         acted = False  # an action really happened, or is waiting for a yes
         ran: list[tuple[str, str, dict[str, Any], str]] = []  # what this request already did, and which model asked for it
 
         def unproven(said: str) -> bool:
-            return asked_to_act and not acted and claims_done(said)
+            # With an action this likely, a plain statement ("Volume at 20.") would be a claim too. A question back is fine.
+            return not acted and ((asked_to_act or bool(likely)) and claims_done(said) or bool(likely) and not nudged and "?" not in said)
 
         for _ in range(ROUNDS):
             if self._cut:
                 break
             try:
-                msg = await self._think(messages, unproven)
+                msg = await self._think(messages, (lambda _said: True) if told else unproven)
             except llm.NoModel as exc:
                 return llm.sorry(str(exc))
             content = (msg.get("content") or "").strip()
@@ -696,19 +701,22 @@ class Brain:
                 break
             if not calls:
                 if unproven(reply) or not reply:
-                    if nudged:  # it still says so without doing it: tell the truth instead
+                    if nudged and (not reply or claims_done(reply)):  # it still says so without doing it: tell the truth instead
                         reply = problem or "I couldn't actually do that, sorry. Try asking another way?"
                         break
+                    if nudged:
+                        break  # it had a second look, and it is an answer after all
                     nudged, reply, self._wide = True, "", True
                     messages += [
                         {"role": "assistant", "content": content or "(nothing)"},
                         {"role": "user", "content": "(automatic check) No tool did that, so it has not happened. "
-                         "Do it now with a tool, or say plainly that you can't."},
+                         "Do it now with a tool, or say plainly that you can't." + (f" {likely} probably fits. If nothing had to be done, just give your answer again." if likely else "")},
                     ]
                     continue
                 break
             messages.append({"role": "assistant", "content": content, "tool_calls": calls})
             only_offers = True
+            first = not ran and len(calls) == 1 and not messages[-2].get("tool_calls")
             for call in calls:
                 name = call["function"]["name"]
                 try:
@@ -739,10 +747,17 @@ class Brain:
                         problem = "" if waiting or self._worked else result
                     if name in TOOLS and TOOLS[name].untrusted:
                         tainted = True
+                    if first and not told and self._worked and not waiting and not tainted and name in TOOLS and TOOLS[name].effect and lang.english == "English" and _says_it_all(text, result):
+                        # Its own words are said at once, instead of after another round of the AI. That round goes on, but only for a next step to offer.
+                        told = result
+                        self._said = told
+                        await self.emit({"type": "partial", "text": told, "speech": "" if self._silent else told})
                     result = _label(name, result)
                 messages.append({"role": "tool", "tool_call_id": call.get("id", name), "content": redact(result)})
             if held or (only_offers and reply and not unproven(reply)):
                 break  # the card, or the answer we already have, is the reply
+        if told and not held:
+            reply = told if len(ran) == 1 else f"{told} {reply}".strip()
         if held and self.card:
             self._said = ""
             reply = self._question()
@@ -782,6 +797,11 @@ class Brain:
             settings.save({"alone": action == "alone"})
             return ("Okay. Volume, music, timers, opening apps and dark mode now work without my name, in your voice only. For everything else, say Ultron."
                     if action == "alone" else "Okay. I'll wait for my name again.")
+        if action in ("quick", "good"):
+            if languages.code() != "en":
+                return "I only have two kinds of voice in English."
+            await self.emit({"type": "voice", "action": action})
+            return "One moment, I'm changing my voice." if settings.load()["quick"] != (action == "quick") else "I'm using that one already."
         if action in ("write", "speak"):
             settings.save({"aloud": action == "speak"})
             self._silent = action == "write"
@@ -817,6 +837,11 @@ class Brain:
 def timers() -> dict[str, Any]:
     rows = store.query("SELECT id, text, due FROM reminders WHERE done=0 AND kind='timer' ORDER BY due")
     return {"type": "timers", "timers": rows}
+
+
+def _says_it_all(asked: str, result: str) -> bool:
+    """One thing was asked, and what the action says about itself is a whole answer to it."""
+    return len(result) <= 160 and result.endswith((".", "!")) and result != "Done." and not re.search(r"\b(?:and|then|also|after that|plus)\b|[?]", asked, re.I)
 
 
 def _same(tool: str, args: Any, tool2: str, args2: Any) -> bool:

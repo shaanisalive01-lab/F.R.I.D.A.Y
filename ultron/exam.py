@@ -104,7 +104,7 @@ async def ask(q: Question, model: Any) -> tuple[list[tuple[str, dict[str, Any]]]
     from ultron import abilities, brain, llm, tools
 
     fit = abilities.fitting(q.said, q.earlier[0] if q.earlier else "")
-    messages = [{"role": "system", "content": brain.instructions(FACTS, "", NOW)}]
+    messages = [{"role": "system", "content": brain.instructions(FACTS, "", NOW + abilities.hint(q.said))}]
     if q.earlier:
         messages += [{"role": "user", "content": q.earlier[0]}, {"role": "assistant", "content": q.earlier[1]}]
     messages.append({"role": "user", "content": q.said})
@@ -121,7 +121,8 @@ async def ask(q: Question, model: Any) -> tuple[list[tuple[str, dict[str, Any]]]
                 args = json.loads(c["function"].get("arguments") or "{}")
             except ValueError:
                 args = {}
-            calls.append((c["function"]["name"], args if isinstance(args, dict) else {}))
+            name = next((n for n in tools.TOOLS if n.lower() == c["function"]["name"].lower()), c["function"]["name"])
+            calls.append((name, tools.TOOLS[name].tidy(args) if name in tools.TOOLS and isinstance(args, dict) else args if isinstance(args, dict) else {}))
         if not (fit and any(n == "more_abilities" for n, _ in calls)):
             break
         fit = None  # it asked for the rest
@@ -136,6 +137,7 @@ async def take(providers: list[str] | None = None, tell: Callable[[], None] = la
     _stop = False
     every = some if some is not None else questions() + lessons.questions()
     models = [m for m in config.models() if (not m.local if any(not x.local for x in config.models()) else True)]
+    models = [m for i, m in enumerate(models) if m.base_url not in {x.base_url for x in models[:i]}]  # one for each provider, not its backup too
     if providers:
         urls = {config.address(p) for p in providers if p in config.PROVIDERS}
         models = [m for m in models if m.base_url in urls]

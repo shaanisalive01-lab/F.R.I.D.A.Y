@@ -99,6 +99,16 @@ Knowing *your* bell works better and needs no model: you ring it once, and Ultro
 
 One request in these 60 failed with a short error at the provider. With one key nobody took over, so Ultron now asks the only provider once more.
 
+**Why Ultron was slow, and got simple things wrong. Fixed.** Measured on 31 December 2026 with a real free NVIDIA key:
+
+- **Using the screen went round in circles.** The AI was never told what is written in a text box. So it typed, saw an empty box, and typed again: 35 looks and 60 seconds for "write milk and eggs, then press Export", until the free limit was used up. Now it sees the contents (never of a password box),
+  is told when a button simply shows nothing, and the same step can't be repeated for ever. Five small tasks on a real window: 2 right and 42 s each before, 5 right and 10 to 13 s each after, both with `qwen4-35b-a3b`.
+- **Making the voice takes longer than the AI.** The good voice needs 0.9 s for "Timer set for 10 minutes." on two cores and 2.1 s on one; the AI's first words take 0.8 s. So short sentences are kept once made, the most common ones are made beforehand, what an action says about itself is spoken
+  without asking the AI for a nicer sentence first, and there is a fast voice to choose: 0.09 s for the same sentence. The int8 version of the good voice was left out: it is 2 to 3 times *slower* on these processors. More threads than cores nearly double the time.
+- **Which free AI.** The same 45 questions of the exam: Nemotron 3.5 Lightning 69%, Nemotron 3 Ultra 78% and no slower, Nemotron 3.5 Super 33%. GLM 5.3 Flash, MiniMax M3.1 Flash, Kimi K3.1 Pro and Nemotron 3.5 Bolt gave no answer within 45 s. Ultra's free limit is small (about 6 quick questions, then up to 40 s of rest),
+  but it counts for each model, so Lightning steps in.
+- **A hint from Ultron's own network.** When it is at least 30% sure it is right 53 of 59 times, more often than the AI. Told about it, Ultra gets 146 of 172 questions right (85%). Before, the exam gave 131 of 189 (69%) for the questions that need an AI.
+
 **Not worth it now:** training or fine-tuning a language model on the laptop, and training wake words from nothing.
 
 ## 2. Features others have

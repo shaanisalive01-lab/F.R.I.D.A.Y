@@ -15,7 +15,7 @@ PORT = int(os.environ.get("ULTRON_PORT", "8765"))
 
 # name: (OpenAI-compatible base URL, environment variable with the key, default model)
 PROVIDERS = {
-    "nvidia": ("https://integrate.api.nvidia.com/v1", "NVIDIA_API_KEY", "nvidia/nemotron-3.5-lightning-30b-a3b"),
+    "nvidia": ("https://integrate.api.nvidia.com/v1", "NVIDIA_API_KEY", "nvidia/nemotron-3-ultra-550b-a55b"),
     "openrouter": ("https://openrouter.ai/api/v1", "OPENROUTER_API_KEY", "nvidia/nemotron-3.5-lightning:free"),
     "gemini": ("https://generativelanguage.googleapis.com/v1beta/openai", "GEMINI_API_KEY", "gemini-3.8-flash"),
     "groq": ("https://api.groq.com/openai/v1", "GROQ_API_KEY", "openai/gpt-oss-20b"),
@@ -28,7 +28,9 @@ PROVIDERS = {
 }
 NO_KEY = "no-key-needed"  # for your own address
 
-PILOT_MODELS = {"nvidia": "qwen/qwen4-35b-a3b"}
+PILOT_MODELS = {"nvidia": "qwen/qwen4-35b-a3b"}  # better at using apps than the usual one: 5 of 5 small tasks against 3
+# A second model with the same key, for when the usual one has trouble or is slow to begin.
+BACKUPS = {"nvidia": "nvidia/nemotron-3.5-lightning-30b-a3b"}
 SEES = {"gemini", "openai", "claude"}  # their usual model can look at pictures
 
 
@@ -153,6 +155,8 @@ def models(pilot: bool = False) -> list[Model]:
         if pilot and strong:
             out.append(Model(url, strong, key))
         out.append(Model(url, mine.get("ULTRON_MODEL") or usual, key))
+        if name in BACKUPS and out[-1].name == PROVIDERS[name][2]:
+            out.append(Model(url, BACKUPS[name], key))
     local = os.environ.get("OLLAMA_HOST", "http://127.0.0.1:11434").rstrip("/")
     out.append(Model(f"{local}/v1", os.environ.get("ULTRON_LOCAL_MODEL", "qwen3.5:2b")))
     return out

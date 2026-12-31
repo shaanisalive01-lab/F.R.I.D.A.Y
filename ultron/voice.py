@@ -20,7 +20,7 @@ from typing import Any
 
 import numpy as np
 
-from ultron import config, dictate, llm, languages, models, settings
+from ultron import config, dictate, llm, languages, models, settings, stopwatch
 from ultron.listening import (  # noqa: F401
     AHEAD, BLOCK, FILLER, IN_A_ROW, RATE, SEC, Ears, Engine, Gain, Microphone, _mics, after_name, own_names, pick_mic, split_wake)
 from ultron.speaking import Mouth, clauses, effect, sentences  # noqa: F401
@@ -28,7 +28,7 @@ from ultron.voiceid import LINES, SAME, Owner  # noqa: F401
 
 log = logging.getLogger(__name__)
 PLAYS = {"open_website", "media", "search_site", "play_tabs", "play_course"}  # may make the computer talk
-CHOICES = ("voice", "language", "light")  # settings that need other models
+CHOICES = ("voice", "language", "light", "quick")  # settings that need other models
 
 
 class Voice:
@@ -76,6 +76,8 @@ class Voice:
             self.quiet = False
         elif kind == "voice" and event["action"] in ("mute", "unmute"):
             self.apply({"listening": event["action"] == "unmute"})
+        elif kind == "voice" and event["action"] in ("quick", "good"):
+            self.apply({"quick": event["action"] == "quick"})
         elif kind == "voice" and event["action"] == "listen":
             self.sleep(False)  # you pressed the key
             self._listen_now()
@@ -104,6 +106,16 @@ class Voice:
                 self.ears.invite = True  # nothing is said out loud, but you can go on talking all the same
         if kind == "reply":
             self.quiet = False
+            if stopwatch.slow_voice() and languages.code() == "en" and not (now := settings.load())["quick"] and not now["quick_told"] and not now["light"]:
+                settings.save({"quick_told": True})  # said once, not every day
+                self.loop.call_later(12, self._tell_slow)
+
+    def _tell_slow(self) -> None:
+        if not self.mouth.speaking and self.brain.idle:
+            text = f"Making my voice takes about {stopwatch.slow_voice():.0f} seconds on this computer. If you say: use the fast voice, I answer sooner, with a simpler voice."
+            self._emit(type="alert", title="I could be quicker", text=text, speech=text)
+        else:
+            settings.save({"quick_told": False})  # another time
 
     def sleep(self, on: bool) -> None:
         if on != self.asleep:
@@ -174,7 +186,7 @@ class Voice:
             self._emit(type="voice_status", text=f"Getting my voice {pct}%", problem=False)
 
     def _run(self) -> None:
-        chosen = lambda: (models.voice_name(), languages.code(), models.light())  # noqa: E731
+        chosen = lambda: (models.voice_name(), languages.code(), models.light(), models.quick())  # noqa: E731
         try:
             loaded, waiting = None, models.use_stand_in()
             while loaded != chosen():  # another voice or language may be picked while this one downloads
@@ -190,12 +202,13 @@ class Voice:
         threading.Thread(target=self.mouth.run, daemon=True, name="mouth").start()
         self.engine = engine
         self.ready = True
+        threading.Thread(target=self.mouth.warm, daemon=True, name="voice-warm").start()
         if waiting:
             models.end_stand_in()
             now = settings.load()
             threading.Thread(target=self._new_voice, args=({k: now[k] for k in CHOICES},), daemon=True).start()
         elif loaded != chosen():
-            threading.Thread(target=self._new_voice, args=({"voice": "", "language": "en", "light": False},), daemon=True).start()
+            threading.Thread(target=self._new_voice, args=({"voice": "", "language": "en", "light": False, "quick": False},), daemon=True).start()
         while self.alive:
             self.changed.clear()
             if not self.listening:  # muted: the microphone is really closed, not just ignored

@@ -46,6 +46,10 @@ def opening(sentence: str) -> list[str]:
     return parts
 
 
+KEEP, KEEP_SHORT = 120, 60  # sentences, and their length: at most some 30 MB
+OFTEN = ("Done.", "Okay.", "Got it.", "Closed.", "Side by side.", "On it.", "Anything else?", "Okay. Volume up.", "Sorry about that.", "What did you mean?")
+
+
 class Mouth:
     """Speaks sentence by sentence; stop() silences it within a tenth of a second."""
 
@@ -69,6 +73,7 @@ class Mouth:
         self._lock = threading.Lock()
         self._making = threading.Lock()
         self.beat = 0.0  # when it last got anywhere
+        self._made_before: collections.OrderedDict[tuple, tuple[np.ndarray, int]] = collections.OrderedDict()
 
     @property
     def speaking(self) -> bool:
@@ -132,6 +137,32 @@ class Mouth:
         self.emit(type="state", state="idle")
 
     def sound(self, text: str, plain: bool = False) -> tuple[np.ndarray, int]:
+        """The sentence as sound. Short ones are kept while Ultron runs: making them is what takes longest on a slow laptop."""
+        key = (text, plain, id(self.for_calls if plain and self.for_calls else self.tts), self.person, self.human, languages.code(), os.environ.get("ULTRON_SPEED"))
+        with self._lock:
+            if key in self._made_before:
+                self._made_before.move_to_end(key)
+                return self._made_before[key]
+        out = self._sound(text, plain)
+        if len(text) <= KEEP_SHORT:
+            with self._lock:
+                self._made_before[key] = out
+                while len(self._made_before) > KEEP:
+                    self._made_before.popitem(last=False)
+        return out
+
+    def warm(self) -> None:
+        """Make what it says most often while nobody is waiting."""
+        for text in OFTEN if languages.code() == "en" else ():
+            while self.speaking:
+                time.sleep(1)
+            try:
+                self.sound(text)
+            except Exception:
+                log.info("Couldn't prepare a sentence", exc_info=True)
+                return
+
+    def _sound(self, text: str, plain: bool = False) -> tuple[np.ndarray, int]:
         speed = float(os.environ.get("ULTRON_SPEED", "1.0"))
         if plain or languages.code() == "en":
             text = spoken.aloud(text)

@@ -48,6 +48,7 @@ class Tool:
     app: str = ""  # the connected app it belongs to
     when: str = ""  # rarely needed: only shown to the model when the request matches this
     required: list[str] = field(init=False)
+    same: dict[str, dict[str, set[str]]] = field(default_factory=dict)  # other words an AI uses for a choice
 
     def __post_init__(self) -> None:
         if self.raw:
@@ -66,10 +67,25 @@ class Tool:
             },
         }
 
+    def tidy(self, args: Any) -> Any:
+        """Other words for the same choice: "split screen" for "side by side"."""
+        if not isinstance(args, dict):
+            return args
+        out = dict(args)
+        strange = [k for k in out if k not in self.params]
+        if not self.raw and len(self.required) == 1 and self.required[0] not in out and len(out) == 1 and strange:
+            out = {self.required[0]: out[strange[0]]}  # {"name": "chrome"} for the only thing it needs, which is called app
+        for k, others in self.same.items():
+            if isinstance(v := out.get(k), str):
+                plain = re.sub(r"[\s_-]+", " ", v.strip().lower())
+                out[k] = next((right for right, words in others.items() if plain in words), v)
+        return out
+
     def check(self, args: Any) -> dict[str, Any]:
         """Known arguments only, all required ones present, each of a sane type."""
         if not isinstance(args, dict):
             raise ToolError(f"{self.name} got arguments it can't read.")
+        args = self.tidy(args)
         if self.raw:
             known = self.raw.get("properties") or {}
             args = {k: v for k, v in args.items() if v is not None and (k in known or self.raw.get("additionalProperties"))}
@@ -336,7 +352,9 @@ def open_app(name: str) -> str:
     return system.open_app(name)
 
 
-@tool("Control sound: play_pause, next, previous, mute, volume_up or volume_down.", {"action": "string"}, effect=True)
+@tool("Control sound: play_pause, next, previous, mute, volume_up or volume_down.", {"action": "string"}, effect=True,
+      same={"action": {"play_pause": {"play", "pause", "resume", "stop", "play pause", "toggle", "playpause", "unpause"}, "next": {"skip", "next track", "next song"}, "previous": {"back", "previous track", "previous song", "last"},
+                       "mute": {"unmute", "silence", "mute toggle"}, "volume_up": {"volume up", "louder", "up"}, "volume_down": {"volume down", "quieter", "down"}}})
 def media(action: str) -> str:
     return system.media(action)
 
@@ -372,6 +390,8 @@ def set_theme(look: str) -> str:
     "left third, middle third, right third, maximize, minimize, restore, front, other screen, or side by side, also for 'split screen' (app goes left, other_app right; they are opened if needed). "
     "app is empty for the window in front, or 'everything' to minimize all.",
     {"place": "string", "app": "string?", "other_app": "string?"}, effect=True,
+    same={"place": {"side by side": {"split screen", "split", "splitscreen", "side by side", "half", "half each", "both halves"}, "minimize": {"hide", "minimise", "minimized", "down", "hidden"},
+                    "maximize": {"maximise", "full screen", "fullscreen", "bigger", "maximized"}, "left": {"left half", "left side"}, "right": {"right half", "right side", "other side"}, "front": {"bring up", "bring to front", "focus", "switch"}}},
 )
 def arrange_window(place: str, app: str = "", other_app: str = "") -> str:
     if place.strip().lower() == "side by side":

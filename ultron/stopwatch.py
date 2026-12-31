@@ -35,6 +35,12 @@ def mark(step: str) -> None:
         _now.clear()
 
 
+def slow_voice() -> float:
+    """How long making the first sentence usually takes, when that is long. 0 while it is fine or not known yet."""
+    took = [w["sound"] for w in list(waits)[-12:]]
+    return statistics.median(took) if len(took) >= 6 and statistics.median(took) >= 1.5 else 0.0
+
+
 def usual() -> list[str]:
     if not waits:
         return ["Nothing measured since Ultron started."]
