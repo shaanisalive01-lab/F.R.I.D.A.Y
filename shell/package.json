@@ -3,6 +3,7 @@
   "version": "1.7.1",
   "private": true,
   "description": "A personal voice assistant in a dynamic island",
+  "license": "MIT",
   "main": "main.js",
   "scripts": {
     "start": "electron .",

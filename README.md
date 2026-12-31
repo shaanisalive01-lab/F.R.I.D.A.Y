@@ -566,3 +566,7 @@ ResNet34 speaker model from [WeSpeaker](https://github.com/wenet-e2e/wespeaker),
 Meaning is worked out by [all-MiniLM-L6-v2](https://www.sbert.net) (Apache 2.0). Voice ID was tuned on [LibriSpeech](https://www.openslr.org/12) (CC BY 4.0).
 Hindi uses OpenAI's Whisper large-v3-turbo (MIT). Its two voices, `pratham` and `priyamvada`, are CC BY-NC-SA 4.0:
 fine for personal use, not for anything commercial.
+
+## Licence
+
+Ultron's own code is under the [MIT licence](LICENSE): use it, change it and share it, as long as that notice stays with it. The speech models and libraries it uses keep their own licences.
