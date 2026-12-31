@@ -174,13 +174,13 @@ and open it. Windows may say "Windows protected your PC", because the app isn't 
 choose **More info → Run anyway**. Ultron then asks for an AI key; NVIDIA, OpenRouter and Gemini have free ones.
 The first time it also downloads its speech models (about 900 MB); the island shows how far it is.
 
-Ultron then has an icon on your desktop and opens when Windows starts. Untick **Start with Windows** in the tray to stop that.
+The installer first shows what leaves your computer, and asks whether Ultron may start with Windows; **Start with Windows** in the tray changes that later. Ultron then has an icon on your desktop.
 
 Updates download by themselves. **Restart to update** in the tray installs one: a small window shows it working, and Ultron opens again when it is done.
 The **Version** line in the tray shows which one you have and how the update is going; click it to look again.
 Other settings go in the settings file, which **Open the settings file** in the tray opens.
 
-To remove it: untick **Start with Windows** in the tray, quit Ultron, then **Settings → Apps → Installed apps → Ultron → Uninstall**. What it remembers stays in the folder `.ultron` in your user folder until you delete that too.
+To remove it: quit Ultron, then **Settings → Apps → Installed apps → Ultron → Uninstall**. What it remembers stays in the folder `.ultron` in your user folder until you delete that too.
 
 ## Install (Mac)
 

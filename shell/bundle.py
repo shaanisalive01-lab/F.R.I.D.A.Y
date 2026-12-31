@@ -44,11 +44,27 @@ def bring_sound() -> None:
         shutil.copy(found.resolve(), OUT / "python" / "sound" / name)
 
 
+def privacy() -> str:
+    """PRIVACY.md as plain text, for the installer to show."""
+    out = []
+    for line in (ROOT / "PRIVACY.md").read_text(encoding="utf-8").splitlines():
+        line = re.sub(r"\[([^\]]+)\]\(([^)]+)\)", lambda m: f"{m[1]} ({m[2]})" if m[2].startswith("http") else m[1], line).replace("`", "")
+        if line.startswith("|"):
+            what, where, when, stop = [c.strip() for c in line.strip("|").split("|")] if line.count("|") == 5 else sys.exit(f"PRIVACY.md: four columns are expected here: {line}")
+            if what != "What" and not set(what) <= {"-"}:
+                out.append(f"- {what}.\n  Goes to: {where}.\n  When: {when}." + (f"\n  To stop it: {stop}." if stop else ""))
+        else:
+            out.append(line.lstrip("# "))
+    return re.sub(r"\n{3,}", "\n\n", "\n".join(out)).strip() + "\n"
+
+
 def main() -> None:
     system = sys.argv[1] if len(sys.argv) > 1 else here()
     if system not in SYSTEMS:
         sys.exit(f"Choose one of: {', '.join(SYSTEMS)}")
     build, packages = SYSTEMS[system]
+    (ROOT / "shell" / "build").mkdir(exist_ok=True)
+    (ROOT / "shell" / "build" / "privacy.txt").write_bytes(privacy().replace("\n", "\r\n").encode("utf-16"))
     if sys.version_info[:2] != tuple(map(int, PYTHON.split("."))):
         sys.exit(f"Run this with Python {PYTHON}, so the compiled files fit.")
     shutil.rmtree(OUT, ignore_errors=True)

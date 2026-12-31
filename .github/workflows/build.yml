@@ -109,6 +109,17 @@ jobs:
           sleep 5; cat app.log "$ULTRON_HOME/start.log" || true
           curl -sf http://127.0.0.1:8765/health
           if grep "Voice couldn't start" "$ULTRON_HOME/start.log"; then exit 1; fi
+      - name: The installer shows the privacy policy, asks, updates and removes
+        if: runner.os == 'Windows'
+        run: |
+          taskkill //im Ultron.exe //f //t || true
+          export ULTRON_HOME="$RUNNER_TEMP/ultron-home"
+          shell/build/backend/python/python.exe -I -X utf8 -u tests/windows_installer.py shell/dist/Ultron-Setup.exe shell/dist/installer.png
+      - uses: actions/upload-artifact@v4
+        if: always() && runner.os == 'Windows'
+        with:
+          name: installer-page
+          path: shell/dist/installer.png
       - name: Publish
         if: inputs.publish
         working-directory: shell

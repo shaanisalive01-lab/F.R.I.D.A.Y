@@ -300,10 +300,17 @@ function startAtLogin(on) {
 
 // The first time only, so turning it off or deleting the icon later sticks.
 function settleIn() {
+  const chosen = path.join(process.resourcesPath, 'start-with-windows'); // what you ticked in the installer
+  if (app.isPackaged && WINDOWS && fs.existsSync(chosen)) {
+    try {
+      startAtLogin(fs.readFileSync(chosen, 'utf8').trim() === '1');
+      fs.rmSync(chosen, { force: true }); // so that changing it in the tray later sticks
+    } catch (e) { console.error('Could not set whether Ultron starts with Windows:', e.message); }
+  }
   const mark = path.join(app.getPath('userData'), app.isPackaged ? 'settled-app' : 'settled-code');
   if (!(WINDOWS || app.isPackaged) || fs.existsSync(mark)) return;
   try {
-    startAtLogin(true);
+    if (!(app.isPackaged && WINDOWS)) startAtLogin(true); // on Windows only when you ticked it
     if (app.isPackaged && WINDOWS) app.setLoginItemSettings({ openAtLogin: false, name: 'electron.app.ultron-shell' }); // the copy from the code, under its first name
     const made = app.isPackaged || // the installer makes its own icon
       shell.writeShortcutLink(path.join(app.getPath('desktop'), 'Ultron.lnk'), {
