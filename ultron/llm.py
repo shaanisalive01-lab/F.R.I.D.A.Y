@@ -160,6 +160,26 @@ def _gave_up(model: Model, exc: BaseException, rest: bool) -> str:
     return _why(exc)
 
 
+AGAIN = 0.4  # seconds before the only provider is asked once more
+_HICCUP = {500, 502, 503, 504, 520, 522, 524}
+
+
+def _hiccup(exc: BaseException) -> bool:
+    """Trouble at the other side that is often over a moment later. Not a wrong key, and not a limit that is used up."""
+    return exc.response.status_code in _HICCUP if isinstance(exc, httpx.HTTPStatusError) else isinstance(exc, (httpx.ConnectError, httpx.RemoteProtocolError, httpx.ReadError))
+
+
+def sorry(why: str) -> str:
+    """What to say when nobody answered."""
+    if why in ("error 401", "error 403"):
+        return "Your AI provider didn't accept the key. Look at it in the AI tab of my window."
+    if why == "error 429":
+        return "Your AI has had too many questions for the moment. Try again in a minute, or add a second free one in the AI tab, so it can take over."
+    if why.startswith("error 5") or why == "no answer in time":
+        return "Your AI provider has trouble just now. Try again in a minute, or add a second free one in the AI tab, so it can take over."
+    return "I can't reach an AI model. Check your internet, and your key in the AI tab of my window."
+
+
 async def chat(messages: list[dict[str, Any]], tools: list[dict[str, Any]],
                on_text: Callable[[str], Awaitable[None]], pilot: bool = False, only: Model | None = None) -> dict[str, Any]:
     """One model turn. on_text gets all the text so far each time it grows. Returns the
@@ -168,6 +188,7 @@ async def chat(messages: list[dict[str, Any]], tools: list[dict[str, Any]],
     line = [only] if only else _line(pilot)  # `only`: for the exam, no one may step in
     why = start = ""  # start: the sentences you already heard from one that broke off
     asked: list[_Ask] = []
+    twice = bool(only)  # with nobody else to step in, the last one is asked a second time after a hiccup
     try:
         while line or asked:
             # The local model is only for when nobody else can: it would slow down the whole computer.
@@ -186,7 +207,12 @@ async def chat(messages: list[dict[str, Any]], tools: list[dict[str, Any]],
                     a.stop()
                     if not isinstance(exc, _BROKEN):
                         raise exc
-                    why = _gave_up(a.model, exc, not only)
+                    said = _gave_up(a.model, exc, not only)
+                    why = why if a.model.local and why else said
+                    if not twice and not a.model.local and not asked and all(m.local for m in line) and _hiccup(exc):
+                        twice = True
+                        await asyncio.sleep(AGAIN)
+                        line.insert(0, a.model)
                 else:
                     winner = winner or a
             if not winner:

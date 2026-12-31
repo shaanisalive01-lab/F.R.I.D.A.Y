@@ -687,8 +687,8 @@ class Brain:
                 break
             try:
                 msg = await self._think(messages, unproven)
-            except llm.NoModel:
-                return "I can't reach an AI model. Check your key in ~/.ultron/.env, or start Ollama."
+            except llm.NoModel as exc:
+                return llm.sorry(str(exc))
             content = (msg.get("content") or "").strip()
             reply = content or reply
             calls = msg.get("tool_calls") or []

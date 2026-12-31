@@ -88,6 +88,17 @@ Knowing *your* bell works better and needs no model: you ring it once, and Ultro
 - **Guessing from the meaning** was left out. Trained on what people ask Ultron and on ordinary talk, and tried on other meetings and on the exam: if it may be wrong once in 100 lines, it catches only 40% of the requests.
 - **Exact plain commands** almost never come up in talk. Volume, timers, music, dark mode and opening an app or site: once in all 47,340 lines ("start over", which no longer counts). Together with your voice that is safe enough to work without the name.
 
+**How long answers take with a free key.** Measured on 31 December 2026 with NVIDIA's free `nemotron-3.5-lightning-30b-a3b`, through Ultron itself, from a computer in a data centre. Time from your request as text until the first words can be spoken; hearing and speaking come on top:
+
+| Kind of request | Usually | 9 out of 10 within | Slowest | Tried |
+|---|---|---|---|---|
+| Plain commands, without AI | 0.01 s | 0.01 s | 0.01 s | 15 |
+| Questions and talk | 0.6 s | 1.0 s | 2.1 s | 18 |
+| Doing something, such as a reminder | 1.3 s | 2.5 s | 5.3 s | 18 |
+| Looking something up (without the time of the website itself) | 1.5 s | 4.5 s | 7.7 s | 9 |
+
+One request in these 60 failed with a short error at the provider. With one key nobody took over, so Ultron now asks the only provider once more.
+
 **Not worth it now:** training or fine-tuning a language model on the laptop, and training wake words from nothing.
 
 ## 2. Features others have
