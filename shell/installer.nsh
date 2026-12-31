@@ -4,12 +4,14 @@
 !define PRIVACY_TEXT "${__FILEDIR__}\build\privacy.txt" ; here, because inside a macro this would be another folder
 
 !macro licensePage
+  !define ULTRON_SKIP "${MUI_PAGE_CUSTOMFUNCTION_PRE}"
   !undef MUI_PAGE_CUSTOMFUNCTION_PRE ; made for that page; left here, it would skip the installing itself on an update
   !include nsDialogs.nsh
   Var StartTick
   Var StartChoice
 
   Function privacyPage
+    Call ${ULTRON_SKIP} ; the builder's own check, which has to be used somewhere
     ${if} ${isUpdated}
       Abort
     ${endif}
