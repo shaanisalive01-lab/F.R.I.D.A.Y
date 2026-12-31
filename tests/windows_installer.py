@@ -1,5 +1,6 @@
 """The Windows installer for real: its page, both answers, an update, and removing it.  windows_installer.py <Ultron-Setup.exe> <picture.png>"""
 
+import ctypes
 import os
 import subprocess
 import sys
@@ -42,6 +43,23 @@ def close() -> None:
     time.sleep(3)
 
 
+def in_box(window: int) -> str:
+    """What the box to read in holds, asked from the box itself."""
+    u = ctypes.windll.user32
+    u.FindWindowExW.restype = ctypes.c_void_p
+    u.FindWindowExW.argtypes = [ctypes.c_void_p, ctypes.c_void_p, ctypes.c_wchar_p, ctypes.c_wchar_p]
+    u.SendMessageW.argtypes = [ctypes.c_void_p, ctypes.c_uint, ctypes.c_size_t, ctypes.c_void_p]
+    inner, box = None, None
+    while not box and (inner := u.FindWindowExW(window, inner, "#32770", None)):
+        box = u.FindWindowExW(inner, None, "Edit", None)
+    if not box:
+        return ""
+    size = u.SendMessageW(box, 0x000E, 0, None) + 1
+    text = ctypes.create_unicode_buffer(size)
+    u.SendMessageW(box, 0x000D, size, ctypes.cast(text, ctypes.c_void_p))
+    return text.value
+
+
 def page(desk):
     return until(lambda: next((w for w in run(desk.windows) if w.title.startswith("Ultron Setup")), None), 60)
 
@@ -51,11 +69,11 @@ def install(desk, tick: bool) -> None:
     win = page(desk)
     run(desk.focus, win)
     items = until(lambda: (got := run(desk.items, win)) and any(i.kind == "checkbox" for i in got) and got, 20)
-    text = run(desk.read, win)
-    print("  on the page:", [(i.kind, i.name[:60]) for i in items])
-    assert "There is no Ultron server" in text and "Goes to:" in text and "To stop it:" in text, text[:800]
     if not PICTURE.exists():
         PICTURE.write_bytes(run(desk.picture, win))
+    text = in_box(win.hwnd)
+    print("  on the page:", [(i.kind, i.name[:60]) for i in items], len(text), "letters in the box")
+    assert "There is no Ultron server" in text and "Goes to:" in text and "To stop it:" in text and "open an issue" in text, text[:800]
     if not tick:  # it is ticked at first
         run(screen.tap, desk, next(i for i in items if i.kind == "checkbox"))
         time.sleep(0.5)
