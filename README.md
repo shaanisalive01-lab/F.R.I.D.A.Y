@@ -180,6 +180,8 @@ Updates download by themselves. **Restart to update** in the tray installs one: 
 The **Version** line in the tray shows which one you have and how the update is going; click it to look again.
 Other settings go in the settings file, which **Open the settings file** in the tray opens.
 
+To remove it: untick **Start with Windows** in the tray, quit Ultron, then **Settings → Apps → Installed apps → Ultron → Uninstall**. What it remembers stays in the folder `.ultron` in your user folder until you delete that too.
+
 ## Install (Mac)
 
 Download **[Ultron-Mac-arm64.dmg](https://github.com/shaanisalive01-lab/F.R.I.D.A.Y/releases/latest/download/Ultron-Mac-arm64.dmg)** for Macs with an
@@ -566,6 +568,10 @@ ResNet34 speaker model from [WeSpeaker](https://github.com/wenet-e2e/wespeaker),
 Meaning is worked out by [all-MiniLM-L6-v2](https://www.sbert.net) (Apache 2.0). Voice ID was tuned on [LibriSpeech](https://www.openslr.org/12) (CC BY 4.0).
 Hindi uses OpenAI's Whisper large-v3-turbo (MIT). Its two voices, `pratham` and `priyamvada`, are CC BY-NC-SA 4.0:
 fine for personal use, not for anything commercial.
+
+## Code signing policy
+
+The Windows installer isn't signed yet. How it will be done, and by whom: [code signing policy](docs/code-signing-policy.md). What leaves your computer: [privacy policy](PRIVACY.md).
 
 ## Licence
 
