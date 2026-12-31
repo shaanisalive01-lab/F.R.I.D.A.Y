@@ -1,5 +1,6 @@
 """The Windows installer for real: its page, both answers, an update, and removing it.  windows_installer.py <Ultron-Setup.exe> <picture.png>"""
 
+import base64
 import ctypes
 import os
 import subprocess
@@ -70,7 +71,8 @@ def install(desk, tick: bool) -> None:
     run(desk.focus, win)
     items = until(lambda: (got := run(desk.items, win)) and any(i.kind == "checkbox" for i in got) and got, 20)
     if not PICTURE.exists():
-        PICTURE.write_bytes(run(desk.picture, win))
+        PICTURE.write_bytes(png := run(desk.picture, win))
+        print("PICTURE", base64.b64encode(png).decode(), "END")
     text = in_box(win.hwnd)
     print("  on the page:", [(i.kind, i.name[:60]) for i in items], len(text), "letters in the box")
     assert "There is no Ultron server" in text and "Goes to:" in text and "To stop it:" in text and "open an issue" in text, text[:800]

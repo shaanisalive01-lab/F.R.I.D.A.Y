@@ -25,6 +25,7 @@
     InitPluginsDir
     File "/oname=$PLUGINSDIR\privacy.txt" "${PRIVACY_TEXT}"
     FileOpen $2 "$PLUGINSDIR\privacy.txt" r
+    ClearErrors ; one may be left from before, and it would end the reading at once
     ${do}
       FileReadUTF16LE $2 $3
       ${if} ${errors}

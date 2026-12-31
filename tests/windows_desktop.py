@@ -22,7 +22,8 @@ LOG = HOME / "log.txt"
 FORM = rf"""
 Add-Type -AssemblyName System.Windows.Forms
 $f = New-Object Windows.Forms.Form; $f.Text = 'Test form'; $f.Width = 500; $f.Height = 300
-$log = {{ param($t) Add-Content -Path '{LOG}' -Value $t -Encoding utf8 }}
+$log = {{ param($t) for ($k = 0; $k -lt 100; $k++) {{ try {{  # shared with who reads it, and once more when it is taken for a moment
+  $s = [IO.File]::Open('{LOG}', 'Append', 'Write', 'ReadWrite'); $w = New-Object IO.StreamWriter($s, (New-Object Text.UTF8Encoding $false)); $w.WriteLine($t); $w.Close(); break }} catch {{ Start-Sleep -Milliseconds 20 }} }} }}
 $b = New-Object Windows.Forms.Button; $b.Text = 'Export'; $b.Top = 20; $b.Left = 20; $b.Add_Click({{ & $log 'clicked Export' }})
 $q = New-Object Windows.Forms.Button; $q.Text = 'Ask me'; $q.Top = 60; $q.Left = 20; $q.Add_Click({{ & $log 'asked'; [Windows.Forms.MessageBox]::Show('Really?', 'Question') }})
 $c = New-Object Windows.Forms.CheckBox; $c.Text = 'Remember this'; $c.Top = 100; $c.Left = 20; $c.Width = 200; $c.Add_CheckedChanged({{ & $log 'ticked' }})
@@ -30,6 +31,13 @@ $t = New-Object Windows.Forms.TextBox; $t.AccessibleName = 'Note'; $t.Top = 140;
 $n = 0; foreach ($p in 'search', 'trash') {{ $i = New-Object Windows.Forms.Button; $i.Image = [Drawing.Image]::FromFile('{Path(__file__).resolve().parent}\' + $p + '.png'); $i.Tag = $p; $i.Top = 180; $i.Left = 20 + 60 * $n; $i.Width = 44; $i.Height = 40; $i.Add_Click({{ & $log ('clicked the ' + $this.Tag + ' picture') }}); $f.Controls.Add($i); $n++ }}
 $f.Controls.AddRange(@($b, $q, $c, $t)); [Windows.Forms.Application]::Run($f)
 """
+
+
+def read_log() -> str:
+    try:
+        return log()
+    except OSError as exc:
+        return f"can't be read: {exc}"
 
 
 def log() -> str:
@@ -45,7 +53,7 @@ def until(what, seconds=20.0):
         except Exception as exc:
             last = exc  # noqa: F841
         time.sleep(0.2)
-    raise AssertionError(f"It took too long. Windows: {[(w.app, w.title) for w in run(screen.desktop().windows)]}; log: {log()!r}")
+    raise AssertionError(f"It took too long. Windows: {[(w.app, w.title) for w in run(screen.desktop().windows)]}; log: {read_log()!r}")
 
 
 def timed(name, fn, *args):
