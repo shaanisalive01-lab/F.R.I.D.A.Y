@@ -53,7 +53,9 @@ async def warm_up() -> None:
 
 PATIENCE = 25.0  # seconds without a first word before the next provider gets the question
 REST = 60.0  # a provider that is busy or silent goes to the back of the line this long
+SHORT_REST = 20.0
 _resting: dict[Model, float] = {}
+_silent: dict[Model, int] = {}  # how often in a row a model said nothing at all
 
 
 def _line(pilot: bool) -> list[Model]:
@@ -155,9 +157,12 @@ class _Ask:
 
 def _gave_up(model: Model, exc: BaseException, rest: bool) -> str:
     log.warning("%s at %s failed: %s", model.name, model.host, _why(exc))
+    why = _why(exc)
     if rest:
-        _resting[model] = time.monotonic() + REST
-    return _why(exc)
+        _silent[model] = _silent.get(model, 0) + 1 if why == "no answer in time" else 0
+        # A used-up limit is over soon, and then the good one should be back. One that gives no answer at all, again and again, only costs you time.
+        _resting[model] = time.monotonic() + (SHORT_REST if why == "error 429" else min(REST * 4 ** max(0, _silent[model] - 1), 1800))
+    return why
 
 
 AGAIN = 0.4  # seconds before the only provider is asked once more
@@ -249,6 +254,7 @@ async def chat(messages: list[dict[str, Any]], tools: list[dict[str, Any]],
                 start = heard[0] if heard else ""
                 continue
             _resting.pop(winner.model, None)
+            _silent.pop(winner.model, None)
             found = list(calls.values()) or written_calls(raw, names)
             return {"content": _joined(start, speakable(raw, names, final=True)), "tool_calls": found, "model": winner.model.name}
     finally:

@@ -536,3 +536,16 @@ learn_person | this is my friend asha get to know how she sounds
 !voice action~good | switch to the natural voice
 - | i have a nice voice
 - | the voice in that movie was fast
+# straight to the hands
+!control_screen task~milk | write milk and eggs in this document
+!control_screen task~hello | type hello in the search box and press enter
+!control_screen task~dog | replace cat with dog in this document
+!control_screen task~ideas | rename notes.txt to ideas.txt
+!control_screen task~holiday | make a new folder called holiday
+control_screen | fill out this form with my details
+!control_screen task~form | fill out the form for me
+!control_screen task~bold | in this document make the title bold
+- | write me a poem about the sea
+- | put it in the box of my heart lol
+- | i changed my mind about this app
+- | she wrote a note about the page

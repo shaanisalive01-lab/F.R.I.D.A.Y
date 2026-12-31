@@ -80,9 +80,10 @@ class Bus:
         from jeepney.io.blocking import open_dbus_connection
 
         self.conn = open_dbus_connection(bus=address)
+        self.busy: dict[str, float] = {}  # apps that opened a box and are silent until it is closed
 
-    def ask(self, calls: list[tuple[str, str, str, str, str, tuple]], timeout: float = 3.0) -> list[Any]:
-        """Each call is (who, path, interface, method, signature, arguments). A refused one gives None."""
+    def ask(self, calls: list[tuple[str, str, str, str, str, tuple]], timeout: float = 3.0, late: Any = None) -> list[Any]:
+        """Each call is (who, path, interface, method, signature, arguments). A refused one gives None, and one without an answer in time `late`."""
         from jeepney import DBusAddress, HeaderFields, MessageType, new_method_call
 
         out: list[Any] = [None] * len(calls)
@@ -92,15 +93,21 @@ class Bus:
                 serial = next(self.conn.outgoing_serial)
                 self.conn.send(new_method_call(DBusAddress(path, bus_name=who, interface=interface), method, signature or None, args), serial=serial)
                 waiting[serial] = i
-            until = time.monotonic() + timeout
+            stuck = next((who for who, *_ in calls[start:start + 200] if time.monotonic() - self.busy.get(who, -99) < 60), "")
+            until = time.monotonic() + (0.25 if stuck else timeout)
             while waiting:
                 try:
                     msg = self.conn.receive(timeout=max(0.01, until - time.monotonic()))
                 except TimeoutError:
+                    if len(waiting) == len(calls[start:start + 200]) and len({who for who, *_ in calls[start:start + 200]}) == 1:
+                        self.busy[calls[start][0]] = time.monotonic()  # not one word in all that time
+                    out = [late if i in waiting.values() else x for i, x in enumerate(out)] if late is not None else out
                     break  # an app that hangs
                 i = waiting.pop(msg.header.fields.get(HeaderFields.reply_serial), None)
                 if i is not None and msg.header.message_type == MessageType.method_return:
                     out[i] = msg.body[0] if len(msg.body) == 1 else msg.body
+            if stuck and not waiting:
+                self.busy.pop(stuck)  # it answers again
         return out
 
     def one(self, who: str, path: str, interface: str, method: str, signature: str = "", args: tuple = ()) -> Any:
@@ -614,7 +621,13 @@ class X11(Eyes):
     def use(self, item: Any) -> bool:
         """Press it through the accessibility bus. False when the app offers no such way."""
         bus = self.reader._bus()
-        return bool(bus.get(*item.ref, A11Y + "Action", "NActions")) and bus.one(*item.ref, A11Y + "Action", "DoAction", "i", (0,)) is True
+        # What opens a box may only answer once that is closed, so don't wait for it. It was pressed all the same.
+        if not bus.get(*item.ref, A11Y + "Action", "NActions"):
+            return False
+        said = bus.ask([(*item.ref, A11Y + "Action", "DoAction", "i", (0,))], 0.3, late="late")[0]
+        if said == "late":
+            bus.busy[item.ref[0]] = time.monotonic()  # it tells nothing until its box is closed, so it isn't waited for either
+        return said in (True, "late")
 
     def click(self, at: tuple[int, int], double: bool = False, right: bool = False) -> None:
         self.glide(*at)  # type: ignore[attr-defined]

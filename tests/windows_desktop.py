@@ -88,11 +88,39 @@ def form(desk) -> None:
         said = "Übung नमस्ते 5€! The quick brown fox jumps over the lazy dog, twice and then once more."
         timed(f"typing {len(said)} letters", run, desk.type, said)
         until(lambda: f"text {said}" in log())
+        whole_plan(desk)
         holding(desk)
         pictures(desk, win)  # last: pressing them takes the focus out of the box that is dictated into
         run(desk.close, win)
     finally:
         app.kill()
+
+
+def whole_plan(desk) -> None:
+    """Several steps from one answer, as the AI gives them, carried out on the real form. Then the cursor is back in the box."""
+    import json
+
+    from ultron import llm, pilot
+
+    asked, real = [], llm.chat
+
+    async def chat(messages, *_a, **_k):
+        asked.append(messages[-1]["content"])
+        plan = {"steps": [{"do": "type", "on": "Note", "text": "milk and eggs"}, {"do": "click", "on": "Export"}, {"do": "click", "on": "Remember this"}, {"do": "click", "on": "Note"}], "complete": True, "summary": "All done."}
+        return {"content": "", "model": "x", "tool_calls": [{"id": "1", "function": {"name": "do", "arguments": json.dumps(plan)}}]}
+
+    async def quiet(_e): pass
+
+    llm.chat, before = chat, log()
+    try:
+        out = timed("a plan of four steps", lambda: asyncio.run(pilot.Pilot(quiet, lambda: False).run(pilot.Job("write milk and eggs, export it and tick remember"))))
+    finally:
+        llm.chat = real
+    until(lambda: "ticked" in log()[len(before):])
+    new = log()[len(before):]
+    assert out.kind == "done" and len(asked) == 1, (out, asked)
+    assert "text milk and eggs" in new and "clicked Export" in new, new
+    assert "contains:" in asked[0] and "quick brown fox" in asked[0], "it has to see what is in the box"
 
 
 def pictures(desk, win) -> None:

@@ -222,6 +222,9 @@ class Pointer:
         self.move(*at)
 
 
+PATIENT = 3000  # milliseconds for an app to answer
+
+
 class Desktop(Pointer):
     """The real thing. Every method runs on THREAD."""
 
@@ -480,6 +483,12 @@ class Desktop(Pointer):
             from comtypes.gen import UIAutomationClient as U
 
             self.uia = CreateObject(U.CUIAutomation, interface=U.IUIAutomation)
+            try:  # Windows itself waits up to 20 seconds for an app that is busy, for every single question
+                newer = CreateObject(U.CUIAutomation8, interface=U.IUIAutomation2)
+                newer.ConnectionTimeout, newer.TransactionTimeout = 1500, PATIENT
+                self.uia = newer
+            except Exception:
+                log.info("Windows doesn't let me choose how long to wait for an app", exc_info=True)
         return self.uia
 
     def _parts(self, win: Window) -> list[int]:

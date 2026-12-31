@@ -28,7 +28,7 @@ PROVIDERS = {
 }
 NO_KEY = "no-key-needed"  # for your own address
 
-PILOT_MODELS = {"nvidia": "qwen/qwen4-35b-a3b"}  # better at using apps than the usual one: 5 of 5 small tasks against 3
+PILOT_MODELS: dict[str, str] = {}  # a stronger one for using apps. None now: the one that was here often gave no answer at all
 # A second model with the same key, for when the usual one has trouble or is slow to begin.
 BACKUPS = {"nvidia": "nvidia/nemotron-3.5-lightning-30b-a3b"}
 SEES = {"gemini", "openai", "claude"}  # their usual model can look at pictures

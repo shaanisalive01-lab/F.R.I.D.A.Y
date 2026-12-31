@@ -146,6 +146,7 @@ class Wall(Exception):
 
 
 class Surfer(pilot.Pilot):
+    plans = False
     prompt, tools, longest = PROMPT, TOOLS, 1200
 
     def __init__(self, job: jobs.Job, tab: browser.Tab) -> None:

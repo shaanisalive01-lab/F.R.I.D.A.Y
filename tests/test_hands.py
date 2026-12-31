@@ -51,7 +51,7 @@ def test_the_ai_sees_what_it_typed_and_never_a_password(form, monkeypatch):
     sent = script(monkeypatch, do(call("type_text", text="milk and eggs", id=1)), do(call("finish", success=True, summary="Written.")))
     _, out = run("write milk and eggs in the box")
     seen = [m[1]["content"] for m in sent]
-    assert out.kind == "done" and "#1 is empty" in seen[0] and '#1 contains: "milk and eggs"' in seen[1]
+    assert out.kind == "done" and "c1 is empty" in seen[0] and 'c1 contains: "milk and eggs"' in seen[1]
     assert "nothing changed" not in seen[1].lower() and "hunter2" not in str(sent)
 
 
@@ -66,8 +66,8 @@ def test_the_same_step_is_not_done_for_ever(form, monkeypatch):
     d = form()
     sent = script(monkeypatch, *[do(call("click", id=3))] * 30)
     job, out = run("export this")
-    assert out.kind == "failed" and "stuck" in out.text and len(sent) <= 5 and "normal for many buttons" in sent[1][1]["content"]
-    assert len(d.did) <= 5
+    assert len([x for x in d.did if x[0] == "click"]) == 1, "pressing it again could send or buy something twice"
+    assert out.kind == "done" and "have a look" in out.text and "Export" in out.text and len(sent) <= 4
 
 
 def test_the_mouse_is_only_mentioned_when_you_mean_it(form, monkeypatch):

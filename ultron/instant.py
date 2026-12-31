@@ -176,7 +176,20 @@ def _battery(_m: re.Match[str]) -> str:
     return f"{now[0]} percent{', and charging' if now[1] and now[0] < 100 else ''}." if now else "This computer has no battery."
 
 
+def _hands(m: re.Match[str]):
+    """Not when it is about you: then the AI, which knows your details, has to say what goes where."""
+    return None if re.search(r"\b(?:my (?!open)|mine|me|his|her|their)\b", m[1], re.I) else ("control_screen", {"task": m[1]})
+
+
+_HERE = r"(?:this|the|my open|that)(?: open| current)? (?:document|note|notepad|text ?(?:box|field)|box|field|form|file|editor|window|app|page|doc|search (?:box|bar))"
 RULES: list[tuple[str, Any]] = [
+    # Clearly something to do in the window in front: straight to the hands, without asking the AI first which ability that is.
+    (rf"({_LEAD}(?:write|type|enter|put|insert|add) .{{2,600}}? (?:in|into|in to|on|to) {_HERE}(?: (?:and|then) .{{2,80}})?)", _hands),
+    (rf"({_LEAD}(?:in|inside|on) {_HERE},? (?:please )?(?:write|type|click|press|select|change|fill|replace|find|delete|make|open|scroll|set|add|remove|choose|tick) .{{2,600}})", _hands),
+    (rf"({_LEAD}(?:replace|change) (?:the word |every |all )?\S.{{0,60}}? (?:with|to|by) .{{1,60}}? (?:everywhere )?in {_HERE}(?: .{{2,40}})?)", _hands),
+    (rf"({_LEAD}(?:rename|name) \S+\.\w{{1,5}} (?:to|into|as) \S.{{0,80}})", _hands),
+    (rf"({_LEAD}(?:make|create|add) (?:a |another )?(?:new )?folder (?:here )?(?:called|named|with the name) .{{1,80}})", _hands),
+    (rf"({_LEAD}fill (?:in|out) (?:this|the) form(?: .{{2,600}})?)", _hands),
     (rf"{_LEAD}(?:use|take|switch to|change to|give me|speak with|talk with) (?:the |your |a )?(?:fast(?:er)?|quick(?:er)?|simple(?:r)?|light(?:er)?) voice|(?:speak|talk|answer) (?:faster|quicker|sooner)|{_LEAD}make your voice (?:faster|quicker)", _voice("quick")),
     (rf"{_LEAD}(?:use|take|switch to|change to|give me|speak with|talk with) (?:the |your |a )?(?:good|better|nice(?:r)?|natural|human|normal|old|slow(?:er)?) voice(?: (?:back|again))?", _voice("good")),
     (rf"{_LEAD}{_DOWN} (?:every ?thing|(?:all|every)(?: (?:the|my|of the|of my))?(?: open| single)? (?:windows?|apps?|programs?))(?: (?:on (?:my |the )?(?:screen|computer|laptop|pc)|that(?:'s| is| are) open))?", lambda m: ("close_windows", {"which": "all"})),

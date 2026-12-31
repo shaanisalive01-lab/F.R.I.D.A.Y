@@ -110,6 +110,17 @@ One request in these 60 failed with a short error at the provider. With one key 
 - **A hint from Ultron's own network.** When it is at least 30% sure it is right 53 of 59 times, more often than the AI. Told about it, Ultra gets 146 of 172 questions right (85%). Before, the exam gave 131 of 189 (69%) for the questions that need an AI.
   How much of that is the hint isn't known: on the same 45 questions it didn't help the small Lightning at all (31 right without it, 30 with it), and Ultra got 78% there without it.
 
+**Doing things on the screen, tried with real apps.** On 31 December 2026 with a text editor, a calculator, a file manager and a form on Linux, and a free NVIDIA key. Ten tasks, such as "write hello world and save it" or "rename notes.txt to ideas.txt":
+
+| | Right | Time for each |
+|---|---|---|
+| Version 1.8.0: one step for each question to the AI | 2 of 10 | 13.9 s |
+| Now: a whole plan from one question, carried out and checked by Ultron itself | 9 of 10, twice | 6.6 s, most of them 2 to 5 s |
+
+Ultron was improved on exactly these tasks. Of six new ones it did five. What still fails: "replace cat with dog everywhere" in Mousepad's own box, where it even said that it was done.
+What made the difference: all steps from one answer; controls found by name at the moment they are needed; waiting until a box has really opened, and stopping when it hasn't (before, it typed the search words into the document and saved it); knowing the usual shortcuts; looking once more after going through other windows.
+The big free model does this well and the small one doesn't, so a used-up limit now only keeps the big one away for 20 seconds instead of 60. `qwen4-35b-a3b`, which did the screen tasks in 1.8.0, gave no answer in 12 seconds five times out of five, and is out.
+
 **Not worth it now:** training or fine-tuning a language model on the laptop, and training wake words from nothing.
 
 ## 2. Features others have
